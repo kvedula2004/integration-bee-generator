@@ -7,7 +7,7 @@ Claude Code harness for generating, collating, verifying, rendering and getting 
 - `harness/templates/` — LaTeX templates (`written.tex` numbered test, `live.tex` projector deck). Answers + solutions always render at the end of the document.
 - `problems/` — **private** database: `ib-NNNN.yaml` per problem, `tests/<name>.yaml` per assembled test, generated `INDEX.md`/`index.json`.
 - `problems_archive/` — **private** rejected (non-novel / flawed) problems moved out of the database by `ibee.py archive`; still used by the novelty check.
-- `tests_out/` — **private** rendered `.tex`/`.pdf`.
+- `tests_out/<test>/` — **private** rendered output, one folder per test (`<test>.pdf`, `.tex`, `<test>-feedback.yaml`). PDFs are built in a scratch dir, validated, then swapped in atomically.
 - `research/` — source research on real bees (MIT, UK, high school, US college, AoPS Kaizo, technique taxonomy).
 - `.claude/skills/` — knowledge skills (`integral-techniques`, `integral-construction`, `integral-difficulty`, `integral-timing`, `integral-shock-factor`, `integral-flavors`, `integral-audience-format`) and workflow skills (`generate-integrals`, `build-bee-test`, `integral-feedback`).
 

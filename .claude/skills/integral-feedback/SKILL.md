@@ -12,10 +12,10 @@ description: Record and act on feedback about integration bee problems — ratin
 ```
 `rating` = overall quality 1–5. `difficulty`/`shock`/`time-sec` = perceived/observed values (from the user or from a real contest run). Record even casual reactions ("nice", "too easy") — map them to fields as best you can and keep the user's words in `--comment`.
 
-**Bulk (calibration tests):** the user fills in `tests_out/<test>-feedback.yaml` (written by
+**Bulk (calibration tests):** the user fills in `tests_out/<test>/<test>-feedback.yaml` (written by
 `render --style calibration`) and you run:
 ```bash
-.venv/bin/python harness/ibee.py feedback-import <test>-feedback.yaml
+.venv/bin/python harness/ibee.py feedback-import <test>     # test name, file name, or path
 ```
 It prints label→observed deltas per problem; then do steps 2–4 for the whole set.
 

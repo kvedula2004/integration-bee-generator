@@ -487,8 +487,12 @@ def cmd_feedback(args):
 
 def cmd_feedback_import(args):
     path = Path(args.file)
-    if not path.exists():
-        path = OUT / args.file
+    if not path.exists():  # accept a bare file name or a test name; look inside tests_out/<test>/
+        name = args.file if args.file.endswith(".yaml") else f"{args.file}-feedback.yaml"
+        hits = sorted(OUT.glob(f"*/{name}")) + sorted(OUT.glob(name))
+        if not hits:
+            sys.exit(f"feedback file not found: {args.file} (looked in {OUT}/*/)")
+        path = hits[0]
     data = load(path)
     by = data.get("by", "user")
     n = 0
@@ -523,7 +527,10 @@ def _tex_escape(s: str) -> str:
 
 
 def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str = "",
-           solutions: bool = True, meta: bool = True, compile_pdf: bool = True) -> Path:
+           solutions: bool = True, meta: bool = True, compile_pdf: bool = True,
+           folder: str | None = None) -> Path:
+    """Render into tests_out/<folder>/ (one folder per test; folder defaults to out_stem)."""
+    out_dir = OUT / (folder or out_stem)
     tpl = (TEMPLATES / f"{style}.tex").read_text()
     probs, keys = [], []
     for i, p in enumerate(ps, 1):
@@ -550,9 +557,9 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
     tex = (tpl.replace("<<SHEET>>", sheet).replace("<<STEM>>", _tex_escape(out_stem))
               .replace("<<TITLE>>", _tex_escape(title)).replace("<<SUBTITLE>>", _tex_escape(subtitle))
               .replace("<<PROBLEMS>>", "\n".join(probs)).replace("<<ANSWERS>>", "\n\n".join(keys)))
-    OUT.mkdir(exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     if style == "calibration":
-        fb = OUT / f"{out_stem}-feedback.yaml"
+        fb = out_dir / f"{out_stem}-feedback.yaml"
         if not fb.exists():
             lines = ["# Calibration feedback — fill in, then: .venv/bin/python harness/ibee.py feedback-import " + str(fb.name),
                      "# time_sec: seconds you needed (omit if not attempted); difficulty 1-10; shock 1-5; rating (quality) 1-5",
@@ -561,12 +568,12 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
                 lines += [f"  - id: {p['id']}   # problem {i}", "    time_sec:", "    difficulty:", "    shock:",
                           "    rating:", "    status:", "    comment: \"\""]
             fb.write_text("\n".join(lines) + "\n")
-    tex_path = OUT / f"{out_stem}.tex"
+    tex_path = out_dir / f"{out_stem}.tex"
     tex_path.write_text(tex)
     if compile_pdf:
         # Build in a private scratch dir and swap the finished, validated PDF into place atomically,
         # so a PDF viewer (e.g. VS Code) never sees a half-written or missing file.
-        build = OUT / f".build-{out_stem}"
+        build = out_dir / f".build-{out_stem}"
         shutil.rmtree(build, ignore_errors=True)
         build.mkdir()
         r = subprocess.run(["latexmk", "-pdf", "-interaction=nonstopmode", "-halt-on-error",
@@ -578,7 +585,7 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
         problems = validate_pdf(built)
         if problems:
             sys.exit(f"rendered PDF failed validation ({built}): {'; '.join(problems)}")
-        final = OUT / f"{out_stem}.pdf"
+        final = out_dir / f"{out_stem}.pdf"
         os.replace(built, final)
         shutil.rmtree(build, ignore_errors=True)
         return final
@@ -623,9 +630,11 @@ def cmd_render(args):
         style = args.style or t.get("style", "written")
         subtitle = t.get("subtitle", "")
         stem = tpath.stem + ("" if style == t.get("style", "written") else f"-{style}")
+        folder = tpath.stem
     else:
         ids, title, style, subtitle = args.ids, args.title or "Integration Bee", args.style or "written", ""
         stem = args.out or "adhoc"
+        folder = stem
     ps = [load(problem_path(i)) for i in ids]
     unverified = [p["id"] for p in ps if (p.get("verification") or {}).get("status") != "pass"]
     if unverified:
@@ -635,7 +644,7 @@ def cmd_render(args):
         sys.exit(f"refusing to render: {', '.join(failing)} fail the elementary-answer or novelty check "
                  f"(run `ibee.py check <ids>`; --force overrides)")
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
-                 meta=not args.no_meta, compile_pdf=not args.tex_only)
+                 meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder)
     if args.mark_used:
         for i in ids:
             path = problem_path(i)
@@ -705,7 +714,7 @@ def main(argv=None):
     s.set_defaults(fn=cmd_feedback)
 
     s = sub.add_parser("feedback-import")
-    s.add_argument("file", help="filled-in <test>-feedback.yaml (path, or name inside tests_out/)")
+    s.add_argument("file", help="filled-in feedback YAML: a path, its file name, or just the test name (looked up in tests_out/<test>/)")
     s.set_defaults(fn=cmd_feedback_import)
 
     s = sub.add_parser("render")
