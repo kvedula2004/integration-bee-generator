@@ -44,16 +44,16 @@ Ranges are where *most* problems of that round fall. Edges exist; outliers shoul
 | HS absolute ceiling | — | 7 (8 with hint) | never needs contour, Li₂(x), G, elliptic |
 | Typical US college bee (Scranton, UNT, Texas A&M, UConn) | qual / middle / final | 1–3 / 2–4 / 3–5 | "school final ≈ MIT qualifier middle" |
 | Strong college bee (UF qualifier, CMU-Q finals, CMM Hard) | written + bracket | 2–8 (final 5–7) | UF hard third ≈ MIT qualifier hard |
-| MIT qualifier | written, 20 / 20 min | 2–6 (median 4) | Q1 trivial, last few 5–6 |
-| MIT regular season | live, ~2–3 min | 4–7 | |
-| MIT quarterfinal / semifinal | live, ~3–4 min | 6–7 / 7–8 | |
-| MIT final | live, 4–5 min | 7–9 | one D6 "callback" is fine |
+| MIT qualifier | written, 20 / 20 min (cutoff ≈ 14/20) | 1–5 (median 3) | "spot it in 20 s or burn 2 min"; 2–4 gimmicks/year at 4–5 |
+| MIT regular season | live, 2 min, groups of 4 | 3–7 (median 5) | fixed points, floor counting, reverse product rule |
+| MIT quarterfinal / semifinal | live, 3 / 4 min (2024+; 2 / 3 before) | 5–8 / 6–8 | QF: one named fact or two chained ideas |
+| MIT final | live, 5 min (4 before 2024) | 7–9 | calibrated so 2–3 of 5 solved wins; ≥1 often unsolved |
 | UK Bee R1 | written, 30 / 2 h, teams | Q1–10: 1–4; Q10–20: 4–6; Q20–30: 6–9 | longest problems take 5–15 min |
 | UK Bee R2 group / relay | team, ~3–6 min / problem | 3–9 | relay 18–20 near the top |
 | UK Bee R3 tournament | live 2.5 / 2.5 / 3 / 4 min | B1–B2: 3–6; B3–B4: 5–8 | |
 | Kaizo (AoPS) qualifier / QF / SF / final | untimed sets | 3–6 / 6–8 / 7–9 / 8–10 | deliberately past live feasibility |
 
-When `research/mit-integration-bee.md` exists, prefer its round-by-round data over the MIT rows above.
+MIT rows follow `research/mit-integration-bee.md` (570 problems, 2010–2026); its own D column runs about 1 lower than this scale (add +1 for D ≥ 3).
 
 ## Factors that move difficulty
 
