@@ -144,6 +144,25 @@ is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
   with 2026 instead of ½" is not. A novel problem has a new integrand *structure* (a different
   function family or a different way the trick is hidden) **and** is not a one-step transformation of
   a known integral.
+- **Same trick + same answer = not novel (user rule).** If the problem's *primary trick* and its
+  *exact answer value* both match a known problem, reject it even if the integrand looks different.
+  Before saving, ask: "is there a famous/contest problem solved by this trick whose answer is this
+  value?" — if yes, change the target answer or the trick.
+- **Textbook/JEE/Doubtnut drills are known problems too.** The machine corpus only holds contest
+  material; the independent review (below) also checks Stewart/Thomas-style drills, Indian JEE banks,
+  MSE/YouTube favorites. A routine drill with no source found is still *weak* — avoid it.
+- **Overused families — do not generate these templates** (independent review found generators
+  reaching for them by reflex; each was judged derivative):
+  - eˣ(f + f′) with an f that already appears in JEE/Doubtnut banks (e.g. x/√(1+x²))
+  - a⁴ + a² + 1 = (a² + a + 1)(a² − a + 1) factor-cancel rationals
+  - u = x ± 1/x on (x² ∓ 1)/(x⁴ + cx² + 1) — any member of that family
+  - ∫₀¹ g(⌊1/x⌋, ⌈1/x⌉) level-set sums that reweight Σ 1/(n(n+1)) (incl. alternating signs)
+  - ∫₀^∞ ⌊x⌋ c^{−x}-type floors and their images under x = bᵘ
+  - King's rule as 1/(1 + r(x)^{s(x)}) on [0, a], or as ln x / ln(x(a − x)) — the giveaway templates
+  - ln(1 + a²x²)/(x²(1 + x²)) and similar Feynman chestnuts with a parameter changed
+  - inverse functions of Cardano/triple-angle cubics (cosh/sinh(⅓ arc…))
+  - (sin² + cos²)^{monster}, cosh² − sinh² = 1 "base is 1" trolls
+  - u = a + cos²x under sin 2x; pure power-rule or trig-sub drills
 - **Design from scratch:** pick technique + target elementary answer, then invent the integrand
   (C-differentiate-answer, C-symmetry-injection with your *own* g, C-identity-collapse with your own
   identity). Do not start by recalling a famous integral and perturbing it.

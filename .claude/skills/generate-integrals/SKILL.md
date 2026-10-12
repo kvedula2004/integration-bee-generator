@@ -72,8 +72,10 @@ subagent (general-purpose; it must not be the author) with this brief: act as `c
 read the House rules in `integral-construction`; for each new problem, search `research/` and all skill
 files (grep key subexpressions in LaTeX and unicode forms), its own knowledge of real contests/textbooks
 (MIT/UK/Putnam/HMMT/SMT/BMT/FAMAT/Kaizo, Nahin, MSE), the web if something looks familiar, and the
-whole database; judge whether the problem is novel or a disguised variant (rescaled, reflected, inverted,
-renamed, constants/years changed, one-substitution away, same integrand family with new numbers); write
+whole database, plus textbook/JEE/Doubtnut/MSE banks; judge whether the problem is novel or a disguised
+variant (rescaled, reflected, inverted, renamed, constants/years changed, one-substitution away, same
+integrand family with new numbers, or **same primary trick AND same answer value** as a known problem —
+the user treats that as not novel; routine textbook drills count as derivative); write
 `novelty_review: {by, verdict: novel|derivative|duplicate, closest_known, why_different}`; never edit
 the problem itself; then run `ibee.py verify <ids>`. Replace every `derivative`/`duplicate` problem
 with a newly designed one (new id) and send that through the same review.
