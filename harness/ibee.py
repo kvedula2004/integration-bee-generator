@@ -12,6 +12,7 @@ Commands
   index                    rebuild problems/INDEX.md and problems/index.json
   query [filters]          list problems matching metadata filters
   feedback ID ...          append a feedback entry to a problem
+  feedback-import FILE     import a filled-in calibration feedback YAML (from render --style calibration)
   render TEST|--ids ...    build a LaTeX/PDF test (answers + solutions at the end)
   stats                    distribution of the database by difficulty/technique/flavor
   lint [ID ...]            check that problem files follow the schema
@@ -427,6 +428,38 @@ def cmd_feedback(args):
     print(f"{args.id}: feedback recorded ({len(p['feedback'])} total)")
 
 
+def cmd_feedback_import(args):
+    path = Path(args.file)
+    if not path.exists():
+        path = OUT / args.file
+    data = load(path)
+    by = data.get("by", "user")
+    n = 0
+    for e in data.get("problems") or []:
+        fields = {k: e.get(k) for k in ("time_sec", "difficulty", "shock", "rating")}
+        comment = str(e.get("comment") or "").strip()
+        if all(v in (None, "") for v in fields.values()) and not comment and not e.get("status"):
+            continue
+        ppath = problem_path(e["id"])
+        p = load(ppath)
+        entry = {"date": dt.date.today().isoformat(), "by": by, "source": path.name}
+        entry.update({k: v for k, v in fields.items() if v not in (None, "")})
+        if comment:
+            entry["comment"] = comment
+        if e.get("status"):
+            p["status"] = e["status"]
+        p.setdefault("feedback", []).append(entry)
+        save(ppath, p)
+        m = p.get("meta") or {}
+        diffs = []
+        for k, mk in (("difficulty", "difficulty"), ("shock", "shock_factor"), ("time_sec", "est_time_sec")):
+            if entry.get(k) is not None and m.get(mk) is not None:
+                diffs.append(f"{k} {m[mk]}->{entry[k]}")
+        print(f"{e['id']}: recorded ({', '.join(diffs) or 'no numeric fields'})")
+        n += 1
+    print(f"{n} feedback entries imported from {path}")
+
+
 # ---------------------------------------------------------------- render
 def _tex_escape(s: str) -> str:
     return s.replace("&", r"\&").replace("%", r"\%").replace("#", r"\#").replace("_", r"\_")
@@ -456,9 +489,21 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
         plus_c = " + C" if p.get("kind") == "indefinite" else ""
         keys.append(f"\\item $\\displaystyle {stmt} = \\boxed{{{str(p['answer']).strip()}}}{plus_c}$"
                     f"\n\n{tags}{sol}")
-    tex = (tpl.replace("<<TITLE>>", _tex_escape(title)).replace("<<SUBTITLE>>", _tex_escape(subtitle))
+    sheet = "\n".join(f"{i} & & & & & \\\\ \\hline" for i in range(1, len(ps) + 1))
+    tex = (tpl.replace("<<SHEET>>", sheet).replace("<<STEM>>", _tex_escape(out_stem))
+              .replace("<<TITLE>>", _tex_escape(title)).replace("<<SUBTITLE>>", _tex_escape(subtitle))
               .replace("<<PROBLEMS>>", "\n".join(probs)).replace("<<ANSWERS>>", "\n\n".join(keys)))
     OUT.mkdir(exist_ok=True)
+    if style == "calibration":
+        fb = OUT / f"{out_stem}-feedback.yaml"
+        if not fb.exists():
+            lines = ["# Calibration feedback — fill in, then: .venv/bin/python harness/ibee.py feedback-import " + str(fb.name),
+                     "# time_sec: seconds you needed (omit if not attempted); difficulty 1-10; shock 1-5; rating (quality) 1-5",
+                     "# status: approved | rejected (optional); comment: free text", "by: user", "problems:"]
+            for i, p in enumerate(ps, 1):
+                lines += [f"  - id: {p['id']}   # problem {i}", "    time_sec:", "    difficulty:", "    shock:",
+                          "    rating:", "    status:", "    comment: \"\""]
+            fb.write_text("\n".join(lines) + "\n")
     tex_path = OUT / f"{out_stem}.tex"
     tex_path.write_text(tex)
     if compile_pdf:
@@ -481,7 +526,7 @@ def cmd_render(args):
         ids, title = t["problems"], t.get("title", tpath.stem)
         style = args.style or t.get("style", "written")
         subtitle = t.get("subtitle", "")
-        stem = tpath.stem + ("-live" if style == "live" else "")
+        stem = tpath.stem + ("" if style == t.get("style", "written") else f"-{style}")
     else:
         ids, title, style, subtitle = args.ids, args.title or "Integration Bee", args.style or "written", ""
         stem = args.out or "adhoc"
@@ -559,12 +604,16 @@ def main(argv=None):
     s.add_argument("--status", choices=sorted(STATUSES))
     s.set_defaults(fn=cmd_feedback)
 
+    s = sub.add_parser("feedback-import")
+    s.add_argument("file", help="filled-in <test>-feedback.yaml (path, or name inside tests_out/)")
+    s.set_defaults(fn=cmd_feedback_import)
+
     s = sub.add_parser("render")
     s.add_argument("test", nargs="?", help="test name in problems/tests/ or path to test YAML")
     s.add_argument("--ids", nargs="+")
     s.add_argument("--title")
     s.add_argument("--out")
-    s.add_argument("--style", choices=["written", "live"])
+    s.add_argument("--style", choices=["written", "live", "calibration"])
     s.add_argument("--no-solutions", action="store_true", help="answer key only, no worked solutions")
     s.add_argument("--no-meta", action="store_true", help="hide metadata lines in the key")
     s.add_argument("--tex-only", action="store_true")

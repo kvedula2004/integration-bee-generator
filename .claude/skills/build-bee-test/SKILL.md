@@ -38,6 +38,8 @@ notes: difficulty ramp 2→8; 2 shock problems (#9, #17)
 ```bash
 .venv/bin/python harness/ibee.py render <name>                 # problems, then answers+solutions at end
 .venv/bin/python harness/ibee.py render <name> --style live    # projector deck, key at end
+.venv/bin/python harness/ibee.py render <name> --style calibration  # problems, blind rating sheet, then key + labels;
+                                                               # also writes tests_out/<name>-feedback.yaml to fill in
 # options: --no-solutions (answers only), --no-meta (hide metadata in key), --tex-only, --mark-used
 ```
 Output goes to `tests_out/` (gitignored). Inspect the PDF (e.g. `pdftoppm -r 60 -png` a page and view it) for overfull formulas before handing it over. Only pass `--mark-used` when the user confirms the test will actually be used.

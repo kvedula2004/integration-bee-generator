@@ -1,0 +1,47 @@
+% Calibration test: problems, then a blind rating sheet, then answers + solutions + our labels at the end.
+\documentclass[11pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{array,longtable}
+\pagestyle{fancy}\fancyhf{}\rfoot{\thepage}\lfoot{\small <<TITLE>>}
+\renewcommand{\headrulewidth}{0pt}
+\newcommand{\metaline}[6]{{\footnotesize\color{gray}[#1] difficulty #2/10 \; shock #3/5 \; $\sim$#4s \; techniques: #5 \; flavor: #6}}
+\setlength{\parindent}{0pt}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries <<TITLE>>}\\[4pt]
+{\large <<SUBTITLE>>}
+\end{center}
+\vspace{6pt}
+\textit{Evaluate each integral. Give exact answers in simplest form; for indefinite integrals the constant of integration may be omitted.}
+\vspace{10pt}
+\begin{enumerate}[label=\textbf{\arabic*.}, itemsep=22pt]
+<<PROBLEMS>>
+\end{enumerate}
+
+\clearpage
+\begin{center}{\Large\bfseries Calibration Sheet}\end{center}
+\textit{Fill this in \emph{before} looking at the answer key. Time: seconds you needed (or ``DNF'').
+Difficulty: 1--10 on the project scale (1 = AP warm-up, 5 = MIT regular season, 7 = MIT QF/SF, 9 = MIT final/Kaizo).
+Shock: 1--5 (gap between how it looks and how it resolves). Quality: 1--5. Audience/format: does the label fit?
+Easiest to return: edit the companion \texttt{<<STEM>>-feedback.yaml} and run \texttt{ibee.py feedback-import}.}
+\vspace{8pt}
+
+{\renewcommand{\arraystretch}{1.9}
+\begin{longtable}{|c|p{1.3cm}|p{1.3cm}|p{1.1cm}|p{1.2cm}|p{7.2cm}|}
+\hline
+\textbf{\#} & \textbf{Time} & \textbf{Diff.} & \textbf{Shock} & \textbf{Quality} & \textbf{Notes (too easy? ugly? fits round?)} \\ \hline
+<<SHEET>>
+\end{longtable}}
+
+\clearpage
+\begin{center}{\Large\bfseries Answers and Solutions}\end{center}
+\textit{Answer key --- do not distribute to contestants.}
+\vspace{8pt}
+\begin{enumerate}[label=\textbf{\arabic*.}, itemsep=14pt]
+<<ANSWERS>>
+\end{enumerate}
+\end{document}

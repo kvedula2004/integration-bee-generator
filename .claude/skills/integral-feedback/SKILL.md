@@ -12,6 +12,13 @@ description: Record and act on feedback about integration bee problems — ratin
 ```
 `rating` = overall quality 1–5. `difficulty`/`shock`/`time-sec` = perceived/observed values (from the user or from a real contest run). Record even casual reactions ("nice", "too easy") — map them to fields as best you can and keep the user's words in `--comment`.
 
+**Bulk (calibration tests):** the user fills in `tests_out/<test>-feedback.yaml` (written by
+`render --style calibration`) and you run:
+```bash
+.venv/bin/python harness/ibee.py feedback-import <test>-feedback.yaml
+```
+It prints label→observed deltas per problem; then do steps 2–4 for the whole set.
+
 ## 2. Act on it
 - **Approve**: user likes it → `--status approved`.
 - **Recalibrate**: if perceived difficulty/time/shock differs from `meta` by ≥ 2 (difficulty), ≥ 50% (time) or ≥ 1 (shock), update `meta` in the YAML and note `recalibrated from X` in the feedback comment.

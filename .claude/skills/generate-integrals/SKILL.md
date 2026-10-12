@@ -49,7 +49,7 @@ For large batches (≳15), you may split the work across subagents by flavor/dif
 ```bash
 .venv/bin/python harness/ibee.py new      # prints next id + skeleton
 ```
-Write `problems/<id>.yaml` (one file per problem; ids must be unique — run `new` again after each save). Fill every field; `status: draft`; `meta.inspiration` names any known integral it is modeled on. Never copy a contest problem verbatim.
+Write `problems/<id>.yaml` (one file per problem; ids must be unique — run `new` again after each save). Fill every field; `status: draft`; `meta.inspiration` names the technique/idea family (never a source problem). Never copy or disguise a known problem.
 
 ## 5. Verify — mandatory
 ```bash
