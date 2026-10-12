@@ -340,7 +340,7 @@ Conventions in this document:
 - **What:** Split at the jump points, which turns the integral into a finite or infinite sum. Summation by parts or telescoping often finishes it.
 - **Cues:** ⌊x⌋, ⌈x⌉, ⌊x²⌋, ⌊1/x⌋, ⌊log₂x⌋, or ⌊√x⌋ in a denominator.
 - **Level:** HS → kaizo, depending on the inner function. **Time:** 1–4 min.
-- **Example:** ∫₀² ⌊x²⌋ dx = 5 − √2 − √3 [verified]. ∫₀^∞ ⌊x⌋e^{−x} dx = 1/(e−1) [verified]. The kaizo anchor is MIT 2025 Finals P2, ∫₀^∞ dx/(√x + 1 + ⌊2√x⌋)² = 2π²/3 − 73/12.
+- **Example:** ∫₀² ⌊x²⌋ dx = 5 − √2 − √3 [verified]. ∫₀^∞ ⌊x⌋e^{−x} dx = 1/(e−1) [verified]. The kaizo anchor is MIT 2025 Finals P2, ∫₀^∞ dx/(x + 1 + ⌊2√x⌋)² = 2π²/3 − 73/12 [corrected integrand; numerically verified].
 
 #### `fractional-part`
 - **What:** Write {x} = x − ⌊x⌋, then split and sum. Sums over 1/n often produce γ or ζ values.
@@ -358,7 +358,7 @@ Conventions in this document:
 - **What:** The integrand is constant on unit intervals, so the integral is a sum. Use hockey-stick or Faulhaber-type identities.
 - **Cues:** C(⌊x⌋, k) or φ^{⌊x⌋}.
 - **Level:** college/kaizo. **Time:** 1–3 min.
-- **Example:** ∫₀^{10} ((1+√5)/2)^{⌊x⌋} dx = Σ_{k=0}^{9} φᵏ = 193 (MIT 2025 Finals P3). The intended route is Σφᵏ = (φ¹⁰ − 1)/(φ − 1) together with Lucas numbers.
+- **Example:** ∫₀^{10} ((1+√5)/2)^{⌊x⌋} dx = Σ_{k=0}^{9} φᵏ = φ¹¹ − φ = 99 + 44√5 ≈ 197.39 [corrected: the 193 quoted earlier is wrong for this integrand; the original MIT 2025 Finals P3 statement may differ, so re-check the source]. The route is Σφᵏ = (φ¹⁰ − 1)/(φ − 1) together with Lucas numbers.
 
 ---
 
