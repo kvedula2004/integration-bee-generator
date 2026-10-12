@@ -77,8 +77,10 @@ variant (rescaled, reflected, inverted, renamed, constants/years changed, one-su
 integrand family with new numbers, or **same primary trick AND same answer value** as a known problem —
 the user treats that as not novel; routine textbook drills count as derivative); write
 `novelty_review: {by, verdict: novel|derivative|duplicate, closest_known, why_different}`; never edit
-the problem itself; then run `ibee.py verify <ids>`. Replace every `derivative`/`duplicate` problem
-with a newly designed one (new id) and send that through the same review.
+the problem itself; then run `ibee.py verify <ids>`. Mark every `derivative`/`duplicate` problem
+`rejected` (`ibee.py feedback <id> --status rejected --comment ...`), run `ibee.py archive` so the
+database only ever holds novel problems, and replace each with a newly designed one (new id) sent
+through the same review.
 
 ## 6. Index and report
 ```bash

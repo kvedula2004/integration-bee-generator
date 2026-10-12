@@ -228,3 +228,4 @@ tests_out/
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+problems_archive/

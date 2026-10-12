@@ -9,6 +9,7 @@ Commands
   verify [ID ...|--all]    numeric answer check (mpmath) + elementary-answer + novelty checks
   check [ID ...|--all]     only the elementary-answer and novelty checks
   corpus                   rebuild harness/known_corpus.json (known integrals from research/ and skills)
+  archive                  move rejected problems out of the database into problems_archive/
   index                    rebuild problems/INDEX.md and problems/index.json
   query [filters]          list problems matching metadata filters
   feedback ID ...          append a feedback entry to a problem
@@ -37,6 +38,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 PROBLEMS = Path(os.environ.get("IBEE_DB", ROOT / "problems"))
 TESTS = PROBLEMS / "tests"
+ARCHIVE = Path(os.environ.get("IBEE_ARCHIVE", ROOT / "problems_archive"))  # rejected problems (not in the database)
 OUT = Path(os.environ.get("IBEE_OUT", ROOT / "tests_out"))
 TEMPLATES = ROOT / "harness" / "templates"
 
@@ -230,6 +232,7 @@ def run_checks(p: dict) -> dict:
     parse = lambda t: _sym(t, loc)
     est, reasons = novelty.elementary_check(p, parse)
     others = [q for q in all_problems() if q.get("id") != p.get("id")]
+    others += [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]  # never regenerate a rejected problem
     nov = novelty.novelty_check(p, others, parse, x)
     if nov["status"] == "warn" and str(p.get("novelty_note") or "").strip():
         nov["status"] = "warn-justified"
@@ -308,6 +311,24 @@ def cmd_check(args):
         bad += not checks_ok(p)
         _print_checks(p.get("id", path.stem), c)
     sys.exit(1 if bad else 0)
+
+
+def cmd_archive(args):
+    """Move rejected problems out of the database into problems_archive/ (kept for novelty comparison)."""
+    ARCHIVE.mkdir(exist_ok=True)
+    moved = []
+    for path in problem_files():
+        p = load(path)
+        if p.get("status") == "rejected":
+            if not args.dry_run:
+                path.rename(ARCHIVE / path.name)
+            moved.append(p["id"])
+    print(f"{'would move' if args.dry_run else 'moved'} {len(moved)} rejected problem(s) to {ARCHIVE.name}/: {', '.join(moved)}")
+
+
+def next_id_including_archive() -> str:
+    nums = [int(m.group(1)) for d in (PROBLEMS, ARCHIVE) for q in d.glob("ib-*.yaml") if (m := ID_RE.match(q.stem))]
+    return f"ib-{(max(nums) + 1 if nums else 1):04d}"
 
 
 def cmd_corpus(_args):
@@ -432,7 +453,7 @@ def cmd_stats(_args):
 
 
 def cmd_new(_args):
-    pid = next_id()
+    pid = next_id_including_archive()
     print(SKELETON.format(id=pid, date=dt.date.today().isoformat()))
 
 
@@ -596,6 +617,10 @@ def main(argv=None):
     s.set_defaults(fn=cmd_check)
 
     sub.add_parser("corpus").set_defaults(fn=cmd_corpus)
+
+    s = sub.add_parser("archive")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(fn=cmd_archive)
 
     s = sub.add_parser("lint")
     s.add_argument("ids", nargs="*")

@@ -23,7 +23,7 @@ It prints label→observed deltas per problem; then do steps 2–4 for the whole
 - **Approve**: user likes it → `--status approved`.
 - **Recalibrate**: if perceived difficulty/time/shock differs from `meta` by ≥ 2 (difficulty), ≥ 50% (time) or ≥ 1 (shock), update `meta` in the YAML and note `recalibrated from X` in the feedback comment.
 - **Revise**: fixable issues (ugly answer, unintended shortcut, too long) → edit the problem, re-run `ibee.py verify <id>`, and add a feedback entry `--by claude --comment "revised: ..."`. If the change is substantial, create a new id instead and reject the old one so history stays honest.
-- **Reject**: `--status rejected` with the reason. Never delete problem files.
+- **Reject**: `--status rejected` with the reason, then `ibee.py archive` to move rejected problems out of the database into `problems_archive/` (gitignored). Never delete problem files: the archive keeps history and the novelty check compares new problems against it so rejected ideas are not regenerated.
 
 ## 3. Distill lessons
 When feedback reveals a *pattern* (not a one-off), add a bullet to `references/lessons.md` — e.g. "User finds pure partial-fraction slogs boring; cap at difficulty 3 and only in written qualifiers." Lessons must be generic (no problem statements or answers — that file is committed to git, the problems are private). `generate-integrals` reads this file before drafting.
