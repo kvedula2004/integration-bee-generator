@@ -28,6 +28,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -563,14 +564,53 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
     tex_path = OUT / f"{out_stem}.tex"
     tex_path.write_text(tex)
     if compile_pdf:
+        # Build in a private scratch dir and swap the finished, validated PDF into place atomically,
+        # so a PDF viewer (e.g. VS Code) never sees a half-written or missing file.
+        build = OUT / f".build-{out_stem}"
+        shutil.rmtree(build, ignore_errors=True)
+        build.mkdir()
         r = subprocess.run(["latexmk", "-pdf", "-interaction=nonstopmode", "-halt-on-error",
-                            f"-outdir={OUT}", str(tex_path)], capture_output=True, text=True)
-        if r.returncode != 0:
+                            f"-outdir={build}", str(tex_path)], capture_output=True, text=True)
+        built = build / f"{out_stem}.pdf"
+        if r.returncode != 0 or not built.exists():
             tail = "\n".join(r.stdout.splitlines()[-30:])
-            sys.exit(f"LaTeX failed for {tex_path}:\n{tail}")
-        subprocess.run(["latexmk", "-c", f"-outdir={OUT}", str(tex_path)], capture_output=True)
-        return OUT / f"{out_stem}.pdf"
+            sys.exit(f"LaTeX failed for {tex_path} (build log in {build}):\n{tail}")
+        problems = validate_pdf(built)
+        if problems:
+            sys.exit(f"rendered PDF failed validation ({built}): {'; '.join(problems)}")
+        final = OUT / f"{out_stem}.pdf"
+        os.replace(built, final)
+        shutil.rmtree(build, ignore_errors=True)
+        return final
     return tex_path
+
+
+def validate_pdf(path: Path) -> list[str]:
+    """Structural checks so we never hand over a PDF that viewers can't open."""
+    errs = []
+    data = path.read_bytes()
+    if not data.startswith(b"%PDF-"):
+        errs.append("missing %PDF header")
+    if b"%%EOF" not in data[-1024:]:
+        errs.append("missing %%EOF trailer (truncated?)")
+    if shutil.which("pdfinfo"):
+        r = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True)
+        if r.returncode != 0 or "Pages:" not in r.stdout:
+            errs.append(f"pdfinfo failed: {r.stderr.strip()[:200]}")
+    if shutil.which("pdffonts"):
+        r = subprocess.run(["pdffonts", str(path)], capture_output=True, text=True)
+        rows = r.stdout.splitlines()[2:]
+        unembedded = [ln.split()[0] for ln in rows if len(ln.split()) >= 6 and ln.split()[-5] == "no"]
+        if unembedded:
+            errs.append(f"fonts not embedded: {', '.join(unembedded)}")
+    if shutil.which("pdftoppm"):
+        r = subprocess.run(["pdftoppm", "-r", "20", "-png", str(path), str(path.with_suffix(""))],
+                           capture_output=True, text=True)
+        for png in path.parent.glob(f"{path.stem}*.png"):
+            png.unlink()
+        if r.returncode != 0 or "Error" in r.stderr:
+            errs.append(f"page rasterization failed: {r.stderr.strip()[:200]}")
+    return errs
 
 
 def cmd_render(args):
