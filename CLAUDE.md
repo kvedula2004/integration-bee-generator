@@ -16,7 +16,7 @@ Claude Code harness for generating, collating, verifying, rendering and getting 
 - Every generated problem must pass `ibee.py verify` (numeric + elementary + novelty) before it is called done; never adjust an answer to match quadrature without re-deriving it.
 - **Elementary answers only**: no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic or unevaluated sums in any answer/antiderivative, for every audience and flavor (π², √π, φ are fine).
 - **Novel problems only**: never a problem from `research/`, skill exemplars/anchors, real contests/textbooks, or the existing database — verbatim or disguised. Reuse techniques, not integrands. `meta.inspiration` names the idea family, not a source problem.
-- Both rules are enforced by `ibee.py verify`/`check`: elementary check, machine novelty check against `harness/known_corpus.json` and the database, and a mandatory independent `novelty_review` (fresh reviewer subagent, verdict `novel`, reviewer ≠ `author`). Refresh the corpus with `ibee.py corpus` after editing research/skills.
+- Both rules are enforced by `ibee.py verify`/`check`: elementary check, machine novelty check against `harness/known_corpus.json` and the database, and two mandatory independent reviews — `novelty_review` and `final_audit`, by two different fresh reviewer subagents (neither the author), both with verdict `novel`. Refresh the corpus with `ibee.py corpus` after editing research/skills.
 - Use technique IDs from `integral-techniques` (controlled vocabulary) and the rubrics in `integral-difficulty` / `integral-timing` / `integral-shock-factor` for metadata.
 - When showing generated problems to the user, hide answers/solutions unless asked.
 - Commit and push skill/harness/research changes regularly.

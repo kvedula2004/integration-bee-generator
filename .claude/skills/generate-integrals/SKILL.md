@@ -82,6 +82,13 @@ the problem itself; then run `ibee.py verify <ids>`. Mark every `derivative`/`du
 database only ever holds novel problems, and replace each with a newly designed one (new id) sent
 through the same review.
 
+## 5c. Second independent audit — mandatory
+Reviewers disagree: a fresh second auditor rejected 7 of 20 problems a first reviewer had passed. After
+5b, spawn ANOTHER fresh subagent (`claude-novelty-auditor-<batch>`, never the author or the 5b reviewer)
+with the same brief, writing `final_audit: {by, verdict, closest_known, reason, searches}` and, on a
+non-novel verdict, overwriting `novelty_review` with its verdict. The harness requires both reviews to say
+`novel`. Reject + `ibee.py archive` anything that fails, then replace it.
+
 ## 6. Index and report
 ```bash
 .venv/bin/python harness/ibee.py index

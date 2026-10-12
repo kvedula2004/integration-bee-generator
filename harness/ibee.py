@@ -93,6 +93,11 @@ novelty_review:          # filled by an INDEPENDENT reviewer (not the author) �
   verdict: ""            # novel | derivative | duplicate
   closest_known: ""      # closest known/database problem found (source + statement)
   why_different: ""      # concrete structural difference (not just changed constants/variables)
+final_audit:             # SECOND independent reviewer (≠ author, ≠ novelty_review.by) — also required
+  by: ""
+  verdict: ""            # novel | derivative | duplicate
+  closest_known: ""
+  reason: ""
 feedback: []
 """
 
@@ -254,6 +259,11 @@ def review_ok(p: dict) -> tuple[bool, str]:
         return False, f"novelty_review verdict is {r.get('verdict')!r}"
     if str(r.get("by")).strip() == str(p.get("author") or "").strip():
         return False, "novelty_review.by must differ from the problem author"
+    f = p.get("final_audit") or {}
+    if str(f.get("verdict") or "").strip().lower() != "novel":
+        return False, "final_audit (second, separate reviewer) missing or not 'novel'"
+    if str(f.get("by") or "").strip() in ("", str(r.get("by")).strip(), str(p.get("author") or "").strip()):
+        return False, "final_audit.by must differ from both the author and the novelty_review reviewer"
     return True, "ok"
 
 
