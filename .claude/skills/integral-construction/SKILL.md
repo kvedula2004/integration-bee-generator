@@ -17,9 +17,10 @@ description: How to build new, original integration bee problems and save them s
 >    exemplar/anchor, any real contest) or an existing database problem — neither verbatim nor
 >    disguised (renamed variable, rescaled, reflected x→a+b−x, constants or exponents changed, bounds
 >    shifted, the same integrand re-dressed). Reusing a *technique* is fine; reusing a *problem* is not.
-> 3. Both are enforced by `ibee.py verify`/`check` (elementary-answer check + novelty check against
->    `harness/known_corpus.json` and the database); a problem that fails cannot reach `verified` and
->    `render` refuses it.
+> 3. Both are enforced by `ibee.py verify`/`check`: the elementary-answer check, the machine novelty
+>    check against `harness/known_corpus.json` and the database, **and** an independent reviewer's
+>    `novelty_review` (verdict `novel`, reviewer ≠ `author`). A problem that fails any of them cannot
+>    reach `verified` and `render` refuses it. See `generate-integrals` step 5b for the reviewer brief.
 
 You **build** problems backwards. Choose the answer and the key idea first, then disguise them.
 Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`

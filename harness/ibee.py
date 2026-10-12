@@ -85,6 +85,12 @@ meta:
   tags: []
   inspiration: ""        # technique/idea it draws on; must NOT be a copy or re-parametrization of a known problem
 novelty_note: ""         # required if the novelty check warns: why this is genuinely new
+author: ""               # who generated it (e.g. claude-gen-<batch>)
+novelty_review:          # filled by an INDEPENDENT reviewer (not the author) — required for `verified`
+  by: ""                 # reviewer id, e.g. claude-novelty-reviewer
+  verdict: ""            # novel | derivative | duplicate
+  closest_known: ""      # closest known/database problem found (source + statement)
+  why_different: ""      # concrete structural difference (not just changed constants/variables)
 feedback: []
 """
 
@@ -228,20 +234,39 @@ def run_checks(p: dict) -> dict:
     if nov["status"] == "warn" and str(p.get("novelty_note") or "").strip():
         nov["status"] = "warn-justified"
     p["checks"] = {"elementary": {"status": est, "reasons": reasons}, "novelty": nov,
-                   "checked": dt.date.today().isoformat()}
+                   "review": review_ok(p)[1], "checked": dt.date.today().isoformat()}
     return p["checks"]
+
+
+REVIEW_FIELDS = ("by", "verdict", "closest_known", "why_different")
+
+
+def review_ok(p: dict) -> tuple[bool, str]:
+    """Independent novelty review gate: a reviewer other than the author must record a 'novel' verdict."""
+    r = p.get("novelty_review") or {}
+    missing = [k for k in REVIEW_FIELDS if not str(r.get(k) or "").strip()]
+    if missing:
+        return False, f"novelty_review missing {', '.join(missing)}"
+    if str(r.get("verdict")).strip().lower() != "novel":
+        return False, f"novelty_review verdict is {r.get('verdict')!r}"
+    if str(r.get("by")).strip() == str(p.get("author") or "").strip():
+        return False, "novelty_review.by must differ from the problem author"
+    return True, "ok"
 
 
 def checks_ok(p: dict) -> bool:
     c = p.get("checks") or {}
     return ((c.get("elementary") or {}).get("status") == "pass"
-            and (c.get("novelty") or {}).get("status") in ("pass", "warn-justified"))
+            and (c.get("novelty") or {}).get("status") in ("pass", "warn-justified")
+            and review_ok(p)[0])
 
 
 def _print_checks(pid: str, c: dict) -> None:
     e, n = c["elementary"], c["novelty"]
     print(f"{pid:10} ELEMENTARY {e['status'].upper()}" + (f"  {'; '.join(e['reasons'])}" if e["reasons"] else ""))
     print(f"{pid:10} NOVELTY    {n['status'].upper()}")
+    rv = c.get("review", "")
+    print(f"{pid:10} REVIEW     {'PASS' if rv == 'ok' else 'MISSING/FAIL  ' + rv}")
     for b in n["blocks"]:
         print(f"{'':10}   block: {b}")
     for w in n["warns"]:

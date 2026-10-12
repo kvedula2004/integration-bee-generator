@@ -15,7 +15,10 @@ Goal: every saved problem is **novel**, has an **elementary answer**, is correct
    contest or textbook chestnut, or the existing database, verbatim *or disguised* (rescaled, reflected,
    renamed, re-parametrized, constants/years changed). Reuse techniques, never integrands.
 3. A problem counts as done only when `ibee.py verify` reports NUMERIC PASS + ELEMENTARY PASS +
-   NOVELTY PASS (or WARN with a justified `novelty_note`). Full detail: `integral-construction` → House rules.
+   NOVELTY PASS (or WARN with a justified `novelty_note`) + REVIEW PASS. REVIEW PASS requires an
+   `novelty_review` block with verdict `novel` written by an **independent reviewer** (a fresh subagent,
+   never the author — `novelty_review.by` must differ from `author`). The harness enforces this:
+   without it a problem cannot reach `verified` and `render` refuses it. Full detail: `integral-construction` → House rules.
 
 ## 0. Parse the request
 Pin down (ask only if genuinely ambiguous; otherwise use these defaults):
@@ -62,6 +65,18 @@ Write `problems/<id>.yaml` (one file per problem; ids must be unique — run `ne
 - ELEMENTARY FAIL → the answer uses a forbidden constant/function: redesign (change coefficients/bounds/kernel) until it is elementary.
 - NOVELTY BLOCK → it is a known or existing problem (possibly disguised): discard the integrand and design a new one. NOVELTY WARN → read each listed match; if genuinely different, add a one-line `novelty_note:` and re-run; otherwise redesign.
 - `method: manual` only when numeric checking is impossible (say why in `verification.message`) — these stay `draft` until the user approves.
+
+## 5b. Independent novelty review — mandatory
+Set `author:` on every problem you write (e.g. `claude-gen-<batch>`). Then spawn a **fresh** reviewer
+subagent (general-purpose; it must not be the author) with this brief: act as `claude-novelty-reviewer`;
+read the House rules in `integral-construction`; for each new problem, search `research/` and all skill
+files (grep key subexpressions in LaTeX and unicode forms), its own knowledge of real contests/textbooks
+(MIT/UK/Putnam/HMMT/SMT/BMT/FAMAT/Kaizo, Nahin, MSE), the web if something looks familiar, and the
+whole database; judge whether the problem is novel or a disguised variant (rescaled, reflected, inverted,
+renamed, constants/years changed, one-substitution away, same integrand family with new numbers); write
+`novelty_review: {by, verdict: novel|derivative|duplicate, closest_known, why_different}`; never edit
+the problem itself; then run `ibee.py verify <ids>`. Replace every `derivative`/`duplicate` problem
+with a newly designed one (new id) and send that through the same review.
 
 ## 6. Index and report
 ```bash
