@@ -337,7 +337,7 @@ def cmd_archive(args):
 
 
 def next_id_including_archive() -> str:
-    nums = [int(m.group(1)) for d in (PROBLEMS, ARCHIVE) for q in d.glob("ib-*.yaml") if (m := ID_RE.match(q.stem))]
+    nums = [int(m.group(1)) for d in (PROBLEMS, ARCHIVE, ROOT / "problems_pending") for q in d.glob("ib-*.yaml") if (m := ID_RE.match(q.stem))]
     return f"ib-{(max(nums) + 1 if nums else 1):04d}"
 
 
