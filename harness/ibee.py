@@ -66,6 +66,7 @@ verification:
   # indefinite: give `antiderivative` and `domain: [a, b]` (real interval to sample)
   # expression: give `expr` (sympy, e.g. Limit/Sum/Integral) compared against `answer`
   # breakpoints: ["1/2"]         # optional interior singular points for quad
+  # oscillatory: {omega: 1}      # infinite oscillatory tail (sin/cos): uses mpmath.quadosc
   status: unverified
 meta:
   audience: college      # high-school | college | open
@@ -176,7 +177,13 @@ def verify_problem(p: dict, dps: int = 30, tol: float = 1e-12) -> tuple[str, str
             for bp in v.get("breakpoints", []) or []:
                 pts.append(mp.mpf(sp.N(_sym(bp, loc), dps)))
             pts.append(mp.mpf(sp.N(b, dps)) if b.is_finite else (mp.inf if b == sp.oo else -mp.inf))
-            val = mp.quad(f, pts, maxdegree=10)
+            osc = v.get("oscillatory")  # e.g. {omega: 1} or {period: "2*pi"} for slowly decaying tails
+            if osc and pts[-1] == mp.inf:
+                kw = ({"omega": mp.mpf(sp.N(_sym(osc["omega"], loc), dps))} if "omega" in osc
+                      else {"period": mp.mpf(sp.N(_sym(osc["period"], loc), dps))})
+                val = (mp.quad(f, pts[:-1], maxdegree=10) if len(pts) > 2 else 0) + mp.quadosc(f, [pts[-2], mp.inf], **kw)
+            else:
+                val = mp.quad(f, pts, maxdegree=10)
             ref = mp.mpmathify(complex(ans)) if not ans.is_real else mp.mpf(ans)
             err = abs(val - ref)
             ok = err <= tol * max(1, abs(ref)) or err < 1e-9 * max(1, abs(ref))
