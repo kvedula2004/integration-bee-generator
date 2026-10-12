@@ -1,0 +1,31 @@
+% Written qualifier / practice test. Problems first; answers + solutions at the end.
+\documentclass[11pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\pagestyle{fancy}\fancyhf{}\rfoot{\thepage}\lfoot{\small <<TITLE>>}
+\renewcommand{\headrulewidth}{0pt}
+\newcommand{\metaline}[6]{{\footnotesize\color{gray}[#1] difficulty #2/10 \; shock #3/5 \; $\sim$#4s \; techniques: #5 \; flavor: #6}}
+\setlength{\parindent}{0pt}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries <<TITLE>>}\\[4pt]
+{\large <<SUBTITLE>>}
+\end{center}
+\vspace{6pt}
+\textit{Evaluate each integral. Give exact answers in simplest form; for indefinite integrals the constant of integration may be omitted.}
+\vspace{10pt}
+\begin{enumerate}[label=\textbf{\arabic*.}, itemsep=22pt]
+<<PROBLEMS>>
+\end{enumerate}
+
+\clearpage
+\begin{center}{\Large\bfseries Answers and Solutions}\end{center}
+\textit{Answer key --- do not distribute to contestants.}
+\vspace{8pt}
+\begin{enumerate}[label=\textbf{\arabic*.}, itemsep=14pt]
+<<ANSWERS>>
+\end{enumerate}
+\end{document}

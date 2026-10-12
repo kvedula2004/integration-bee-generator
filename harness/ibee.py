@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""ibee — integration bee problem database harness.
+
+The database is a directory of YAML files (problems/<id>.yaml, one per problem;
+problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
+
+Commands
+  new                      print the next free id and a YAML skeleton
+  verify [ID ...|--all]    numerically check answers with mpmath; writes verification.status
+  index                    rebuild problems/INDEX.md and problems/index.json
+  query [filters]          list problems matching metadata filters
+  feedback ID ...          append a feedback entry to a problem
+  render TEST|--ids ...    build a LaTeX/PDF test (answers + solutions at the end)
+  stats                    distribution of the database by difficulty/technique/flavor
+  lint [ID ...]            check that problem files follow the schema
+
+Run with the project venv:  .venv/bin/python harness/ibee.py <command> ...
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+PROBLEMS = Path(os.environ.get("IBEE_DB", ROOT / "problems"))
+TESTS = PROBLEMS / "tests"
+OUT = Path(os.environ.get("IBEE_OUT", ROOT / "tests_out"))
+TEMPLATES = ROOT / "harness" / "templates"
+
+ID_RE = re.compile(r"^ib-(\d{4,})$")
+
+AUDIENCES = {"high-school", "college", "open"}
+FORMATS = {"written-qualifier", "live-early", "live-middle", "live-final", "tiebreaker", "practice"}
+STATUSES = {"draft", "verified", "approved", "rejected", "used"}
+REQUIRED = ["id", "status", "kind", "statement", "answer", "solution", "verification", "meta"]
+META_REQUIRED = ["audience", "difficulty", "est_time_sec", "techniques", "flavor", "format", "shock_factor"]
+
+SKELETON = """\
+id: {id}
+created: {date}
+status: draft            # draft | verified | approved | rejected | used
+kind: definite           # definite | indefinite | other (limit/sum/integral-adjacent)
+statement: |-            # full LaTeX math (no $), as shown to contestants
+  \\int_0^{{1}} \\frac{{\\ln(1+x)}}{{1+x^2}}\\,dx
+answer: |-               # LaTeX, simplest accepted form (indefinite: omit +C)
+  \\frac{{\\pi}}{{8}}\\ln 2
+solution: |-             # LaTeX text-mode paragraphs; inline math in $...$
+  Substitute $x=\\tan\\theta$, then use $\\theta\\mapsto\\frac{{\\pi}}{{4}}-\\theta$ (King's property).
+verification:
+  method: definite       # definite | indefinite | expression | manual
+  var: x
+  integrand: log(1+x)/(1+x**2)   # sympy syntax
+  lower: "0"
+  upper: "1"
+  answer: pi/8*log(2)            # sympy syntax
+  # indefinite: give `antiderivative` and `domain: [a, b]` (real interval to sample)
+  # expression: give `expr` (sympy, e.g. Limit/Sum/Integral) compared against `answer`
+  # breakpoints: ["1/2"]         # optional interior singular points for quad
+  status: unverified
+meta:
+  audience: college      # high-school | college | open
+  difficulty: 5          # 1-10, see .claude/skills/integral-difficulty
+  est_time_sec: 90       # strong competitor, live conditions
+  techniques: [trig-sub, king-property]
+  flavor: [mit]          # mit | uk | famat | hs-contest | college-generic | kaizo | classic ...
+  format: [live-middle, written-qualifier]
+  shock_factor: 2        # 1-5, see .claude/skills/integral-shock-factor
+  answer_form: log-pi    # e.g. rational, pi, log, log-pi, sqrt, zeta, catalan, elementary-fn
+  tags: []
+  inspiration: ""        # known integral / source it is modeled on (not copied)
+feedback: []
+"""
+
+
+# ---------------------------------------------------------------- io helpers
+def load(path: Path) -> dict:
+    with open(path) as f:
+        return yaml.safe_load(f) or {}
+
+
+class _Literal(str):
+    pass
+
+
+def _literal_repr(dumper, data):
+    return dumper.represent_scalar("tag:yaml.org,2002:str", data, style="|")
+
+
+yaml.SafeDumper.add_representer(_Literal, _literal_repr)
+
+
+def _prep(obj):
+    if isinstance(obj, dict):
+        return {k: _prep(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_prep(v) for v in obj]
+    if isinstance(obj, str) and ("\n" in obj or "\\" in obj):
+        return _Literal(obj)
+    return obj
+
+
+def save(path: Path, data: dict) -> None:
+    with open(path, "w") as f:
+        yaml.safe_dump(_prep(data), f, sort_keys=False, allow_unicode=True, width=1000)
+
+
+def problem_files() -> list[Path]:
+    return sorted(p for p in PROBLEMS.glob("ib-*.yaml"))
+
+
+def all_problems() -> list[dict]:
+    return [load(p) for p in problem_files()]
+
+
+def problem_path(pid: str) -> Path:
+    p = PROBLEMS / f"{pid}.yaml"
+    if not p.exists():
+        sys.exit(f"no such problem: {pid}")
+    return p
+
+
+def next_id() -> str:
+    nums = [int(m.group(1)) for p in problem_files() if (m := ID_RE.match(p.stem))]
+    return f"ib-{(max(nums) + 1 if nums else 1):04d}"
+
+
+# ---------------------------------------------------------------- verification
+def _sym(s, local):
+    import sympy as sp
+    from sympy.parsing.sympy_parser import (parse_expr, standard_transformations,
+                                            implicit_multiplication_application,
+                                            convert_xor)
+    tr = standard_transformations + (implicit_multiplication_application, convert_xor)
+    return parse_expr(str(s), local_dict=local, transformations=tr)
+
+
+def _locals(var):
+    import sympy as sp
+    x = sp.Symbol(var, real=True)
+    names = {var: x, "e": sp.E, "E": sp.E, "pi": sp.pi, "oo": sp.oo, "inf": sp.oo,
+             "G": sp.Catalan, "Catalan": sp.Catalan, "gamma": sp.gamma,
+             "EulerGamma": sp.EulerGamma, "zeta": sp.zeta, "floor": sp.floor,
+             "ceiling": sp.ceiling, "Abs": sp.Abs, "abs": sp.Abs, "ln": sp.log,
+             "phi": sp.GoldenRatio, "GoldenRatio": sp.GoldenRatio}
+    return x, names
+
+
+def verify_problem(p: dict, dps: int = 30, tol: float = 1e-12) -> tuple[str, str]:
+    """Return (status, message). status in pass|fail|error|manual."""
+    import mpmath as mp
+    import sympy as sp
+
+    v = p.get("verification") or {}
+    method = v.get("method", "definite")
+    if method == "manual":
+        return "manual", "marked manual; needs human check"
+    mp.mp.dps = dps
+    x, loc = _locals(v.get("var", "x"))
+    try:
+        ans = sp.N(_sym(v["answer"], loc), dps) if method != "indefinite" else None
+        if method == "definite":
+            f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
+            a = _sym(v["lower"], loc)
+            b = _sym(v["upper"], loc)
+            pts = [mp.mpf(sp.N(a, dps)) if a.is_finite else (mp.inf if a == sp.oo else -mp.inf)]
+            for bp in v.get("breakpoints", []) or []:
+                pts.append(mp.mpf(sp.N(_sym(bp, loc), dps)))
+            pts.append(mp.mpf(sp.N(b, dps)) if b.is_finite else (mp.inf if b == sp.oo else -mp.inf))
+            val = mp.quad(f, pts, maxdegree=10)
+            ref = mp.mpmathify(complex(ans)) if not ans.is_real else mp.mpf(ans)
+            err = abs(val - ref)
+            ok = err <= tol * max(1, abs(ref)) or err < 1e-9 * max(1, abs(ref))
+            return ("pass" if ok else "fail"), f"quad={mp.nstr(val, 15)} answer={mp.nstr(ref, 15)} err={mp.nstr(err, 3)}"
+        if method == "indefinite":
+            F = sp.lambdify(x, _sym(v["antiderivative"] if "antiderivative" in v else v["answer"], loc), modules=["mpmath"])
+            f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
+            lo, hi = (float(sp.N(_sym(t, loc))) for t in v.get("domain", [0.1, 0.9]))
+            rng = random.Random(0)
+            worst = mp.mpf(0)
+            for _ in range(8):
+                t = mp.mpf(lo + (hi - lo) * rng.uniform(0.05, 0.95))
+                d = mp.diff(F, t)
+                worst = max(worst, abs(d - f(t)) / max(1, abs(f(t))))
+            ok = worst < 1e-10
+            return ("pass" if ok else "fail"), f"max rel |F'-f| on [{lo},{hi}] = {mp.nstr(worst, 3)}"
+        if method == "expression":
+            val = sp.N(_sym(v["expr"], loc), dps)
+            err = abs(complex(val) - complex(ans))
+            ok = err < 1e-10 * max(1, abs(complex(ans)))
+            return ("pass" if ok else "fail"), f"expr={sp.N(val, 15)} answer={sp.N(ans, 15)} err={err:.3g}"
+        return "error", f"unknown method {method}"
+    except Exception as e:  # noqa: BLE001 - report any parse/eval failure
+        return "error", f"{type(e).__name__}: {e}"
+
+
+def cmd_verify(args):
+    paths = problem_files() if args.all else [problem_path(i) for i in args.ids]
+    bad = 0
+    for path in paths:
+        p = load(path)
+        status, msg = verify_problem(p)
+        p.setdefault("verification", {})
+        p["verification"]["status"] = status
+        p["verification"]["message"] = msg
+        p["verification"]["checked"] = dt.date.today().isoformat()
+        if status == "pass" and p.get("status") == "draft":
+            p["status"] = "verified"
+        if not args.dry_run:
+            save(path, p)
+        bad += status in ("fail", "error")
+        print(f"{p.get('id', path.stem):10} {status.upper():7} {msg}")
+    sys.exit(1 if bad else 0)
+
+
+# ---------------------------------------------------------------- lint
+def lint_problem(p: dict) -> list[str]:
+    errs = [f"missing {k}" for k in REQUIRED if k not in p]
+    m = p.get("meta") or {}
+    errs += [f"missing meta.{k}" for k in META_REQUIRED if k not in m]
+    if m.get("audience") not in AUDIENCES:
+        errs.append(f"meta.audience not in {sorted(AUDIENCES)}")
+    if not isinstance(m.get("difficulty"), (int, float)) or not 1 <= m.get("difficulty", 0) <= 10:
+        errs.append("meta.difficulty must be 1-10")
+    if not isinstance(m.get("shock_factor"), int) or not 1 <= m.get("shock_factor", 0) <= 5:
+        errs.append("meta.shock_factor must be int 1-5")
+    bad_fmt = set(m.get("format") or []) - FORMATS
+    if bad_fmt:
+        errs.append(f"meta.format unknown {sorted(bad_fmt)}")
+    if p.get("status") not in STATUSES:
+        errs.append(f"status not in {sorted(STATUSES)}")
+    return errs
+
+
+def cmd_lint(args):
+    paths = [problem_path(i) for i in args.ids] if args.ids else problem_files()
+    n = 0
+    for path in paths:
+        for e in lint_problem(load(path)):
+            print(f"{path.stem}: {e}")
+            n += 1
+    print(f"{len(paths)} files, {n} issues")
+    sys.exit(1 if n else 0)
+
+
+# ---------------------------------------------------------------- query / index
+def matches(p: dict, a) -> bool:
+    m = p.get("meta") or {}
+    d = m.get("difficulty", 0)
+    if a.min_diff is not None and d < a.min_diff:
+        return False
+    if a.max_diff is not None and d > a.max_diff:
+        return False
+    if a.audience and m.get("audience") not in (a.audience, "open"):
+        return False
+    if a.technique and not set(a.technique) <= set(m.get("techniques") or []):
+        return False
+    if a.flavor and a.flavor not in (m.get("flavor") or []):
+        return False
+    if a.format and a.format not in (m.get("format") or []):
+        return False
+    if a.min_shock is not None and m.get("shock_factor", 0) < a.min_shock:
+        return False
+    if a.status and p.get("status") not in a.status:
+        return False
+    if a.max_time is not None and m.get("est_time_sec", 0) > a.max_time:
+        return False
+    if a.unused and p.get("status") == "used":
+        return False
+    return True
+
+
+def row(p: dict) -> str:
+    m = p.get("meta") or {}
+    stmt = " ".join(str(p.get("statement", "")).split())
+    if len(stmt) > 70:
+        stmt = stmt[:67] + "..."
+    return (f"{p['id']:8} {p.get('status', ''):9} d{m.get('difficulty', '?'):<3} s{m.get('shock_factor', '?')} "
+            f"{m.get('est_time_sec', '?'):>4}s {m.get('audience', ''):11} {','.join(m.get('flavor') or []):14} "
+            f"{','.join(m.get('techniques') or [])[:40]:40}  {stmt}")
+
+
+def cmd_query(args):
+    ps = [p for p in all_problems() if matches(p, args)]
+    ps.sort(key=lambda p: (p.get("meta", {}).get("difficulty", 0), p["id"]))
+    if args.json:
+        print(json.dumps(ps, indent=1, default=str))
+        return
+    for p in ps:
+        print(row(p))
+    print(f"-- {len(ps)} problem(s)")
+
+
+def cmd_index(_args):
+    ps = all_problems()
+    PROBLEMS.mkdir(exist_ok=True)
+    (PROBLEMS / "index.json").write_text(json.dumps(
+        [{"id": p["id"], "status": p.get("status"), "kind": p.get("kind"),
+          "statement": p.get("statement"), **(p.get("meta") or {}),
+          "verified": (p.get("verification") or {}).get("status"),
+          "n_feedback": len(p.get("feedback") or [])} for p in ps], indent=1, default=str))
+    lines = ["# Problem index", "", f"_{len(ps)} problems, generated {dt.date.today()}_", "",
+             "| id | status | aud | diff | shock | time | flavor | techniques | statement |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for p in sorted(ps, key=lambda p: p["id"]):
+        m = p.get("meta") or {}
+        lines.append(f"| {p['id']} | {p.get('status')} | {m.get('audience')} | {m.get('difficulty')} | "
+                     f"{m.get('shock_factor')} | {m.get('est_time_sec')}s | {', '.join(m.get('flavor') or [])} | "
+                     f"{', '.join(m.get('techniques') or [])} | `{' '.join(str(p.get('statement')).split())}` |")
+    (PROBLEMS / "INDEX.md").write_text("\n".join(lines) + "\n")
+    print(f"indexed {len(ps)} problems -> problems/INDEX.md, problems/index.json")
+
+
+def cmd_stats(_args):
+    ps = all_problems()
+    c = {k: Counter() for k in ("status", "audience", "difficulty", "shock", "flavor", "technique", "format")}
+    for p in ps:
+        m = p.get("meta") or {}
+        c["status"][p.get("status")] += 1
+        c["audience"][m.get("audience")] += 1
+        c["difficulty"][m.get("difficulty")] += 1
+        c["shock"][m.get("shock_factor")] += 1
+        for k, f in (("flavor", "flavor"), ("technique", "techniques"), ("format", "format")):
+            for t in m.get(f) or []:
+                c[k][t] += 1
+    print(f"{len(ps)} problems")
+    for k, cnt in c.items():
+        items = sorted(cnt.items(), key=lambda kv: (-kv[1], str(kv[0])))
+        print(f"  {k:10} " + ", ".join(f"{a}:{b}" for a, b in items))
+
+
+def cmd_new(_args):
+    pid = next_id()
+    print(SKELETON.format(id=pid, date=dt.date.today().isoformat()))
+
+
+def cmd_feedback(args):
+    path = problem_path(args.id)
+    p = load(path)
+    entry = {"date": dt.date.today().isoformat(), "by": args.by}
+    for k in ("rating", "difficulty", "shock", "time_sec"):
+        val = getattr(args, k)
+        if val is not None:
+            entry[k] = val
+    if args.comment:
+        entry["comment"] = args.comment
+    if args.status:
+        p["status"] = args.status
+    p.setdefault("feedback", []).append(entry)
+    save(path, p)
+    print(f"{args.id}: feedback recorded ({len(p['feedback'])} total)")
+
+
+# ---------------------------------------------------------------- render
+def _tex_escape(s: str) -> str:
+    return s.replace("&", r"\&").replace("%", r"\%").replace("#", r"\#").replace("_", r"\_")
+
+
+def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str = "",
+           solutions: bool = True, meta: bool = True, compile_pdf: bool = True) -> Path:
+    tpl = (TEMPLATES / f"{style}.tex").read_text()
+    probs, keys = [], []
+    for i, p in enumerate(ps, 1):
+        m = p.get("meta") or {}
+        stmt = str(p["statement"]).strip()
+        if style == "live":
+            probs.append(f"\\liveproblem{{{i}}}{{{stmt}}}{{{m.get('est_time_sec', '')}}}")
+        else:
+            probs.append(f"\\item $\\displaystyle {stmt}$")
+        tags = (f"\\metaline{{{p['id']}}}{{{m.get('difficulty')}}}{{{m.get('shock_factor')}}}"
+                f"{{{m.get('est_time_sec')}}}{{{_tex_escape(', '.join(m.get('techniques') or []))}}}"
+                f"{{{_tex_escape(', '.join(m.get('flavor') or []))}}}") if meta else ""
+        sol = f"\n\n{str(p.get('solution', '')).strip()}" if solutions else ""
+        plus_c = " + C" if p.get("kind") == "indefinite" else ""
+        keys.append(f"\\item $\\displaystyle {stmt} = \\boxed{{{str(p['answer']).strip()}}}{plus_c}$"
+                    f"\n\n{tags}{sol}")
+    tex = (tpl.replace("<<TITLE>>", _tex_escape(title)).replace("<<SUBTITLE>>", _tex_escape(subtitle))
+              .replace("<<PROBLEMS>>", "\n".join(probs)).replace("<<ANSWERS>>", "\n\n".join(keys)))
+    OUT.mkdir(exist_ok=True)
+    tex_path = OUT / f"{out_stem}.tex"
+    tex_path.write_text(tex)
+    if compile_pdf:
+        r = subprocess.run(["latexmk", "-pdf", "-interaction=nonstopmode", "-halt-on-error",
+                            f"-outdir={OUT}", str(tex_path)], capture_output=True, text=True)
+        if r.returncode != 0:
+            tail = "\n".join(r.stdout.splitlines()[-30:])
+            sys.exit(f"LaTeX failed for {tex_path}:\n{tail}")
+        subprocess.run(["latexmk", "-c", f"-outdir={OUT}", str(tex_path)], capture_output=True)
+        return OUT / f"{out_stem}.pdf"
+    return tex_path
+
+
+def cmd_render(args):
+    if args.test:
+        tpath = Path(args.test)
+        if not tpath.exists():
+            tpath = TESTS / f"{args.test}.yaml"
+        t = load(tpath)
+        ids, title = t["problems"], t.get("title", tpath.stem)
+        style = args.style or t.get("style", "written")
+        subtitle = t.get("subtitle", "")
+        stem = tpath.stem + ("-live" if style == "live" else "")
+    else:
+        ids, title, style, subtitle = args.ids, args.title or "Integration Bee", args.style or "written", ""
+        stem = args.out or "adhoc"
+    ps = [load(problem_path(i)) for i in ids]
+    unverified = [p["id"] for p in ps if (p.get("verification") or {}).get("status") != "pass"]
+    if unverified:
+        print(f"warning: not numerically verified: {', '.join(unverified)}", file=sys.stderr)
+    out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
+                 meta=not args.no_meta, compile_pdf=not args.tex_only)
+    if args.mark_used:
+        for i in ids:
+            path = problem_path(i)
+            p = load(path)
+            p["status"] = "used"
+            p.setdefault("used_in", []).append(stem)
+            save(path, p)
+    print(out)
+
+
+# ---------------------------------------------------------------- cli
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="ibee", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("new").set_defaults(fn=cmd_new)
+
+    s = sub.add_parser("verify")
+    s.add_argument("ids", nargs="*")
+    s.add_argument("--all", action="store_true")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(fn=cmd_verify)
+
+    s = sub.add_parser("lint")
+    s.add_argument("ids", nargs="*")
+    s.set_defaults(fn=cmd_lint)
+
+    sub.add_parser("index").set_defaults(fn=cmd_index)
+    sub.add_parser("stats").set_defaults(fn=cmd_stats)
+
+    s = sub.add_parser("query")
+    s.add_argument("--min-diff", type=float)
+    s.add_argument("--max-diff", type=float)
+    s.add_argument("--audience", choices=sorted(AUDIENCES))
+    s.add_argument("--technique", action="append", help="repeatable; all must match")
+    s.add_argument("--flavor")
+    s.add_argument("--format", choices=sorted(FORMATS))
+    s.add_argument("--min-shock", type=int)
+    s.add_argument("--max-time", type=int, help="max est_time_sec")
+    s.add_argument("--status", action="append", choices=sorted(STATUSES))
+    s.add_argument("--unused", action="store_true")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_query)
+
+    s = sub.add_parser("feedback")
+    s.add_argument("id")
+    s.add_argument("--rating", type=int, help="1-5 overall quality")
+    s.add_argument("--difficulty", type=float, help="perceived difficulty 1-10")
+    s.add_argument("--shock", type=int, help="perceived shock 1-5")
+    s.add_argument("--time-sec", type=int, help="observed solve time")
+    s.add_argument("--comment")
+    s.add_argument("--by", default="user")
+    s.add_argument("--status", choices=sorted(STATUSES))
+    s.set_defaults(fn=cmd_feedback)
+
+    s = sub.add_parser("render")
+    s.add_argument("test", nargs="?", help="test name in problems/tests/ or path to test YAML")
+    s.add_argument("--ids", nargs="+")
+    s.add_argument("--title")
+    s.add_argument("--out")
+    s.add_argument("--style", choices=["written", "live"])
+    s.add_argument("--no-solutions", action="store_true", help="answer key only, no worked solutions")
+    s.add_argument("--no-meta", action="store_true", help="hide metadata lines in the key")
+    s.add_argument("--tex-only", action="store_true")
+    s.add_argument("--mark-used", action="store_true")
+    s.set_defaults(fn=cmd_render)
+
+    args = ap.parse_args(argv)
+    if args.cmd == "render" and not args.test and not args.ids:
+        ap.error("render needs a test name or --ids")
+    if args.cmd == "verify" and not args.all and not args.ids:
+        ap.error("verify needs ids or --all")
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

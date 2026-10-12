@@ -1,0 +1,32 @@
+% Live-round deck: one integral per landscape page in large type (project it); key at the end.
+\documentclass[17pt,landscape]{extarticle}
+\usepackage[landscape,margin=0.7in]{geometry}
+\usepackage{amsmath,amssymb,mathtools,graphicx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\newcommand{\liveproblem}[3]{%
+  \clearpage
+  {\large\color{gray} Problem #1 \hfill suggested time: #3\,s}\par
+  \vspace*{\fill}
+  \begin{center}\scalebox{1.6}{$\displaystyle #2$}\end{center}
+  \vspace*{\fill}}
+\newcommand{\metaline}[6]{{\scriptsize\color{gray}[#1] difficulty #2/10 \; shock #3/5 \; $\sim$#4s \; techniques: #5 \; flavor: #6}}
+\begin{document}
+\begin{center}
+\vspace*{\fill}
+{\Huge\bfseries <<TITLE>>}\\[12pt]
+{\LARGE <<SUBTITLE>>}
+\vspace*{\fill}
+\end{center}
+<<PROBLEMS>>
+
+\clearpage
+\normalsize
+\begin{center}{\Large\bfseries Answers and Solutions}\end{center}
+\textit{Moderator key --- do not project.}
+\begin{enumerate}[label=\textbf{\arabic*.}, itemsep=10pt]
+<<ANSWERS>>
+\end{enumerate}
+\end{document}
