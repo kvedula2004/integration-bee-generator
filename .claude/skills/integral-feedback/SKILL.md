@@ -1,0 +1,28 @@
+---
+name: integral-feedback
+description: Record and act on feedback about integration bee problems — ratings, perceived difficulty/time/shock, "too easy", "ugly answer", "love this" — storing it on the problem in the database, recalibrating metadata, revising or rejecting problems, and distilling durable generation lessons. Use whenever the user reacts to or reviews generated problems or reports how a test went.
+---
+
+# Feedback loop
+
+## 1. Record every piece of feedback on the problem
+```bash
+.venv/bin/python harness/ibee.py feedback ib-0007 --rating 2 --difficulty 7 --time-sec 240 \
+    --comment "algebra slog, not insightful" [--shock 1] [--status rejected|approved] [--by <who>]
+```
+`rating` = overall quality 1–5. `difficulty`/`shock`/`time-sec` = perceived/observed values (from the user or from a real contest run). Record even casual reactions ("nice", "too easy") — map them to fields as best you can and keep the user's words in `--comment`.
+
+## 2. Act on it
+- **Approve**: user likes it → `--status approved`.
+- **Recalibrate**: if perceived difficulty/time/shock differs from `meta` by ≥ 2 (difficulty), ≥ 50% (time) or ≥ 1 (shock), update `meta` in the YAML and note `recalibrated from X` in the feedback comment.
+- **Revise**: fixable issues (ugly answer, unintended shortcut, too long) → edit the problem, re-run `ibee.py verify <id>`, and add a feedback entry `--by claude --comment "revised: ..."`. If the change is substantial, create a new id instead and reject the old one so history stays honest.
+- **Reject**: `--status rejected` with the reason. Never delete problem files.
+
+## 3. Distill lessons
+When feedback reveals a *pattern* (not a one-off), add a bullet to `references/lessons.md` — e.g. "User finds pure partial-fraction slogs boring; cap at difficulty 3 and only in written qualifiers." Lessons must be generic (no problem statements or answers — that file is committed to git, the problems are private). `generate-integrals` reads this file before drafting.
+
+## 4. Calibration review (on request, or every ~25 new feedback entries)
+```bash
+.venv/bin/python harness/ibee.py query --json > /tmp/q.json   # or read problems/index.json
+```
+Compare `meta.difficulty` vs feedback `difficulty`, and `est_time_sec` vs `time_sec`, grouped by technique and flavor. Report systematic bias (e.g. "Feynman problems rated 1.5 too easy on average") and update the relevant rubric skill (`integral-difficulty`, `integral-timing`, `integral-shock-factor`) or lessons.md accordingly.
