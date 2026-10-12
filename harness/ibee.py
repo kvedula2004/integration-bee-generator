@@ -71,7 +71,7 @@ verification:
   # indefinite: give `antiderivative` and `domain: [a, b]` (real interval to sample)
   # expression: give `expr` (sympy, e.g. Limit/Sum/Integral) compared against `answer`
   # breakpoints: ["1/2"]         # optional interior singular points for quad
-  # oscillatory: {omega: 1}      # infinite oscillatory tail (sin/cos): uses mpmath.quadosc
+  # oscillatory: {{omega: 1}}    # infinite oscillatory tail (sin/cos): uses mpmath.quadosc
   status: unverified
 meta:
   audience: college      # high-school | college | open
