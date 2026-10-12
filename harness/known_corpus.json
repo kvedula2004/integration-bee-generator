@@ -2984,6 +2984,1155 @@ Infinity
 "value": 6.2067031650834315
 },
 {
+"src": "research/known-chestnuts.md:9",
+"raw": "\\int \\frac{x^2-1}{x^4+x^2+1}\\,dx",
+"norm": "\\int\\fracx^2-1x^4+x^2+1dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-0.8558063139219431,
+-0.7234547521837607,
+-0.5714285714285714,
+-0.4193829055802509,
+-0.2713300340215195
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:10",
+"raw": "\\int \\frac{x^2-1}{x^4+1}\\,dx",
+"norm": "\\int\\fracx^2-1x^4+1dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-0.9197151627934268,
+-0.8301943373328914,
+-0.7058823529411765,
+-0.5555504407241842,
+-0.3819308022904798
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:11",
+"raw": "\\int \\frac{x^2+1}{x^4+1}\\,dx",
+"norm": "\\int\\fracx^2+1x^4+1dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+1.069068697189792,
+1.125277298159219,
+1.1764705882352942,
+1.204921377555929,
+1.1971797935627726
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:12",
+"raw": "\\int_0^\\infty \\frac{x^2+1}{x^4+1}\\,dx",
+"norm": "\\int_0^\\infty\\fracx^2+1x^4+1dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+1.0194162007615428,
+1.1587489978679903,
+1.0,
+0.26069798526932864,
+0.025287156274522108
+],
+"refl": null
+},
+"value": 2.221441469079183
+},
+{
+"src": "research/known-chestnuts.md:13",
+"raw": "\\int \\frac{dx}{x^4+1}",
+"norm": "\\int\\fracdxx^4+1",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.9943919299916094,
+0.9777358177460552,
+0.9411764705882353,
+0.8802359091400567,
+0.7895552979266263
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:14",
+"raw": "\\int \\frac{x^4+x^2+1}{x^2+x+1}\\,dx",
+"norm": "\\int\\fracx^4+x^2+1x^2+x+1dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.8010579216,
+0.7624411716,
+0.75,
+0.7615218756000001,
+0.7977509904
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:15",
+"raw": "\\int \\frac{x^8+4}{x^4-2x^2+2}\\,dx",
+"norm": "\\int\\fracx^8+4x^4-2x^2+2dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+2.15583554102864,
+2.3245735067902524,
+2.5625,
+2.8737828344711494,
+3.299077716328597
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:16",
+"raw": "\\int \\frac{dx}{x(x^n+1)}",
+"norm": "\\int\\fracdxx(x^n+1)"
+},
+{
+"src": "research/known-chestnuts.md:17",
+"raw": "\\int \\frac{dx}{\\sqrt{x}+\\sqrt[3]{x}}",
+"norm": "\\int\\fracdx\\sqrtx+\\sqrt[3]x",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.8524957082752478,
+0.7391436325952775,
+0.6663080564854261,
+0.6149387251694933,
+0.5736174957745179
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:18",
+"raw": "\\int \\sqrt{\\tan x}\\,dx",
+"norm": "\\int\\sqrt\\tanxdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.5302004076070278,
+0.6397310721898175,
+0.7391227840107424,
+0.8336467017479396,
+0.9351218130954463
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:19",
+"raw": "\\int \\frac{dx}{1+\\tan x}",
+"norm": "\\int\\fracdx1+\\tanx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.7805715904567955,
+0.7095943605577479,
+0.6467039965130117,
+0.5899820493431731,
+0.5334890252548101
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:20",
+"raw": "\\int \\frac{dx}{\\sin x+\\cos x}",
+"norm": "\\int\\fracdx\\sinx+\\cosx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.8108272533301477,
+0.7667200218823182,
+0.7369152768030932,
+0.7184661010848004,
+0.708691067832123
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:21",
+"raw": "\\int \\frac{dx}{a+b\\cos x}",
+"norm": "\\int\\fracdxa+b\\cosx"
+},
+{
+"src": "research/known-chestnuts.md:22",
+"raw": "\\int \\sec^3 x\\,dx",
+"norm": "\\int\\sec^3xdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+1.1208481796301555,
+1.261478773968236,
+1.4795717996180124,
+1.805936399368054,
+2.344198631417777
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:23",
+"raw": "\\int \\sqrt{1+\\sin x}\\,dx",
+"norm": "\\int\\sqrt1+\\sinxdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+1.127219093069083,
+1.1742076498246168,
+1.2163163809651678,
+1.2532697922852918,
+1.287738823574324
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:24",
+"raw": "\\int \\frac{dx}{1+e^x}",
+"norm": "\\int\\fracdx1+e^x",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.43191555103637164,
+0.404088079255653,
+0.3775406687981454,
+0.3526662183984192,
+0.32771897223957297
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:25",
+"raw": "\\int \\frac{dx}{\\sqrt{e^x-1}}",
+"norm": "\\int\\fracdx\\sqrte^x-1",
+"bounds": "indef",
+"fp": {
+"vals": [
+1.780985809995264,
+1.4513986921488857,
+1.2415692016705304,
+1.0939960770095638,
+0.9752524888404326
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:26",
+"raw": "\\int \\frac{\\sin 2x}{1+\\cos^2 x}\\,dx",
+"norm": "\\int\\frac\\sin2x1+\\cos^2xdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.2704273180142514,
+0.3776310657133944,
+0.4753667410905206,
+0.5597847226034833,
+0.6325916149425042
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:27",
+"raw": "\\int \\frac{\\sin 2x}{\\sqrt{1+\\cos^2 x}}\\,dx",
+"norm": "\\int\\frac\\sin2x\\sqrt1+\\cos^2xdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.3753744757589135,
+0.5145406028891665,
+0.6324613187937747,
+0.7243360010985154,
+0.7917962337415914
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:28",
+"raw": "\\int \\frac{\\sin 2x}{\\sin^4 x+\\cos^4 x}\\,dx",
+"norm": "\\int\\frac\\sin2x\\sin^4x+\\cos^4xdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.6028893929384833,
+0.9295284201008134,
+1.3026606878595544,
+1.6713652190885049,
+1.9475009302432797
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:29",
+"raw": "\\int \\frac{\\sin x}{\\sin x+\\cos x}\\,dx",
+"norm": "\\int\\frac\\sinx\\sinx+\\cosxdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.21942840954320456,
+0.29040563944225206,
+0.3532960034869883,
+0.41001795065682706,
+0.46651097474519
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:30",
+"raw": "\\int \\sin 2x\\,\\ln\\cos x\\,dx",
+"norm": "\\int\\sin2x\\log\\cosxdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-0.01981476292043247,
+-0.05428387836892459,
+-0.10988284940657045,
+-0.18466455790783526,
+-0.2814446688681893
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:31",
+"raw": "\\int x^2 e^x\\,dx",
+"norm": "\\intx^2e^xdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.09877384898062444,
+0.22253516405723156,
+0.41218031767503205,
+0.6770615963875664,
+1.0590756758973345
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:32",
+"raw": "\\int e^x\\sin x\\,dx",
+"norm": "\\inte^x\\sinxdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.3559414599449587,
+0.5585657159789055,
+0.7904390832136149,
+1.04751680594003,
+1.3503743409188276
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:33",
+"raw": "\\int \\ln x\\,dx",
+"norm": "\\int\\logxdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-1.2944811978474386,
+-0.9455650745781502,
+-0.6931471805599453,
+-0.49866651294218106,
+-0.3305617380815021
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:34",
+"raw": "\\int \\arctan x\\,dx",
+"norm": "\\int\\arctanxdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.26747348767624307,
+0.3705186879308367,
+0.4636476090008061,
+0.5457990866639493,
+0.6230476585411958
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:35",
+"raw": "\\int x^x(1+\\ln x)\\,dx",
+"norm": "\\intx^x(1+\\logx)dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-0.20653616480075995,
+0.037701193448852956,
+0.21697770945227396,
+0.37033625954524174,
+0.5279088971936894
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:38",
+"raw": "\\int e^x\\frac{1+x^2}{(1+x)^2}\\,dx",
+"norm": "\\inte^x\\frac1+x^2(1+x)^2dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.8711560464485462,
+0.8803945008103532,
+0.9159562615000714,
+0.9725423755222867,
+1.053214708645986
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:39",
+"raw": "\\int e^x\\left(\\frac{1}{\\sqrt{1+x^2}}+\\frac{1-2x^2}{(1+x^2)^{5/2}}\\right)dx",
+"norm": "\\inte^x(\\frac1\\sqrt1+x^2+\\frac1-2x^2(1+x^2)^5/2)dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+2.201136224953112,
+2.099218803080754,
+1.9465526980602483,
+1.7884574066718761,
+1.6423653611086788
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:40",
+"raw": "\\int e^x\\frac{x^3+x+1}{(1+x^2)^{3/2}}\\,dx",
+"norm": "\\inte^x\\fracx^3+x+1(1+x^2)^3/2dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+1.527510776412051,
+1.728388022397364,
+1.9170594753623658,
+2.0989388053509215,
+2.295727764606425
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:41",
+"raw": "\\int e^x\\frac{x-1}{x^2}\\,dx",
+"norm": "\\inte^x\\fracx-1x^2dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-12.714486765910475,
+-5.976381210743804,
+-3.2974425414002564,
+-1.953967350402647,
+-1.1184564826189967
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:42",
+"raw": "\\int e^x(\\tan x+\\sec^2 x)\\,dx",
+"norm": "\\inte^x(\\tanx+\\sec^2x)dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+1.788943469677027,
+2.3252402125678553,
+3.0414767509483096,
+3.99771159894366,
+5.413878358822256
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:43",
+"raw": "\\int e^x\\frac{1+\\sin x}{1+\\cos x}\\,dx",
+"norm": "\\inte^x\\frac1+\\sinx1+\\cosxdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.8514909411776941,
+1.0559753951623925,
+1.2990961907198195,
+1.5830816643423764,
+1.9407841810914002
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:44",
+"raw": "\\int \\frac{x\\cos x-\\sin x}{x^2}\\,dx",
+"norm": "\\int\\fracx\\cosx-\\sinxx^2dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-0.09066250951321932,
+-0.12754319889788507,
+-0.1625370306360665,
+-0.19507688574406348,
+-0.2273674548829995
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:45",
+"raw": "\\int \\frac{\\ln x-1}{\\ln^2 x}\\,dx",
+"norm": "\\int\\frac\\logx-1\\log^2xdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-1.3692823486047137,
+-2.1760201673000665,
+-3.5240640218945716,
+-6.02676966223738,
+-12.17670722152555
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:46",
+"raw": "\\int \\left(\\ln\\ln x+\\frac{1}{\\ln x}\\right)dx",
+"norm": "\\int(\\log\\logx+\\frac1\\logx)dx",
+"bounds": "indef"
+},
+{
+"src": "research/known-chestnuts.md:49",
+"raw": "\\int_0^a \\frac{x^s}{x^s+(a-x)^s}\\,dx",
+"norm": "\\int_0^a\\fracx^sx^s+(a-x)^sdx"
+},
+{
+"src": "research/known-chestnuts.md:50",
+"raw": "\\int_0^{\\pi/2}\\frac{\\sin^n x}{\\sin^n x+\\cos^n x}\\,dx",
+"norm": "\\int_0^\\pi/2\\frac\\sin^nx\\sin^nx+\\cos^nxdx"
+},
+{
+"src": "research/known-chestnuts.md:51",
+"raw": "\\int_0^{\\pi/2}\\frac{dx}{1+\\tan^{\\sqrt2}x}",
+"norm": "\\int_0^\\pi/2\\fracdx1+\\tan^\\sqrt2x",
+"bounds": "0|1.570796327",
+"fp": {
+"vals": [
+0.9090830535606207,
+0.7062690509285313,
+0.5,
+0.3014677536293269,
+0.10309824875262665
+],
+"refl": [
+0.09091694643937949,
+0.2937309490714686,
+0.5,
+0.6985322463706732,
+0.8969017512473734
+]
+},
+"value": 0.7853981633974483
+},
+{
+"src": "research/known-chestnuts.md:52",
+"raw": "\\int_2^4 \\frac{\\sqrt{\\ln(9-x)}}{\\sqrt{\\ln(9-x)}+\\sqrt{\\ln(x+3)}}\\,dx",
+"norm": "\\int_2^4\\frac\\sqrt\\log(9-x)\\sqrt\\log(9-x)+\\sqrt\\log(x+3)dx",
+"bounds": "2|4",
+"fp": {
+"vals": [
+0.5177088409200113,
+0.5086690654632414,
+0.5,
+0.49165900644910954,
+0.48288653691580674
+],
+"refl": [
+0.48229115907998876,
+0.49133093453675863,
+0.5,
+0.5083409935508906,
+0.5171134630841931
+]
+},
+"value": 1.0
+},
+{
+"src": "research/known-chestnuts.md:53",
+"raw": "\\int \\frac{\\ln x}{\\ln(x-x^2)}\\,dx",
+"norm": "\\int\\frac\\logx\\log(x-x^2)dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+0.8016646316420044,
+0.6578576277710871,
+0.5,
+0.3478718328660274,
+0.20682657639500798
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:54",
+"raw": "\\int_0^\\pi \\frac{x\\sin x}{1+\\cos^2 x}\\,dx",
+"norm": "\\int_0^\\pi\\fracx\\sinx1+\\cos^2xdx",
+"bounds": "0|3.141592654",
+"fp": {
+"vals": [
+0.07891576874888614,
+0.6312905498484599,
+1.5707963267948966,
+1.4055764697345912,
+0.6143278453280722
+],
+"refl": [
+0.5605961335921691,
+1.378548832031387,
+1.5707963267948966,
+0.6647968838293963,
+0.09653520179999092
+]
+},
+"value": 2.4674011002723395
+},
+{
+"src": "research/known-chestnuts.md:55",
+"raw": "\\int_0^{\\pi/4}\\ln(1+\\tan x)\\,dx",
+"norm": "\\int_0^\\pi/4\\log(1+\\tanx)dx",
+"bounds": "0|0.7853981634",
+"fp": {
+"vals": [
+0.09278219857780771,
+0.224600780672046,
+0.3465735902799726,
+0.46388044864180245,
+0.5914362986309741
+],
+"refl": [
+0.6003649819821375,
+0.4685463998878993,
+0.3465735902799726,
+0.22926673191814279,
+0.1017108819289711
+]
+},
+"value": 0.27219826128795027
+},
+{
+"src": "research/known-chestnuts.md:57",
+"raw": "\\int_{-1}^{1}\\frac{dx}{(1+e^x)(1+x^2)}",
+"norm": "\\int_-1^1\\fracdx(1+e^x)(1+x^2)",
+"bounds": "-1|1",
+"fp": {
+"vals": [
+0.43378493016078495,
+0.5200101256604681,
+0.5,
+0.3647913349114548,
+0.21269635902539386
+],
+"refl": [
+0.20425084251431744,
+0.3585428876867553,
+0.5,
+0.52171710938289,
+0.44065647523488166
+]
+},
+"value": 0.7853981633974483
+},
+{
+"src": "research/known-chestnuts.md:58",
+"raw": "\\int_{-\\pi}^{\\pi}\\frac{\\cos^2 x}{1+a^x}\\,dx",
+"norm": "\\int_-\\pi^\\pi\\frac\\cos^2x1+a^xdx"
+},
+{
+"src": "research/known-chestnuts.md:59",
+"raw": "\\int_0^\\infty\\frac{dx}{(1+x^2)(1+x^a)}",
+"norm": "\\int_0^\\infty\\fracdx(1+x^2)(1+x^a)"
+},
+{
+"src": "research/known-chestnuts.md:60",
+"raw": "\\int_0^{\\pi/2}\\ln\\sin x\\,dx",
+"norm": "\\int_0^\\pi/2\\log\\sinxdx",
+"bounds": "0|1.570796327",
+"fp": {
+"vals": [
+-1.6470114067701287,
+-0.7473673739601502,
+-0.34657359027997275,
+-0.13299101095930502,
+-0.022926127422190454
+],
+"refl": [
+-0.018905082496324735,
+-0.12699993365625814,
+-0.34657359027997275,
+-0.7271857689842204,
+-1.5525847152522825
+]
+},
+"value": -1.088793045151801
+},
+{
+"src": "research/known-chestnuts.md:63",
+"raw": "\\int_0^1 \\frac{dx}{\\lfloor 1/x\\rfloor}",
+"norm": "\\int_0^1\\fracdx\\lfloor1/x\\rfloor",
+"bounds": "0|1",
+"fp": {
+"vals": [
+0.125,
+0.3333333333333333,
+0.5,
+1.0,
+1.0
+],
+"refl": [
+1.0,
+1.0,
+0.5,
+0.3333333333333333,
+0.14285714285714285
+]
+},
+"value": 0.6435211588489421
+},
+{
+"src": "research/known-chestnuts.md:64",
+"raw": "\\int_0^1 \\left\\{\\frac{1}{x}\\right\\}dx",
+"norm": "\\int_0^1\\\\frac1x\\dx",
+"bounds": "0|1",
+"fp": {
+"vals": [
+8.103727714748784,
+3.183699458771092,
+2.0,
+1.4729709824716455,
+1.1571395510298543
+],
+"refl": [
+1.1407711613050422,
+1.4579384749963553,
+2.0,
+3.1142946122703203,
+7.363770250368187
+]
+},
+"value": 55.980980381346804
+},
+{
+"src": "research/known-chestnuts.md:65",
+"raw": "\\int_0^\\infty \\lfloor x\\rfloor e^{-x}\\,dx",
+"norm": "\\int_0^\\infty\\lfloorx\\rfloore^-xdx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.0,
+0.0,
+0.36787944117144233,
+0.24143682562864474,
+0.010337153053397798
+],
+"refl": null
+},
+"value": 0.585909886752644
+},
+{
+"src": "research/known-chestnuts.md:66",
+"raw": "\\int_0^2 \\lfloor x^2\\rfloor\\,dx",
+"norm": "\\int_0^2\\lfloorx^2\\rfloordx",
+"bounds": "0|2",
+"fp": {
+"vals": [
+0.0,
+0.0,
+1.0,
+1.0,
+2.0
+],
+"refl": [
+3.0,
+1.0,
+1.0,
+0.0,
+0.0
+]
+},
+"value": 1.857116635791366
+},
+{
+"src": "research/known-chestnuts.md:67",
+"raw": "\\int_0^\\infty \\frac{\\lfloor x\\rfloor}{e^x}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\lfloorx\\rfloore^xdx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.0,
+0.0,
+0.36787944117144233,
+0.24143682562864474,
+0.010337153053397798
+],
+"refl": null
+},
+"value": 0.585909886752644
+},
+{
+"src": "research/known-chestnuts.md:68",
+"raw": "\\int_0^\\infty 2025^{-\\lfloor x\\rfloor}\\,dx",
+"norm": "\\int_0^\\infty2025^-\\lfloorx\\rfloordx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+1.0,
+1.0,
+0.0004938271604938272,
+2.438652644413961e-07,
+1.4502732437389927e-20
+],
+"refl": null
+},
+"value": 0.9882904825873562
+},
+{
+"src": "research/known-chestnuts.md:69",
+"raw": "\\int_1^\\infty \\frac{\\{x\\}}{x^2}\\,dx",
+"norm": "\\int_1^\\infty\\frac\\x\\x^2dx",
+"bounds": "1|inf",
+"fp": {
+"vals": [
+0.8765999999999999,
+0.6859,
+0.5,
+0.32110000000000005,
+0.13580000000000003
+],
+"refl": null
+},
+"value": 55.98100919148713
+},
+{
+"src": "research/known-chestnuts.md:72",
+"raw": "\\int_0^\\infty \\frac{\\ln(1+x^2)}{x^2(1+x^2)}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\log(1+x^2)x^2(1+x^2)dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.9709792926748169,
+0.7504533506570111,
+0.34657359027997264,
+0.06949256830284349,
+0.002216912876118952
+],
+"refl": null
+},
+"value": 0.9640065632861577
+},
+{
+"src": "research/known-chestnuts.md:73",
+"raw": "\\int_0^\\infty \\frac{\\ln(1+x^2)}{1+x^2}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\log(1+x^2)1+x^2dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.019241430432249632,
+0.15737580626098474,
+0.34657359027997264,
+0.3106485771869473,
+0.08977958837379942
+],
+"refl": null
+},
+"value": 2.177586090303602
+},
+{
+"src": "research/known-chestnuts.md:74",
+"raw": "\\int_0^\\infty \\frac{\\ln(1+a^2x^2)}{x^2}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\log(1+a^2x^2)x^2dx"
+},
+{
+"src": "research/known-chestnuts.md:75",
+"raw": "\\int_0^1 \\frac{x^a-1}{\\ln x}\\,dx",
+"norm": "\\int_0^1\\fracx^a-1\\logxdx"
+},
+{
+"src": "research/known-chestnuts.md:76",
+"raw": "\\int_0^\\infty \\frac{e^{-ax}-e^{-bx}}{x}\\,dx",
+"norm": "\\int_0^\\infty\\frace^-ax-e^-bxxdx"
+},
+{
+"src": "research/known-chestnuts.md:77",
+"raw": "\\int_0^\\infty \\frac{\\arctan(ax)-\\arctan(bx)}{x}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\arctan(ax)-\\arctan(bx)xdx"
+},
+{
+"src": "research/known-chestnuts.md:78",
+"raw": "\\int_0^\\infty \\frac{\\sin x}{x}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\sinxxdx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.9967005176010408,
+0.9654133784790452,
+0.8414709848078965,
+0.40481815413921124,
+0.012649380707608867
+],
+"refl": null
+},
+"value": 2.803194228172909
+},
+{
+"src": "research/known-chestnuts.md:79",
+"raw": "\\int_0^\\infty \\frac{\\sin^2 x}{x^2}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\sin^2xx^2dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.9934119217861828,
+0.932022991346324,
+0.7080734182735712,
+0.1638777379206782,
+0.0001600068322860274
+],
+"refl": null
+},
+"value": 1.5714506866180236
+},
+{
+"src": "research/known-chestnuts.md:80",
+"raw": "\\int_0^\\infty \\frac{\\sin x}{x(1+\\cos^2 x)}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\sinxx(1+\\cos^2x)dx",
+"bounds": "0|inf"
+},
+{
+"src": "research/known-chestnuts.md:81",
+"raw": "\\int_0^\\infty \\frac{\\sin x}{x(1+x^2)}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\sinxx(1+x^2)dx",
+"bounds": "0|inf"
+},
+{
+"src": "research/known-chestnuts.md:82",
+"raw": "\\int_0^\\infty \\frac{x-\\sin x}{x^3}\\,dx",
+"norm": "\\int_0^\\infty\\fracx-\\sinxx^3dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.1665016068953383,
+0.16492780323083978,
+0.1585290151921035,
+0.133143101605782,
+0.024380489382953178
+],
+"refl": null
+},
+"value": 0.7853903785479082
+},
+{
+"src": "research/known-chestnuts.md:83",
+"raw": "\\int_0^\\infty e^{-x^2}\\,dx",
+"norm": "\\int_0^\\inftye^-x^2dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.980378536801481,
+0.8108212574457422,
+0.36787944117144233,
+0.011444549283055962,
+2.5830215947656718e-18
+],
+"refl": null
+},
+"value": 0.886226925452758
+},
+{
+"src": "research/known-chestnuts.md:84",
+"raw": "\\int_0^\\infty \\frac{x}{e^x-1}\\,dx",
+"norm": "\\int_0^\\infty\\fracxe^x-1dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.9312652508503135,
+0.7884456235448776,
+0.5819767068693265,
+0.2902759406484063,
+0.010982799659291413
+],
+"refl": null
+},
+"value": 1.6449340668482264
+},
+{
+"src": "research/known-chestnuts.md:85",
+"raw": "\\int_0^\\infty \\frac{x^3}{e^x-1}\\,dx",
+"norm": "\\int_0^\\infty\\fracx^3e^x-1dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.018454436333905304,
+0.16534307640799753,
+0.5819767068693265,
+1.2976036165631315,
+0.44477671776136163
+],
+"refl": null
+},
+"value": 6.493939402266829
+},
+{
+"src": "research/known-chestnuts.md:86",
+"raw": "\\int_0^1 \\frac{\\ln x}{1-x}\\,dx",
+"norm": "\\int_0^1\\frac\\logx1-xdx",
+"bounds": "0|1",
+"fp": {
+"vals": [
+-2.3868630703979576,
+-1.6883567173604552,
+-1.3862943611198906,
+-1.2061084947821106,
+-1.0747500403851564
+],
+"refl": [
+-1.0672973338527412,
+-1.2003293042880019,
+-1.3862943611198906,
+-1.6732989805371463,
+-2.3103125015708645
+]
+},
+"value": -1.6449340668482264
+},
+{
+"src": "research/known-chestnuts.md:87",
+"raw": "\\int_0^{2\\pi}\\ln(5-4\\cos x)\\,dx",
+"norm": "\\int_0^2\\pi\\log(5-4\\cosx)dx",
+"bounds": "0|6.283185307",
+"fp": {
+"vals": [
+0.7623382194337636,
+1.8821800101279298,
+2.1972245773362196,
+1.9062914707129486,
+0.8628341606405007
+],
+"refl": [
+0.7623382194337645,
+1.88218001012793,
+2.1972245773362196,
+1.9062914707129486,
+0.8628341606405003
+]
+},
+"value": 8.710344361214409
+},
+{
+"src": "research/known-chestnuts.md:88",
+"raw": "\\int_{-\\infty}^{\\infty}e^{-(x-1/x)^2}\\,dx",
+"norm": "\\int_-\\infty^\\inftye^-(x-1/x)^2dx",
+"bounds": "-inf|inf",
+"value": 1.772453850905516
+},
+{
+"src": "research/known-chestnuts.md:91",
+"raw": "\\int_0^2 2\\cosh\\left(\\tfrac13\\operatorname{arccosh}x\\right)dx",
+"norm": "\\int_0^22\\cosh(\\frac13\\operatornamearccoshx)dx"
+},
+{
+"src": "research/known-chestnuts.md:92",
+"raw": "\\int_0^1 \\left(\\sqrt[3]{1-x^7}-\\sqrt[7]{1-x^3}\\right)dx",
+"norm": "\\int_0^1(\\sqrt[3]1-x^7-\\sqrt[7]1-x^3)dx",
+"bounds": "0|1",
+"fp": {
+"vals": [
+0.00026851132169880554,
+0.004386355488072202,
+0.01628414148744406,
+0.02953338546976758,
+-0.000554876771209134
+],
+"refl": [
+-0.007701679534231287,
+0.029742331378987408,
+0.01628414148744406,
+0.0046807681248798305,
+0.0003578684980561908
+]
+},
+"value": 7.012412939926836e-29
+},
+{
+"src": "research/known-chestnuts.md:93",
+"raw": "\\int_0^{\\pi/2}\\left(\\sin^2(\\sin x)+\\cos^2(\\cos x)\\right)dx",
+"norm": "\\int_0^\\pi/2(\\sin^2(\\sinx)+\\cos^2(\\cosx))dx",
+"bounds": "0|1.570796327",
+"fp": {
+"vals": [
+0.3457450438614724,
+0.6132714031882495,
+0.9999999999999998,
+1.3736658823617538,
+1.6431058194550943
+],
+"refl": [
+1.6542549561385274,
+1.3867285968117504,
+0.9999999999999998,
+0.6263341176382463,
+0.35689418054490585
+]
+},
+"value": 1.5707963267948966
+},
+{
+"src": "research/known-chestnuts.md:94",
+"raw": "\\int_0^{2024}\\left(\\sin^2 x+\\cos^2 x\\right)^{x^{2024}}dx",
+"norm": "\\int_0^2024(\\sin^2x+\\cos^2x)^x^2024dx"
+},
+{
+"src": "research/known-chestnuts.md:95",
+"raw": "\\int \\left(\\cosh^2 x-\\sinh^2 x\\right)dx",
+"norm": "\\int(\\cosh^2x-\\sinh^2x)dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+1.0000000000000002,
+1.0000000000000002,
+0.9999999999999998,
+1.0000000000000002,
+1.0000000000000002
+],
+"refl": null
+}
+},
+{
 "src": "research/mit-integration-bee.md:90",
 "raw": "\\int \\cos^6 x\\,dx",
 "norm": "\\int\\cos^6xdx",
@@ -4985,46 +6134,6 @@ Infinity
 },
 {
 "src": "research/techniques-and-construction.md:343",
-"raw": "\u222b\u2080\u00b2 \u230ax\u00b2\u230b dx",
-"norm": "\\int_0^2\\lfloorx^2\\rfloordx",
-"bounds": "0|2",
-"fp": {
-"vals": [
-0.0,
-0.0,
-1.0,
-1.0,
-2.0
-],
-"refl": [
-3.0,
-1.0,
-1.0,
-0.0,
-0.0
-]
-},
-"value": 1.857116635791366
-},
-{
-"src": "research/techniques-and-construction.md:343",
-"raw": "\u222b\u2080^\u221e \u230ax\u230be^{\u2212x} dx",
-"norm": "\\int_0^\\infty\\lfloorx\\rfloore^-xdx",
-"bounds": "0|inf",
-"fp": {
-"vals": [
-0.0,
-0.0,
-0.36787944117144233,
-0.24143682562864474,
-0.010337153053397798
-],
-"refl": null
-},
-"value": 0.585909886752644
-},
-{
-"src": "research/techniques-and-construction.md:343",
 "raw": "\u222b\u2080^\u221e dx/(x + 1 + \u230a2\u221ax\u230b)\u00b2",
 "norm": "\\int_0^\\inftydx/(x+1+\\lfloor2\\sqrtx\\rfloor)^2"
 },
@@ -5435,13 +6544,6 @@ Infinity
 "src": "research/techniques-and-construction.md:503",
 "raw": "\u222b_{\u2212\u221e}^{\u221e} F(x) dx. More generally, x \u2212 \u03a3 a\u2096/(x \u2212 b\u2096) with a\u2096 > 0 preserves the integral.",
 "norm": "\\int_-\\infty^\\inftyF(x)dx.Moregenerally,x-\u03a3a\u2096/(x-b\u2096)witha\u2096>0preservestheintegral."
-},
-{
-"src": "research/techniques-and-construction.md:506",
-"raw": "\u222b_{\u2212\u221e}^{\u221e} e^{\u2212(x\u22121/x)\u00b2} dx",
-"norm": "\\int_-\\infty^\\inftye^-(x-1/x)^2dx",
-"bounds": "-inf|inf",
-"value": 1.772453850905516
 },
 {
 "src": "research/techniques-and-construction.md:506",
@@ -7153,22 +8255,6 @@ Infinity
 },
 {
 "src": "research/us-college-bees.md:124",
-"raw": "\\int\\sqrt{\\tan x}\\,dx",
-"norm": "\\int\\sqrt\\tanxdx",
-"bounds": "indef",
-"fp": {
-"vals": [
-0.5302004076070278,
-0.6397310721898175,
-0.7391227840107424,
-0.8336467017479396,
-0.9351218130954463
-],
-"refl": null
-}
-},
-{
-"src": "research/us-college-bees.md:124",
 "raw": "\\int\\frac{dx}{x^6-1}",
 "norm": "\\int\\fracdxx^6-1",
 "bounds": "indef",
@@ -7786,29 +8872,6 @@ Infinity
 "src": "research/us-college-bees.md:207",
 "raw": "\\int_0^\\pi xf(\\sin x)=\\frac\\pi2\\int_0^\\pi f(\\sin x)",
 "norm": "\\int_0^\\pixf(\\sinx)=\\frac\\pi2\\int_0^\\pif(\\sinx)"
-},
-{
-"src": "research/us-college-bees.md:211",
-"raw": "\\int_2^4\\frac{\\sqrt{\\ln(9-x)}}{\\sqrt{\\ln(9-x)}+\\sqrt{\\ln(x+3)}}\\,dx",
-"norm": "\\int_2^4\\frac\\sqrt\\log(9-x)\\sqrt\\log(9-x)+\\sqrt\\log(x+3)dx",
-"bounds": "2|4",
-"fp": {
-"vals": [
-0.5177088409200113,
-0.5086690654632414,
-0.5,
-0.49165900644910954,
-0.48288653691580674
-],
-"refl": [
-0.48229115907998876,
-0.49133093453675863,
-0.5,
-0.5083409935508906,
-0.5171134630841931
-]
-},
-"value": 1.0
 },
 {
 "src": "research/us-college-bees.md:212",
@@ -8443,22 +9506,6 @@ Infinity
 }
 },
 {
-"src": ".claude/skills/integral-difficulty/references/anchors.md:66",
-"raw": "\\int\\frac{x^2+1}{x^4+1}\\,dx",
-"norm": "\\int\\fracx^2+1x^4+1dx",
-"bounds": "indef",
-"fp": {
-"vals": [
-1.069068697189792,
-1.125277298159219,
-1.1764705882352942,
-1.204921377555929,
-1.1971797935627726
-],
-"refl": null
-}
-},
-{
 "src": ".claude/skills/integral-difficulty/references/anchors.md:72",
 "raw": "\\int\\frac{e^{2x}(x^2+x)}{(xe^x)^4+1}\\,dx",
 "norm": "\\int\\frace^2x(x^2+x)(xe^x)^4+1dx",
@@ -8587,92 +9634,6 @@ Infinity
 "src": ".claude/skills/integral-flavors/references/classic.md:49",
 "raw": "\u222b\u2080\u00b9 x^{\u2212x} dx (answer is a series), Borwein sinc products (pattern breaks).",
 "norm": "\\int_0\u00b9x^-xdx(answerisaseries),Borweinsincproducts(patternbreaks)."
-},
-{
-"src": ".claude/skills/integral-flavors/references/classic.md:55",
-"raw": "\\int_0^{\\pi/2}\\frac{dx}{1+\\tan^{\\sqrt2}x}",
-"norm": "\\int_0^\\pi/2\\fracdx1+\\tan^\\sqrt2x",
-"bounds": "0|1.570796327",
-"fp": {
-"vals": [
-0.9090830535606207,
-0.7062690509285313,
-0.5,
-0.3014677536293269,
-0.10309824875262665
-],
-"refl": [
-0.09091694643937949,
-0.2937309490714686,
-0.5,
-0.6985322463706732,
-0.8969017512473734
-]
-},
-"value": 0.7853981633974483
-},
-{
-"src": ".claude/skills/integral-flavors/references/classic.md:59",
-"raw": "\\int_0^\\pi\\frac{x\\sin x}{1+\\cos^2x}dx",
-"norm": "\\int_0^\\pi\\fracx\\sinx1+\\cos^2xdx",
-"bounds": "0|3.141592654",
-"fp": {
-"vals": [
-0.07891576874888614,
-0.6312905498484599,
-1.5707963267948966,
-1.4055764697345912,
-0.6143278453280722
-],
-"refl": [
-0.5605961335921691,
-1.378548832031387,
-1.5707963267948966,
-0.6647968838293963,
-0.09653520179999092
-]
-},
-"value": 2.4674011002723395
-},
-{
-"src": ".claude/skills/integral-flavors/references/classic.md:60",
-"raw": "\\int_0^\\infty\\frac{\\sin^2x}{x^2}dx",
-"norm": "\\int_0^\\infty\\frac\\sin^2xx^2dx",
-"bounds": "0|inf",
-"fp": {
-"vals": [
-0.9934119217861828,
-0.932022991346324,
-0.7080734182735712,
-0.1638777379206782,
-0.0001600068322860274
-],
-"refl": null
-},
-"value": 1.5714506866180236
-},
-{
-"src": ".claude/skills/integral-flavors/references/classic.md:63",
-"raw": "\\int_0^{\\pi/2}\\ln\\sin x\\,dx",
-"norm": "\\int_0^\\pi/2\\log\\sinxdx",
-"bounds": "0|1.570796327",
-"fp": {
-"vals": [
--1.6470114067701287,
--0.7473673739601502,
--0.34657359027997275,
--0.13299101095930502,
--0.022926127422190454
-],
-"refl": [
--0.018905082496324735,
--0.12699993365625814,
--0.34657359027997275,
--0.7271857689842204,
--1.5525847152522825
-]
-},
-"value": -1.088793045151801
 },
 {
 "src": ".claude/skills/integral-flavors/references/classic.md:64",
@@ -9189,45 +10150,55 @@ Infinity
 "norm": "\\int_\\pi^2025\\pisin^2x/lnxto4decimals.Storethe"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:50",
+"src": ".claude/skills/integral-construction/SKILL.md:51",
 "raw": "\u222bg(u)du, set u",
 "norm": "\\intg(u)du,setu",
 "bounds": "indef"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:50",
+"src": ".claude/skills/integral-construction/SKILL.md:51",
 "raw": "\u222bg(\u03c6)\u03c6\u2032. Pick \u03c6 so the limits stay natural. Two layers",
 "norm": "\\intg(\\phi)\\phi\u2032.Pick\\phisothelimitsstaynatural.Twolayers"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:54",
+"src": ".claude/skills/integral-construction/SKILL.md:55",
 "raw": "\u222b of a step function",
 "norm": "\\intofastepfunction"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:104",
+"src": ".claude/skills/integral-construction/SKILL.md:105",
 "raw": "\u222b_{\u22125}^{5} x\u2075 sec x \"",
 "norm": "\\int_-5^5x\u2075secx\""
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:105",
+"src": ".claude/skills/integral-construction/SKILL.md:106",
 "raw": "\u222b\u2080^\u03c0 dx/(tan x+1) (FAMAT 2021): non-integrable at 3\u03c0/4. Odd-function",
 "norm": "\\int_0^\\pidx/(tanx+1)(FAMAT2021):non-integrableat3\\pi/4.Odd-function"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:107",
+"src": ".claude/skills/integral-construction/SKILL.md:108",
 "raw": "\u222b\u2080^\u221e x e\u02e3 sin x (SMT 2025, meant e^{\u2212x}). MIT 2015 key \"1/3\" for a value",
 "norm": "\\int_0^\\inftyxe^xsinx(SMT2025,meante^-x).MIT2015key\"1/3\"foravalue"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:118",
+"src": ".claude/skills/integral-construction/SKILL.md:119",
 "raw": "\u222be^{x\u00b2}(2x\u00b2+1) makes it",
 "norm": "\\inte^x^2(2x^2+1)makesit"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:140",
+"src": ".claude/skills/integral-construction/SKILL.md:141",
 "raw": "\u222bln sin, Dirichlet, Gaussian, \u222b x/(e\u02e3\u22121), \u2026), everything in",
 "norm": "\\intlnsin,Dirichlet,Gaussian,\\intx/(e^x-1),\u2026),everythingin"
+},
+{
+"src": ".claude/skills/integral-construction/SKILL.md:159",
+"raw": "\u222b\u2080\u00b9 g(\u230a1/x\u230b, \u23081/x\u2309) level-set sums that reweight \u03a3 1/(n(n+1)) (incl. alternating signs)",
+"norm": "\\int_0\u00b9g(\\lfloor1/x\\rfloor,\\lceil1/x\\rceil)level-setsumsthatreweight\u03a31/(n(n+1))(incl.alternatingsigns)"
+},
+{
+"src": ".claude/skills/integral-construction/SKILL.md:160",
+"raw": "\u222b\u2080^\u221e \u230ax\u230b c^{\u2212x}-type floors and their images under x",
+"norm": "\\int_0^\\infty\\lfloorx\\rfloorc^-x-typefloorsandtheirimagesunderx"
 },
 {
 "src": ".claude/skills/integral-difficulty/SKILL.md:75",
