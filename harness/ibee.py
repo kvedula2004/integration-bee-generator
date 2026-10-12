@@ -382,11 +382,17 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
         if style == "live":
             probs.append(f"\\liveproblem{{{i}}}{{{stmt}}}{{{m.get('est_time_sec', '')}}}")
         else:
-            probs.append(f"\\item $\\displaystyle {stmt}$")
+            item = f"\\item $\\displaystyle {stmt}$"
+            if p.get("choices"):  # multiple choice (FAMAT/MAΘ style): LaTeX math strings, rendered (A)...
+                opts = " \\hfill ".join(f"\\textbf{{({chr(65 + j)})}} ${c}$" for j, c in enumerate(p["choices"]))
+                item += f"\\par\\vspace{{4pt}}{{\\small {opts}}}"
+            probs.append(item)
         tags = (f"\\metaline{{{p['id']}}}{{{m.get('difficulty')}}}{{{m.get('shock_factor')}}}"
                 f"{{{m.get('est_time_sec')}}}{{{_tex_escape(', '.join(m.get('techniques') or []))}}}"
                 f"{{{_tex_escape(', '.join(m.get('flavor') or []))}}}") if meta else ""
         sol = f"\n\n{str(p.get('solution', '')).strip()}" if solutions else ""
+        if p.get("correct_choice"):
+            sol = f" \\quad \\textbf{{Choice: ({p['correct_choice']})}}" + sol
         plus_c = " + C" if p.get("kind") == "indefinite" else ""
         keys.append(f"\\item $\\displaystyle {stmt} = \\boxed{{{str(p['answer']).strip()}}}{plus_c}$"
                     f"\n\n{tags}{sol}")
