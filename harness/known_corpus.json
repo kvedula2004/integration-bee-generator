@@ -4133,6 +4133,161 @@ Infinity
 }
 },
 {
+"src": "research/known-chestnuts.md:98",
+"raw": "\\int \\frac{1+\\ln x}{(1+x\\ln x)^2}\\,dx",
+"norm": "\\int\\frac1+\\logx(1+x\\logx)^2dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+-0.7072738185419327,
+0.13598827659151885,
+0.7186819724147805,
+1.0315418686701303,
+1.1514581889227973
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:99",
+"raw": "\\int \\frac{x+1}{x(x+\\ln x)^2}\\,dx",
+"norm": "\\int\\fracx+1x(x+\\logx)^2dx",
+"bounds": "indef"
+},
+{
+"src": "research/known-chestnuts.md:100",
+"raw": "\\int \\frac{(x+1)(x+\\log x)^2}{x}\\,dx",
+"norm": "\\int\\frac(x+1)(x+\\logx)^2xdx",
+"bounds": "indef",
+"fp": {
+"vals": [
+4.841111354394498,
+1.1093313736010493,
+0.11191750007476833,
+0.03125525689979749,
+0.35998610638115464
+],
+"refl": null
+}
+},
+{
+"src": "research/known-chestnuts.md:101",
+"raw": "\\int_1^{1+e} f^{-1}(x)\\,dx",
+"norm": "\\int_1^1+ef^-1(x)dx"
+},
+{
+"src": "research/known-chestnuts.md:102",
+"raw": "\\int_{-1/2}^{1/2}\\frac{dx}{(1+e^x)(1-x^2)}",
+"norm": "\\int_-1/2^1/2\\fracdx(1+e^x)(1-x^2)",
+"bounds": "-0.5|0.5",
+"fp": {
+"vals": [
+0.691064843858945,
+0.5658983925719083,
+0.5,
+0.4704507815993402,
+0.47263422461703536
+],
+"refl": [
+0.4742021274271521,
+0.4698974801937856,
+0.5,
+0.5626126298266656,
+0.6802917701240542
+]
+},
+"value": 0.5493061443340549
+},
+{
+"src": "research/known-chestnuts.md:104",
+"raw": "\\int_0^\\infty \\frac{\\arctan x}{x^2+x+1}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\arctanxx^2+x+1dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.12050119144645727,
+0.25751022005685176,
+0.2617993877991494,
+0.14885613837198472,
+0.029563135742505887
+],
+"refl": null
+},
+"value": 0.9497031262940094
+},
+{
+"src": "research/known-chestnuts.md:105",
+"raw": "\\int_0^\\infty \\frac{\\sin x}{x}\\cdot\\frac{1}{1+\\sin^2 x}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\sinxx\\cdot\\frac11+\\sin^2xdx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.9774583055826589,
+0.8075716107023259,
+0.49264333476860156,
+0.23365141382929266,
+0.012567941849783236
+],
+"refl": null
+},
+"value": 1.4561750638715245
+},
+{
+"src": "research/known-chestnuts.md:106",
+"raw": "\\int_0^{\\pi}\\ln(5-4\\cos x)\\,dx",
+"norm": "\\int_0^\\pi\\log(5-4\\cosx)dx"
+},
+{
+"src": "research/known-chestnuts.md:107",
+"raw": "\\int_0^\\infty \\frac{1-\\cos x}{x^2}\\,dx",
+"norm": "\\int_0^\\infty\\frac1-\\cosxx^2dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.49917485688871205,
+0.4913230327618697,
+0.45969769413186023,
+0.33938508220326863,
+8.013344105643284e-05
+],
+"refl": null
+},
+"value": 1.5727991367604388
+},
+{
+"src": "research/known-chestnuts.md:108",
+"raw": "\\int_0^\\infty \\frac{\\sin^3 x}{x}\\,dx",
+"norm": "\\int_0^\\infty\\frac\\sin^3xxdx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.01962101357057668,
+0.18869231195720718,
+0.5958232365909556,
+0.2965588897010131,
+8.196657251775854e-05
+],
+"refl": null
+},
+"value": 2.5875485310477493
+},
+{
+"src": "research/known-chestnuts.md:109",
+"raw": "\\int \\left(\\sin^2 x+\\sin^2\\left(x+\\tfrac{\\pi}{3}\\right)+\\sin^2\\left(x-\\tfrac{\\pi}{3}\\right)\\right)dx",
+"norm": "\\int(\\sin^2x+\\sin^2(x+\\frac\\pi3)+\\sin^2(x-\\frac\\pi3))dx",
+"bounds": "indef",
+"fp": {
+"vals": [
+1.5000000000000004,
+1.5000000000000002,
+1.5000000000000002,
+1.5,
+1.5000000000000002
+],
+"refl": null
+}
+},
+{
 "src": "research/mit-integration-bee.md:90",
 "raw": "\\int \\cos^6 x\\,dx",
 "norm": "\\int\\cos^6xdx",
@@ -10199,6 +10354,11 @@ Infinity
 "src": ".claude/skills/integral-construction/SKILL.md:160",
 "raw": "\u222b\u2080^\u221e \u230ax\u230b c^{\u2212x}-type floors and their images under x",
 "norm": "\\int_0^\\infty\\lfloorx\\rfloorc^-x-typefloorsandtheirimagesunderx"
+},
+{
+"src": ".claude/skills/integral-construction/SKILL.md:168",
+"raw": "\u222b f\u207b\u00b9 for f",
+"norm": "\\intf\u207b\u00b9forf"
 },
 {
 "src": ".claude/skills/integral-difficulty/SKILL.md:75",

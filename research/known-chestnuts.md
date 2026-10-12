@@ -93,3 +93,17 @@ the true source of rejected first-batch problems. Add to this list whenever a re
 - $\int_0^{\pi/2}\left(\sin^2(\sin x)+\cos^2(\cos x)\right)dx$
 - † $\int_0^{2024}\left(\sin^2 x+\cos^2 x\right)^{x^{2024}}dx$
 - $\int \left(\cosh^2 x-\sinh^2 x\right)dx$
+
+## Added after review round 2
+- † $\int \frac{1+\ln x}{(1+x\ln x)^2}\,dx$
+- † $\int \frac{x+1}{x(x+\ln x)^2}\,dx$
+- † $\int \frac{(x+1)(x+\log x)^2}{x}\,dx$
+- † $\int_1^{1+e} f^{-1}(x)\,dx$ with $f(x)=x+e^x$
+- † $\int_{-1/2}^{1/2}\frac{dx}{(1+e^x)(1-x^2)}$
+- † $\int_{1/e}^{e}\frac{\arctan x}{x}\,dx$
+- † $\int_0^\infty \frac{\arctan x}{x^2+x+1}\,dx$
+- $\int_0^\infty \frac{\sin x}{x}\cdot\frac{1}{1+\sin^2 x}\,dx$
+- $\int_0^{\pi}\ln(5-4\cos x)\,dx$
+- $\int_0^\infty \frac{1-\cos x}{x^2}\,dx$
+- $\int_0^\infty \frac{\sin^3 x}{x}\,dx$
+- $\int \left(\sin^2 x+\sin^2\left(x+\tfrac{\pi}{3}\right)+\sin^2\left(x-\tfrac{\pi}{3}\right)\right)dx$

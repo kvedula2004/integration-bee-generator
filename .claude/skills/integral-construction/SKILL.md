@@ -163,6 +163,19 @@ is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
   - inverse functions of Cardano/triple-angle cubics (cosh/sinh(⅓ arc…))
   - (sin² + cos²)^{monster}, cosh² − sinh² = 1 "base is 1" trolls
   - u = a + cos²x under sin 2x; pure power-rule or trig-sub drills
+  - e^{g}(g′f + f′) in any form (written-out derivative of e^{g}·f) — not just eˣ(f + f′)
+  - "spot the inner function" drills: g′/g, g′/(1 + g²) with g = x + ln x, ln x + arctan x, …
+  - inverse-function area ∫ f⁻¹ for f = polynomial + exponential on [f(0), f(1)]
+  - change-of-base / telescoping-log collapses (log_{xᵏ} x^{k+1}, log_{√x} xˣ) — AIME-style
+  - shifted power sums sinⁿx + sinⁿ(x ± π/3) and other one-identity-then-trivial trig sums
+  - an even weight over 1 + e^{odd} (any disguise of the odd exponent, e.g. ((1+x)/(1−x))^{x²})
+  - Glasser maps fed a Gaussian (answer √π) — the extra poles are cosmetic
+  - wrappers that merely halve/double a chestnut (1/(1 + a^{sin x}) around ln(5 − 4cos x))
+  - partial fractions that split into two listed chestnuts ((x − sin x)/x³ + sin x/(x(1 + x²)))
+  - Lobachevsky with 1/(1 + sin²x) or 1/(1 + cos²x)-type weights
+  - x → 1/x arctan pairing against a symmetric quadratic weight x² + ax + 1
+- **One idea family per test.** Two problems in a set must not share both idea family and integrand
+  family (e.g. two change-of-base collapses, two inner-function drills).
 - **Design from scratch:** pick technique + target elementary answer, then invent the integrand
   (C-differentiate-answer, C-symmetry-injection with your *own* g, C-identity-collapse with your own
   identity). Do not start by recalling a famous integral and perturbing it.
