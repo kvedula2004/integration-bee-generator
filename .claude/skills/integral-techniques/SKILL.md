@@ -5,6 +5,12 @@ description: Canonical technique vocabulary for integration bee problems. Load w
 
 # Integral techniques: canonical IDs
 
+> **House rules (override anything below, including real-contest data):** generated problems must
+> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
+> and must be **novel** (never a known contest/research/exemplar problem or existing database problem,
+> verbatim or disguised). Real-contest material here is for calibration only. Details and enforcement:
+> `integral-construction` → House rules; `ibee.py verify` runs both checks.
+
 `meta.techniques` is a **controlled vocabulary**. Use only the IDs in this file, spelled exactly
 (kebab-case). They match `research/techniques-and-construction.md`; never rename one. Full entries
 with recognition cues, canonical examples and verified answers are in
@@ -94,7 +100,7 @@ Legend: **Lvl** HS = AP Calc BC / A-level, C = college bee (MIT regular season, 
 | `periodicity` | long intervals [0, nT]; \|sin\|, {x} | HS | 15–45 s |
 | `geometric-area` | √(r²−(x−a)²), piecewise linear | HS | 10–30 s |
 | `inverse-function-integral` | inverse with no closed form; ∫f + ∫f⁻¹ | C | 1–2 min |
-| `lambert-w` | W(x) explicit, inverse of x eˣ | K | 1–2 min |
+| `lambert-w` | W(x) explicit, inverse of x eˣ — **only if W cancels/evaluates (e.g. W(e)=1) so the answer is elementary** | K | 1–2 min |
 
 ## 1E. Piecewise, discrete and non-smooth
 
@@ -135,12 +141,12 @@ Legend: **Lvl** HS = AP Calc BC / A-level, C = college bee (MIT regular season, 
 | `contour` | rational × cos on ℝ, x^{s−1}/(1+x) | K | 1–3 min |
 | `poisson-kernel` | ln(1 − 2a cos x + a²), 1/(1 − 2a cos x + a²) | K | 30–90 s |
 | `log-sine` | ln sin, ln cos, ln tan on [0, π/2] or [0, π] | C/K | 1–3 min |
-| `catalan` | arctan x/x, ln tan on [0, π/4], x/cosh x | K | 1–2 min |
-| `polylog` | ln x ln(1−x), ln²x/(1−x), Li₂ and Li₃ values | K | 2–5 min |
+| `catalan` | arctan x/x, ln tan on [0, π/4], x/cosh x — **recognition/label only: never as a generated answer** | K | 1–2 min |
+| `polylog` | ln x ln(1−x), ln²x/(1−x) — **generate only when the result is elementary (π² / π⁴ combos)** | K | 2–5 min |
 | `glasser` | F(x − 1/x) or F(x − a/x) with an even kernel | K (UK: C) | 30–90 s |
 | `hyperbolic-kernel` | xⁿ/sinh x, xⁿ/cosh x on (0, ∞) | K | 1–3 min |
 | `ramanujan-mellin` | power series inside ∫₀^∞ x^{s−1}(…) | K | 2–5 min |
-| `special-function-answer` | answer needs erf, Si, Li₂, Ei, W, elliptic K | K | n/a |
+| `special-function-answer` | answer needs erf, Si, Li₂, Ei, W, elliptic K — **labels research problems only; forbidden for generation** | K | n/a |
 
 ## 1H. Extensions (beyond the research taxonomy; use sparingly)
 

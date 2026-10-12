@@ -5,6 +5,22 @@ description: How to build new, original integration bee problems and save them s
 
 # Integral construction
 
+> **HOUSE RULES — these override everything else in this skill and in the research notes.**
+> 1. **Elementary answers only.** The final answer (definite value or antiderivative) must be built
+>    from integers/rationals, π, e and algebraic numbers (√·, φ) using + − × ÷, powers/roots, exp, log,
+>    trig, inverse trig, hyperbolic and inverse hyperbolic functions. **Forbidden in answers:** Catalan's
+>    G, Euler–Mascheroni γ, ζ(3) and odd zeta values, Γ/B at non-trivial arguments (Γ(¼), …), Li₂/Li₃,
+>    Clausen, erf, Si/Ci/Ei, Lambert W, elliptic integrals, unevaluated sums/products/integrals.
+>    (π², π⁴ etc. are fine — ζ(2) = π²/6 is elementary *as a value*; write it as π²/6.) Special
+>    functions may appear in an *intermediate step* only if they cancel or evaluate to an elementary value.
+> 2. **Every problem is novel.** It must not be a known problem (anything in `research/`, any skill
+>    exemplar/anchor, any real contest) or an existing database problem — neither verbatim nor
+>    disguised (renamed variable, rescaled, reflected x→a+b−x, constants or exponents changed, bounds
+>    shifted, the same integrand re-dressed). Reusing a *technique* is fine; reusing a *problem* is not.
+> 3. Both are enforced by `ibee.py verify`/`check` (elementary-answer check + novelty check against
+>    `harness/known_corpus.json` and the database); a problem that fails cannot reach `verified` and
+>    `render` refuses it.
+
 You **build** problems backwards. Choose the answer and the key idea first, then disguise them.
 Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`
 skill. Detail lives in:
@@ -34,7 +50,7 @@ skill. Detail lives in:
 | `C-disguise-substitution` | Take a known ∫g(u)du, set u = φ(x), present ∫g(φ)φ′. Pick φ so the limits stay natural. Two layers = harder | any |
 | `C-symmetry-injection` | King: g(x)+g(a+b−x)=c gives c(b−a)/2 for any ugly g. Odd garbage on [−a,a]. f/(1+c^{odd}). x→1/x on (0,∞) | "looks impossible, answer π/4" (shock 4–5) |
 | `C-parameter-insertion` | Take I(a) with a known closed form; fix a, or differentiate in a | Feynman, Frullani, Gaussian, Beta |
-| `C-series-to-constant` | Choose target (π²/6, ζ(3), G, 1−γ), pick its kernel, then disguise | college/kaizo definite |
+| `C-series-to-constant` | Choose an elementary series target (π²/6, π²/12, π²/8, π⁴/90, ln 2, π/4, 1 − ln 2, …), pick its kernel, then disguise. **Never** ζ(3), G, γ targets | college/kaizo definite |
 | `C-discrete-piecewise` | Encode a telescoping/geometric/Lucas sum as ∫ of a step function | floor, frac, max/min |
 | `C-identity-collapse` | Write 1, x, √x, 4sin³x in an elaborate exact form (trig walls, nested radicals, towers, a³+b³+c³−3abc) | quick qualifier problems, shock 4–5 |
 | `C-combine-tricks` | Chain 2–3 methods where each output feeds the next | QF/SF/finals (D7–9) |
@@ -45,12 +61,13 @@ large parameters: they force a general-n insight.
 ## Nice target answers
 
 - **Definite:** small integers and rationals, π/4, π/2, π²/4, π²/6, π²/12, ln 2, ln 3,
-  (π/8) ln 2, π/(2√2), π/√3, √π, e − 1, 1/(e−1). College adds 2ζ(3), G, 1 − γ and Γ(¼)-type
-  values. At most **one or two** "constants of nature" per answer.
+  (π/8) ln 2, π/(2√2), π/√3, e − 1, 1/(e−1), π²/8, π⁴/90, ln φ, π/(3√3), arctan-of-rational values.
+  At most **one or two** "constants of nature" per answer. (√π from the Gaussian is elementary as a
+  number and allowed.)
 - **Indefinite:** one compact expression, ≤ 2 terms, surprising relative to the integrand.
-- **Accepted constants by audience.** HS: π, e, ln of rationals, radicals, φ. College: adds γ, G,
-  ζ(3), Γ(p/q), arsinh/artanh, sech/csch. UK-style answers freely use G, γ, ζ values.
-  Kaizo: adds W, Li₂ and similar, but only if the problem says so (tag it `special-function-answer`).
+- **Accepted constants (all audiences):** π, e, logs, radicals, φ, values of trig/inverse-trig/
+  hyperbolic functions at algebraic arguments. Harder audiences get harder *routes*, not exotic
+  constants: even `uk`/`kaizo` flavored problems must land on an elementary answer (house rule 1).
 - If the natural answer is ugly, **change the coefficients or bounds**. Don't accept it.
 
 ## Controlling difficulty and time
@@ -77,7 +94,8 @@ the intended route is **discoverable** from the statement's structure.
 
 **Answer-form audit.** Get the exact value with sympy (or by hand), then run
 `mp.identify(val, ['pi','log(2)','sqrt(2)','sqrt(3)','catalan','zeta(3)','euler'])`. Use the
-shortest equivalent form. Reject RootSum, atan2, I·log and nested surds.
+shortest equivalent form. If identify finds catalan/zeta(3)/euler, the problem violates house rule 1:
+change it until the answer is elementary. Reject RootSum, atan2, I·log and nested surds.
 
 **Human-route audit.** Write the intended solution in `solution` (2–6 lines). If the only route
 is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
@@ -114,23 +132,37 @@ is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
   in `solution`.
 - `statement` is LaTeX math without `$`, ending with `\,dx`. `solution` is text with inline `$…$`.
 
-## Originality rule
+## Novelty rule (house rule 2)
 
-- **Never copy a known contest problem verbatim**, or with only cosmetic changes (renamed
-  variable, a constant changed by 1). That covers MIT, UK, FAMAT, SMT, Kaizo, Putnam, and anything
-  in `research/`. Examples in the research and catalog are for calibration only.
-- Modeling on a known problem is fine when the result is a materially different integral (new
-  answer, a different disguise or interval). Record the source in `meta.inspiration`, e.g.
-  `"modeled on MIT 2025 Q13 (chain-recognition with xe^x); different F and answer"`.
-- Before saving, grep the database (`ibee.py query --technique <id>`, or grep `problems/` for the
-  key subexpression) so you don't duplicate your own past problems.
+- **Never use a known problem** — verbatim *or disguised*: renamed variable, rescaled integrand,
+  reflected (x→a+b−x) or inverted (x→1/x) copy, changed constants/exponents/year numbers, shifted
+  bounds, a known integrand under one cosmetic substitution. That covers MIT, UK, FAMAT, SMT, BMT,
+  HMMT, Kaizo, Putnam, textbook chestnuts (∫ln sin, Dirichlet, Gaussian, ∫ x/(eˣ−1), …), everything in
+  `research/` and every example/anchor in the skills. Those exist **for calibration only**.
+- **Do reuse ideas, not integrands.** "Uses King's property" is fine; "the √sin/(√sin+√cos) integral
+  with 2026 instead of ½" is not. A novel problem has a new integrand *structure* (a different
+  function family or a different way the trick is hidden) **and** is not a one-step transformation of
+  a known integral.
+- **Design from scratch:** pick technique + target elementary answer, then invent the integrand
+  (C-differentiate-answer, C-symmetry-injection with your *own* g, C-identity-collapse with your own
+  identity). Do not start by recalling a famous integral and perturbing it.
+- **Machine check:** `ibee.py verify`/`check` runs a novelty check — text similarity against ~900
+  known integrals (`harness/known_corpus.json`) and all database problems, plus an integrand
+  fingerprint (same integrand up to scale or reflection on the same interval ⇒ BLOCK). `BLOCK` ⇒
+  redesign. `WARN` (similar text or same numeric value as a known integral) ⇒ inspect each match; if
+  the problem is genuinely different, write a one-line `novelty_note:` saying why, else redesign.
+  The machine check is a floor, not a ceiling: you must also judge cosmetic variants it cannot detect.
+- `meta.inspiration` names the *technique/idea family* (e.g. `"King's property with an
+  original rational weight"`), never "variant of <contest problem>".
+- After editing `research/` or skill exemplars, run `ibee.py corpus` to refresh the known corpus.
 
 ## The `verification:` block (quick reference; details in references/verification.md)
 
 All values are **double-quoted sympy strings**. Use explicit `*` and `**`, `log` for ln, `E` for e.
-Constants: `pi`, `E`, `oo`, `G`/`Catalan`, `EulerGamma` (γ; note **`gamma` is Γ(·)**),
-`zeta(3)`, `phi`, `floor`, `ceiling`, `Abs`, `Max`, `Min`, `sqrt`, `atan`, `asinh`, `sech`,
-`polylog`, `LambertW`, `Sum`, `Integral`. Leave `status: unverified`; `verify` fills in
+Constants: `pi`, `E`, `oo`, `phi`, `floor`, `ceiling`, `Abs`, `Max`, `Min`, `sqrt`, `atan`,
+`asinh`, `sech`, `Sum`, `Integral` (Sum/Integral only inside `expr`, never in `answer`). `G`,
+`EulerGamma`, `zeta(3)`, `polylog`, `LambertW` still parse but the elementary check rejects them in
+`answer`/`antiderivative`. Leave `status: unverified`; `verify` fills in
 `status`/`message`/`checked`.
 
 ```yaml
@@ -174,7 +206,8 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] No pole, divergence, complex value or principal-value-only cancellation on the interval; hidden |·| checked
 - [ ] No branch jump is used in the solution's evaluation; floor/abs pieces are all listed as `breakpoints`
 - [ ] The indefinite `domain` is set and valid; +C is omitted; log bars are dropped only where safe
-- [ ] Original: not a verbatim or cosmetic copy; sources go in `meta.inspiration`; no duplicate in `problems/`
+- [ ] Answer is elementary (house rule 1) — no G, γ, ζ(odd), Γ(p/q), Li, erf, W, …
+- [ ] Novel (house rule 2): not a known or database problem, verbatim or disguised; designed from scratch; any novelty WARN justified in `novelty_note`
 - [ ] The notation is unambiguous ((ln x)², arcsin, parenthesized towers)
-- [ ] `ibee.py verify <id>` → PASS (or MANUAL with a justified `note`), and `ibee.py lint <id>` → 0 issues
+- [ ] `ibee.py verify <id>` → NUMERIC PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED (status becomes `verified`), and `ibee.py lint <id>` → 0 issues
 - [ ] `verification.answer` matches the LaTeX `answer`

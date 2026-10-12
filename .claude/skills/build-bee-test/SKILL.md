@@ -17,7 +17,7 @@ Decide (from the request; defaults from `integral-audience-format` and `integral
 ```bash
 .venv/bin/python harness/ibee.py query --audience college --flavor mit --min-diff 3 --max-diff 6 --status verified --status approved --unused
 ```
-Prefer `approved` > `verified`. Never use `rejected`. Check total `est_time_sec` against the budget (written tests: sum ≲ 60–80% of allotted time for the median strong contestant to finish the bulk).
+Prefer `approved` > `verified`. Never use `rejected`. Only problems that pass the elementary-answer and novelty checks may be used (`render` refuses others; re-run `ibee.py check --all` first if the database changed, since newer problems can collide with older ones). Check total `est_time_sec` against the budget (written tests: sum ≲ 60–80% of allotted time for the median strong contestant to finish the bulk).
 
 If the database lacks enough fitting problems, say how many are missing and run the `generate-integrals` workflow for the gap.
 

@@ -34,6 +34,9 @@ R3 2024 with mark schemes and solutions).
   sinh⁻¹ b, ln Γ values**. Examples: `G/n`, `1-\gamma-\frac{\pi^2}{6}`, `\ln(13824\pi)-7`, `\frac{\pi}{2}\sinh^{-1}b`.
 - Year-number rationals/exacts are common: 2025/2026, 4049/(2√3), 675/2.
 - `answer_form` typical: `catalan`, `euler-gamma`, `zeta`, `gamma-fn`, `log-pi`, `pi-power`, `hyperbolic`, `rational`.
+- **Project rule (overrides the above for generation):** generated UK-style problems keep the UK
+  *depth* (series swaps, DUTIS, floor→series, King) but must land on an **elementary** answer:
+  π²/6, π²/12, π⁴/90, ln-of-rational, π·ln 2, sinh⁻¹ of algebraic, year-number rationals, etc.
 
 ## Technique mix (IDs)
 | Family | R1 share | R3 live share |
@@ -92,7 +95,7 @@ letters, `\int_0^a e^{i\pi/2}dz = ai` ("AI"), meme numbers (420, 69, 1672). Omin
 | 2021 R1 #36 | `\int_0^1\frac{(\tan^{-1}x)^2}{x}dx` | `\frac{\pi G}{2}-\frac78\zeta(3)` | 9 |
 
 ## Recipes for an original UK-style problem
-1. **Floor → constant (R1 #10–25, D5–7).** Pick a target (π²/6, ζ(4), 1−γ, ½). Choose a step function
+1. **Floor → constant (R1 #10–25, D5–7).** Pick an elementary target (π²/6, π⁴/90, π²/12, ln 2, ½) — never 1−γ. Choose a step function
    whose value on [1/(n+1), 1/n) or [n, n+1) makes the per-interval integral a telescoping or ζ-type
    term (e.g. a power of x times ⌊1/x^{1/k}⌋). Disguise with a power or a log substitution; check the
    sum in closed form; verify with explicit breakpoints or by summing the exact series.

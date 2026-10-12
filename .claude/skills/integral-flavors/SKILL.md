@@ -5,6 +5,12 @@ description: Competition "flavor" styles for integration bee problems (mit, uk, 
 
 # Integral flavors (meta.flavor)
 
+> **House rules (override anything below, including real-contest data):** generated problems must
+> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
+> and must be **novel** (never a known contest/research/exemplar problem or existing database problem,
+> verbatim or disguised). Real-contest material here is for calibration only. Details and enforcement:
+> `integral-construction` → House rules; `ibee.py verify` runs both checks.
+
 `meta.flavor` is a **list** from this controlled vocabulary. Spell IDs exactly; don't invent new ones
 without adding a reference file here.
 
@@ -60,8 +66,9 @@ They are the two flagship college styles and the easiest to blur. Write to one o
 | Humour | Year numbers, absurd-looking collapses | Year numbers + explicit trolls (`dX`, letters in `sin²+cos² ds`, answer "AI") |
 | Answers | No +C, no |·| in logs | +C optional; half marks for near misses; no infinite sums |
 
-Rule of thumb: if the answer needs Catalan's G or γ and the problem rewards a 5-minute series
-manipulation, it is UK. If the problem rewards one structural observation under time pressure and
+Rule of thumb: if the problem rewards a 5-minute series/parameter manipulation with deep
+technique, it is UK (in this project the UK-style answer must still be elementary — e.g. π²/12,
+ln 2 combinations, π/√3 — never G or γ). If the problem rewards one structural observation under time pressure and
 the answer is π, an integer or a year-number expression, it is MIT.
 
 ## Workflow when writing in a flavor

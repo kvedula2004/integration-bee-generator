@@ -6,7 +6,9 @@ problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are 
 
 Commands
   new                      print the next free id and a YAML skeleton
-  verify [ID ...|--all]    numerically check answers with mpmath; writes verification.status
+  verify [ID ...|--all]    numeric answer check (mpmath) + elementary-answer + novelty checks
+  check [ID ...|--all]     only the elementary-answer and novelty checks
+  corpus                   rebuild harness/known_corpus.json (known integrals from research/ and skills)
   index                    rebuild problems/INDEX.md and problems/index.json
   query [filters]          list problems matching metadata filters
   feedback ID ...          append a feedback entry to a problem
@@ -36,6 +38,8 @@ PROBLEMS = Path(os.environ.get("IBEE_DB", ROOT / "problems"))
 TESTS = PROBLEMS / "tests"
 OUT = Path(os.environ.get("IBEE_OUT", ROOT / "tests_out"))
 TEMPLATES = ROOT / "harness" / "templates"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 ID_RE = re.compile(r"^ib-(\d{4,})$")
 
@@ -78,7 +82,8 @@ meta:
   shock_factor: 2        # 1-5, see .claude/skills/integral-shock-factor
   answer_form: log-pi    # e.g. rational, pi, log, log-pi, sqrt, zeta, catalan, elementary-fn
   tags: []
-  inspiration: ""        # known integral / source it is modeled on (not copied)
+  inspiration: ""        # technique/idea it draws on; must NOT be a copy or re-parametrization of a known problem
+novelty_note: ""         # required if the novelty check warns: why this is genuinely new
 feedback: []
 """
 
@@ -210,6 +215,38 @@ def verify_problem(p: dict, dps: int = 30, tol: float = 1e-12) -> tuple[str, str
         return "error", f"{type(e).__name__}: {e}"
 
 
+def run_checks(p: dict) -> dict:
+    """Elementary-answer and novelty checks; stores and returns p['checks']."""
+    import novelty
+    var = (p.get("verification") or {}).get("var", "x")
+    x, loc = _locals(var)
+    parse = lambda t: _sym(t, loc)
+    est, reasons = novelty.elementary_check(p, parse)
+    others = [q for q in all_problems() if q.get("id") != p.get("id")]
+    nov = novelty.novelty_check(p, others, parse, x)
+    if nov["status"] == "warn" and str(p.get("novelty_note") or "").strip():
+        nov["status"] = "warn-justified"
+    p["checks"] = {"elementary": {"status": est, "reasons": reasons}, "novelty": nov,
+                   "checked": dt.date.today().isoformat()}
+    return p["checks"]
+
+
+def checks_ok(p: dict) -> bool:
+    c = p.get("checks") or {}
+    return ((c.get("elementary") or {}).get("status") == "pass"
+            and (c.get("novelty") or {}).get("status") in ("pass", "warn-justified"))
+
+
+def _print_checks(pid: str, c: dict) -> None:
+    e, n = c["elementary"], c["novelty"]
+    print(f"{pid:10} ELEMENTARY {e['status'].upper()}" + (f"  {'; '.join(e['reasons'])}" if e["reasons"] else ""))
+    print(f"{pid:10} NOVELTY    {n['status'].upper()}")
+    for b in n["blocks"]:
+        print(f"{'':10}   block: {b}")
+    for w in n["warns"]:
+        print(f"{'':10}   warn:  {w}")
+
+
 def cmd_verify(args):
     paths = problem_files() if args.all else [problem_path(i) for i in args.ids]
     bad = 0
@@ -220,13 +257,36 @@ def cmd_verify(args):
         p["verification"]["status"] = status
         p["verification"]["message"] = msg
         p["verification"]["checked"] = dt.date.today().isoformat()
-        if status == "pass" and p.get("status") == "draft":
+        c = run_checks(p)
+        ok = status in ("pass",) and checks_ok(p)
+        if ok and p.get("status") == "draft":
             p["status"] = "verified"
+        if not ok and p.get("status") == "verified":
+            p["status"] = "draft"
         if not args.dry_run:
             save(path, p)
-        bad += status in ("fail", "error")
-        print(f"{p.get('id', path.stem):10} {status.upper():7} {msg}")
+        bad += not ok and status != "manual"
+        print(f"{p.get('id', path.stem):10} NUMERIC    {status.upper():7} {msg}")
+        _print_checks(p.get("id", path.stem), c)
     sys.exit(1 if bad else 0)
+
+
+def cmd_check(args):
+    paths = problem_files() if args.all else [problem_path(i) for i in args.ids]
+    bad = 0
+    for path in paths:
+        p = load(path)
+        c = run_checks(p)
+        if not args.dry_run:
+            save(path, p)
+        bad += not checks_ok(p)
+        _print_checks(p.get("id", path.stem), c)
+    sys.exit(1 if bad else 0)
+
+
+def cmd_corpus(_args):
+    import novelty
+    novelty.build_corpus(verbose=True)
 
 
 # ---------------------------------------------------------------- lint
@@ -429,6 +489,10 @@ def cmd_render(args):
     unverified = [p["id"] for p in ps if (p.get("verification") or {}).get("status") != "pass"]
     if unverified:
         print(f"warning: not numerically verified: {', '.join(unverified)}", file=sys.stderr)
+    failing = [p["id"] for p in ps if not checks_ok(p)]
+    if failing and not args.force:
+        sys.exit(f"refusing to render: {', '.join(failing)} fail the elementary-answer or novelty check "
+                 f"(run `ibee.py check <ids>`; --force overrides)")
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
                  meta=not args.no_meta, compile_pdf=not args.tex_only)
     if args.mark_used:
@@ -454,6 +518,14 @@ def main(argv=None):
     s.add_argument("--all", action="store_true")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_verify)
+
+    s = sub.add_parser("check")
+    s.add_argument("ids", nargs="*")
+    s.add_argument("--all", action="store_true")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(fn=cmd_check)
+
+    sub.add_parser("corpus").set_defaults(fn=cmd_corpus)
 
     s = sub.add_parser("lint")
     s.add_argument("ids", nargs="*")
@@ -497,13 +569,14 @@ def main(argv=None):
     s.add_argument("--no-meta", action="store_true", help="hide metadata lines in the key")
     s.add_argument("--tex-only", action="store_true")
     s.add_argument("--mark-used", action="store_true")
+    s.add_argument("--force", action="store_true", help="render even if checks fail")
     s.set_defaults(fn=cmd_render)
 
     args = ap.parse_args(argv)
     if args.cmd == "render" and not args.test and not args.ids:
         ap.error("render needs a test name or --ids")
-    if args.cmd == "verify" and not args.all and not args.ids:
-        ap.error("verify needs ids or --all")
+    if args.cmd in ("verify", "check") and not args.all and not args.ids:
+        ap.error(f"{args.cmd} needs ids or --all")
     args.fn(args)
 
 

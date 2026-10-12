@@ -27,6 +27,9 @@ scale (`integral-difficulty/references/anchors.md` conversion table).
 - +C omitted; any valid antiderivative; list equivalent forms in the solution when branches differ.
 - Big-parameter problems often have clean integers/rationals (troll-satisfying).
 - `answer_form` typical: `zeta`, `catalan`, `euler-gamma`, `golden`, `hyperbolic`, `special-fn`, `pi-power`.
+- **Project rule (overrides the above for generation):** generated Kaizo-style problems get their
+  difficulty from stacked ideas, never from exotic constants — the answer must be **elementary**
+  (π³/16, π⁴/90, π sin 1, e^{1+π/2}, φ-expressions, ln of algebraic numbers are all fine).
 
 ## Technique mix (IDs)
 Anything goes, typically 2–3 stacked. Most frequent:
@@ -94,8 +97,8 @@ divergent geometric series ⇒ ½ by convention — flag such conventions).
    or π·Re F(…)). Disguise the arguments (tanh x + i sech x lies on the unit circle) and verify numerically.
 2. **Shift/scaled Frullani on ℝ (D7–8).** Pick g with limits at ±∞ (a Gumbel CDF e^{−e^{−x}}, a
    nested exponential). Present g(x−a) − g(x) or g(2x) − g(x) with a = e, a year, or ln of something,
-   so the answer is a·(g(−∞) − g(∞)) or a γ-type constant. Hide the shift inside a tower.
-3. **Stack a known evaluation under two disguises (D8–10).** Choose a target constant (G, ζ(3), π³/16,
-   γ/2) with a known kernel (arctan x/x, ln²x/(1−x), x/cosh x, e^{−x}ln x). Apply an inverse-hyperbolic
+   so the answer is a·(g(−∞) − g(∞)) (never a γ-type constant). Hide the shift inside a tower.
+3. **Stack a known evaluation under two disguises (D8–10).** Choose an elementary target constant
+   (π³/16, π²/8, π⁴/90, π ln 2, (π/2) ln² 2 …) with a known kernel (arctan x/x, ln²x/(1−x), x/cosh x, e^{−x}ln x). Apply an inverse-hyperbolic
    rewrite or a substitution (x = tanh u, x = e^{−t}, x ↦ 1/x) and then wrap in a pairing or IBP so
    the solver needs 2–3 ideas. Run the shortcut audit; record the intended route and conventions.

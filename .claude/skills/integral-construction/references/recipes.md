@@ -35,9 +35,9 @@ e.g. ∫₀^∞ x² e^{−x²} = √π/4.
 |---|---|
 | π²/6 | −∫₀¹ ln(1−x)/x, ∫₀^∞ x/(eˣ−1), −∫₀¹ ln x/(1−x) |
 | π²/12 | ∫₀¹ ln(1+x)/x, ∫₀^∞ x/(eˣ+1) |
-| ζ(3) | ½∫₀¹ ln²x/(1−x), ½∫₀^∞ x²/(eˣ−1), 4∫₀¹ ln²(1+x)/x |
-| G | ∫₀¹ arctan x/x, −∫₀^{π/4} ln tan x, ½∫₀^∞ x/cosh x |
-| γ | −∫₀^∞ e^{−x} ln x; 1 − γ = ∫₀¹ {1/x} |
+| π⁴/90, π⁴/15 | ∫₀^∞ x³/(eˣ−1) = π⁴/15 (sum to ζ(4)) |
+| π³/32, π³/16 | ∫₀^∞ x²/cosh x = π³/8; odd-β kernels (β(3) = π³/32) |
+| ~~ζ(3), G, γ~~ | **Forbidden targets (house rule 1).** Avoid these kernels unless paired so the non-elementary parts cancel: ln²x/(1−x), arctan x/x on [0,1], ln tan on [0,π/4], x/cosh x, e^{−x} ln x, {1/x}. |
 | ln 2 | ∫₀¹ (x−1)/ln x, lim Σ 1/(n+k), ∫₀^{π/2} dx/(1+sin x+cos x) |
 | π/4 | King on [0, π/2] with sin/(sin+cos) or 1/(1+tanᵏ); ∫₀^∞ dx/((1+x²)(1+xᵃ)) |
 | √π | Gaussian; Glasser ∫ e^{−(x−1/x)²} |
@@ -67,7 +67,7 @@ derivative; F = f∘g with g′ factoring nicely. Then:
 
 ## Discrete templates (for `C-discrete-piecewise`)
 
-- ⌊x²⌋, ⌊√x⌋ → surds. ⌊1/x⌋ → ζ/γ. c^{−⌊x⌋} → geometric series. φ^{⌊x⌋} → Lucas numbers.
+- ⌊x²⌋, ⌊√x⌋ → surds. ⌊1/x⌋ → ζ/γ (only use when the combination is elementary, e.g. ζ(2)/ζ(4)-type sums). c^{−⌊x⌋} → geometric series. φ^{⌊x⌋} → Lucas numbers.
 - Multiply by the derivative of the inside (x⌊x²⌋, ⌊ln x⌋/x) to give a substitution shortcut.
 - Every floor problem needs a structural shortcut (telescoping, geometric, substitution), not a
   bash over many pieces.

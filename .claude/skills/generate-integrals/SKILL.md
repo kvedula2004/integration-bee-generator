@@ -5,7 +5,17 @@ description: Generate new, original integration bee problems and save them to th
 
 # Generate integration bee problems
 
-Goal: every saved problem is original, correct (numerically verified), and labeled consistently enough that the database can be queried like a catalog.
+Goal: every saved problem is **novel**, has an **elementary answer**, is correct (numerically verified), and is labeled consistently enough that the database can be queried like a catalog.
+
+## Non-negotiable house rules
+1. **Elementary answers only** — rationals, π, e, radicals, φ, exp/log/trig/inverse-trig/hyperbolic values.
+   Never G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si/Ci/Ei, W, elliptic, or unevaluated sums. This holds for
+   every flavor (uk/kaizo included): hard problems get hard *routes*, not exotic constants.
+2. **Novel problems only** — never a problem from `research/`, the skill exemplars/anchors, any real
+   contest or textbook chestnut, or the existing database, verbatim *or disguised* (rescaled, reflected,
+   renamed, re-parametrized, constants/years changed). Reuse techniques, never integrands.
+3. A problem counts as done only when `ibee.py verify` reports NUMERIC PASS + ELEMENTARY PASS +
+   NOVELTY PASS (or WARN with a justified `novelty_note`). Full detail: `integral-construction` → House rules.
 
 ## 0. Parse the request
 Pin down (ask only if genuinely ambiguous; otherwise use these defaults):
@@ -21,7 +31,7 @@ Pin down (ask only if genuinely ambiguous; otherwise use these defaults):
 | techniques | spread / unspecified | IDs from integral-techniques |
 
 ## 1. Load the knowledge skills
-Read the SKILL.md of: `integral-techniques`, `integral-construction`, `integral-difficulty`, `integral-timing`, `integral-shock-factor`, `integral-flavors`, `integral-audience-format`. Open their `references/` only for the flavor/level you need. Also read `.claude/skills/integral-feedback/references/lessons.md` — accumulated user preferences override defaults.
+Read the SKILL.md of: `integral-techniques`, `integral-construction`, `integral-difficulty`, `integral-timing`, `integral-shock-factor`, `integral-flavors`, `integral-audience-format`. Open their `references/` only for the flavor/level you need. Also read `.claude/skills/integral-feedback/references/lessons.md` — accumulated user preferences override defaults. If `research/` or skill exemplars changed since the last run, refresh the novelty corpus with `ibee.py corpus`.
 
 ## 2. Check the database first
 ```bash
@@ -31,7 +41,7 @@ Read the SKILL.md of: `integral-techniques`, `integral-construction`, `integral-
 Avoid near-duplicates of existing problems (same core trick + same disguise). Prefer techniques that are under-represented in `stats` unless the user asked for specific ones.
 
 ## 3. Draft
-For each problem, follow integral-construction: pick the core idea and target answer first, then build/disguise. Write out a full solution yourself before saving — if you can't solve it cleanly within the target time, it is mis-rated. For a batch, vary techniques and answer forms (don't make five π/4 problems).
+For each problem, follow integral-construction: pick the core idea and an **elementary** target answer first, then **invent** the integrand from scratch (don't recall a famous integral and perturb it). Write out a full solution yourself before saving — if you can't solve it cleanly within the target time, it is mis-rated. For a batch, vary techniques and answer forms (don't make five π/4 problems).
 
 For large batches (≳15), you may split the work across subagents by flavor/difficulty band, each given the same skill list and writing distinct id ranges; then review their output yourself.
 
@@ -49,6 +59,8 @@ Write `problems/<id>.yaml` (one file per problem; ids must be unique — run `ne
 - PASS → status auto-advances to `verified`.
 - FAIL → the answer or the verification block is wrong. Re-derive; never "fix" by editing the answer to match quad without understanding why.
 - ERROR → usually sympy syntax, a missing breakpoint, or a singular endpoint; fix the block.
+- ELEMENTARY FAIL → the answer uses a forbidden constant/function: redesign (change coefficients/bounds/kernel) until it is elementary.
+- NOVELTY BLOCK → it is a known or existing problem (possibly disguised): discard the integrand and design a new one. NOVELTY WARN → read each listed match; if genuinely different, add a one-line `novelty_note:` and re-run; otherwise redesign.
 - `method: manual` only when numeric checking is impossible (say why in `verification.message`) — these stay `draft` until the user approves.
 
 ## 6. Index and report

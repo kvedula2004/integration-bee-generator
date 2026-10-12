@@ -5,6 +5,12 @@ description: The 1–5 shock scale for integration bee problems (gap between how
 
 # Integral shock factor (meta.shock_factor, integer 1–5)
 
+> **House rules (override anything below, including real-contest data):** generated problems must
+> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
+> and must be **novel** (never a known contest/research/exemplar problem or existing database problem,
+> verbatim or disguised). Real-contest material here is for calibration only. Details and enforcement:
+> `integral-construction` → House rules; `ibee.py verify` runs both checks.
+
 Shock = the **gap between how the problem looks and how it resolves**: a monstrous integrand that
 collapses, an innocent one with a deep answer, a constant nobody expected, a joke. It drives
 audience delight and is **independent** of difficulty (`integral-difficulty`) and time

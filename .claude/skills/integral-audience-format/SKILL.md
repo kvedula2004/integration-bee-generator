@@ -5,6 +5,12 @@ description: Audience (high-school / college / open) and format (written-qualifi
 
 # Audience and format
 
+> **House rules (override anything below, including real-contest data):** generated problems must
+> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
+> and must be **novel** (never a known contest/research/exemplar problem or existing database problem,
+> verbatim or disguised). Real-contest material here is for calibration only. Details and enforcement:
+> `integral-construction` → House rules; `ibee.py verify` runs both checks.
+
 Audience decides **what may be used**. Format decides **what shape the problem must have** (length,
 answer, time, ordering). Flavor (`integral-flavors`) decides the style. Difficulty numbers keep their
 meaning across all of them (`integral-difficulty`). Detailed test blueprints are in
@@ -37,8 +43,8 @@ needs no syllabus limit. Never tag `open` to make something show up everywhere.
 ### College boundary
 Everything above plus `euler-sub`, `reciprocal-pair`, `hyperbolic`, `dirichlet-kernel`, `feynman`,
 `frullani`, `beta-gamma` (non-integer), `series-expansion`, `log-sine`, `complex-exponential`,
-`glasser`/`catalan` (UK style), limits of integrals. Constants: MIT mostly elementary (G, γ, ζ(3) late
-only); UK names G, γ, ζ(3), Γ values freely. Special-function *answers* → `open`/`kaizo` only.
+`glasser` (UK style), limits of integrals. Real MIT/UK bees sometimes use G, γ, ζ(3), Γ values —
+**this project does not**: every generated answer is elementary for every audience (house rules).
 Full technique lists: `integral-techniques` → "Syllabus by audience".
 
 ## 2. Format (`meta.format`, a list)
@@ -114,8 +120,9 @@ E correct on ~20–25% of items, including when the integral diverges.
 
 ### `meta.answer_form` vocabulary
 `integer`, `rational`, `pi`, `pi-power` (π², π²/6, 7π⁴/120), `log`, `log-pi`, `sqrt`, `e`,
-`hyperbolic`, `golden`, `zeta`, `catalan`, `euler-gamma`, `gamma-fn` (Γ/ln Γ values), `special-fn`,
-`elementary-fn` (indefinite), `numeric` (estimation). Pick the dominant non-trivial constant.
+`hyperbolic`, `golden`, `inverse-trig` (arctan/arcsin values), `elementary-fn` (indefinite).
+Pick the dominant non-trivial constant. (`zeta`, `catalan`, `euler-gamma`, `gamma-fn`, `special-fn`
+describe real contest answers in the research only — generated problems never use them.)
 
 ## 4. Composing a test
 1. Pick a blueprint from `references/blueprints.md` (or adapt the nearest one); copy its slot table.

@@ -12,8 +12,10 @@ Claude Code harness for generating, collating, verifying, rendering and getting 
 
 ## Rules
 - NEVER commit or push anything under `problems/` or `tests_out/` (gitignored; never `git add -f`). Check `git status` before committing.
-- Every generated problem must be numerically verified with `ibee.py verify` before it is called done; never adjust an answer to match quadrature without re-deriving it.
-- Generated problems must be original; record any known integral a problem is modeled on in `meta.inspiration`.
+- Every generated problem must pass `ibee.py verify` (numeric + elementary + novelty) before it is called done; never adjust an answer to match quadrature without re-deriving it.
+- **Elementary answers only**: no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic or unevaluated sums in any answer/antiderivative, for every audience and flavor (π², √π, φ are fine).
+- **Novel problems only**: never a problem from `research/`, skill exemplars/anchors, real contests/textbooks, or the existing database — verbatim or disguised. Reuse techniques, not integrands. `meta.inspiration` names the idea family, not a source problem.
+- Both rules are enforced by `ibee.py verify`/`check` (elementary check + novelty check against `harness/known_corpus.json` and the database); refresh the corpus with `ibee.py corpus` after editing research/skills.
 - Use technique IDs from `integral-techniques` (controlled vocabulary) and the rubrics in `integral-difficulty` / `integral-timing` / `integral-shock-factor` for metadata.
 - When showing generated problems to the user, hide answers/solutions unless asked.
 - Commit and push skill/harness/research changes regularly.
