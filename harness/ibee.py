@@ -4,6 +4,10 @@
 The database is a directory of YAML files (problems/<id>.yaml, one per problem;
 problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
 
+Two independent frameworks use it. Question creation (new, verify, check, corpus, archive, lint,
+feedback) puts reviewed problems into the database. Test generation (query, test-stats, render)
+only reads them. The database is the only link between the two.
+
 Commands
   new                      print the next free id and a YAML skeleton
   verify [ID ...|--all]    numeric answer check (mpmath) + elementary-answer + novelty checks
@@ -16,6 +20,7 @@ Commands
   feedback-import FILE     import a filled-in calibration feedback YAML (from render --style calibration)
   render TEST|--ids ...    build a LaTeX/PDF test (answers + solutions at the end)
   stats                    distribution of the database by difficulty/technique/flavor
+  test-stats TEST          read-only summary of an assembled test (time, novelty, technique spread)
   lint [ID ...]            check that problem files follow the schema
 
 Run with the project venv:  .venv/bin/python harness/ibee.py <command> ...
@@ -50,6 +55,7 @@ ID_RE = re.compile(r"^ib-(\d{4,})$")
 AUDIENCES = {"high-school", "college", "open"}
 FORMATS = {"written-qualifier", "live-early", "live-middle", "live-final", "tiebreaker", "practice"}
 STATUSES = {"draft", "verified", "approved", "rejected", "used"}
+NOVELTY_TARGET = 3.5  # test-level mean of final_audit.novelty_score
 REQUIRED = ["id", "status", "kind", "statement", "answer", "solution", "verification", "meta"]
 META_REQUIRED = ["audience", "difficulty", "est_time_sec", "techniques", "flavor", "format", "shock_factor"]
 
@@ -90,15 +96,17 @@ meta:
 novelty_note: ""         # required if the novelty check warns: why this is genuinely new
 author: ""               # who generated it (e.g. claude-gen-<batch>)
 novelty_review:          # filled by an INDEPENDENT reviewer (not the author) — required for `verified`
-  by: ""                 # reviewer id, e.g. claude-novelty-reviewer
-  verdict: ""            # novel | derivative | duplicate
+  by: ""                 # reviewer id, e.g. claude-novelty-reviewer-<batch>
+  verdict: ""            # novel | duplicate (exact match, source named) | flawed (real mathematical flaw)
   closest_known: ""      # closest known/database problem found (source + statement)
-  why_different: ""      # concrete structural difference (not just changed constants/variables)
+  why_different: ""      # what differs, or the exact-match / flaw reason
+  novelty_score:         # 1-5, see the novelty-reviewer agent
 final_audit:             # SECOND independent reviewer (≠ author, ≠ novelty_review.by) — also required
   by: ""
-  verdict: ""            # novel | derivative | duplicate
+  verdict: ""            # novel | duplicate | flawed
   closest_known: ""
   reason: ""
+  novelty_score:         # 1-5
 feedback: []
 """
 
@@ -250,6 +258,11 @@ def run_checks(p: dict) -> dict:
 REVIEW_FIELDS = ("by", "verdict", "closest_known", "why_different")
 
 
+def _valid_score(block: dict) -> bool:
+    s = block.get("novelty_score")
+    return isinstance(s, int) and not isinstance(s, bool) and 1 <= s <= 5
+
+
 def review_ok(p: dict) -> tuple[bool, str]:
     """Independent novelty review gate: a reviewer other than the author must record a 'novel' verdict."""
     r = p.get("novelty_review") or {}
@@ -265,6 +278,8 @@ def review_ok(p: dict) -> tuple[bool, str]:
         return False, "final_audit (second, separate reviewer) missing or not 'novel'"
     if str(f.get("by") or "").strip() in ("", str(r.get("by")).strip(), str(p.get("author") or "").strip()):
         return False, "final_audit.by must differ from both the author and the novelty_review reviewer"
+    if not _valid_score(r) or not _valid_score(f):
+        return False, "novelty_review and final_audit each need a novelty_score from 1 to 5"
     return True, "ok"
 
 
@@ -410,7 +425,7 @@ def row(p: dict) -> str:
     if len(stmt) > 70:
         stmt = stmt[:67] + "..."
     return (f"{p['id']:8} {p.get('status', ''):9} d{m.get('difficulty', '?'):<3} s{m.get('shock_factor', '?')} "
-            f"{m.get('est_time_sec', '?'):>4}s {m.get('audience', ''):11} {','.join(m.get('flavor') or []):14} "
+            f"n{(p.get('final_audit') or {}).get('novelty_score') or '?'} {m.get('est_time_sec', '?'):>4}s {m.get('audience', ''):11} {','.join(m.get('flavor') or []):14} "
             f"{','.join(m.get('techniques') or [])[:40]:40}  {stmt}")
 
 
@@ -431,6 +446,7 @@ def cmd_index(_args):
     (PROBLEMS / "index.json").write_text(json.dumps(
         [{"id": p["id"], "status": p.get("status"), "kind": p.get("kind"),
           "statement": p.get("statement"), **(p.get("meta") or {}),
+          "novelty_score": (p.get("final_audit") or {}).get("novelty_score"),
           "verified": (p.get("verification") or {}).get("status"),
           "n_feedback": len(p.get("feedback") or [])} for p in ps], indent=1, default=str))
     lines = ["# Problem index", "", f"_{len(ps)} problems, generated {dt.date.today()}_", "",
@@ -461,6 +477,30 @@ def cmd_stats(_args):
     for k, cnt in c.items():
         items = sorted(cnt.items(), key=lambda kv: (-kv[1], str(kv[0])))
         print(f"  {k:10} " + ", ".join(f"{a}:{b}" for a, b in items))
+
+
+def cmd_test_stats(args):
+    """Read-only summary of an assembled test; writes nothing."""
+    tpath = Path(args.test)
+    if not tpath.exists():
+        tpath = TESTS / f"{args.test}.yaml"
+    t = load(tpath)
+    ps = [load(problem_path(i)) for i in t["problems"]]
+    n = len(ps)
+    metas = [p.get("meta") or {} for p in ps]
+    time_sec = sum(m.get("est_time_sec") or 0 for m in metas)
+    scores = [(p.get("final_audit") or {}).get("novelty_score") for p in ps]
+    known = [s for s in scores if isinstance(s, int)]
+    primary = Counter((m.get("techniques") or ["?"])[0] for m in metas)
+    print(f"{tpath.stem}: {n} problems")
+    print(f"  time       {time_sec}s total")
+    print(f"  difficulty mean {sum(m.get('difficulty') or 0 for m in metas) / max(n, 1):.2f}")
+    print(f"  novelty    mean {sum(known) / max(len(known), 1):.2f} over {len(known)} scored (target >= {NOVELTY_TARGET})")
+    print(f"  shock >= 4 {sum((m.get('shock_factor') or 0) >= 4 for m in metas)}")
+    print(f"  kinds      {dict(Counter(p.get('kind') for p in ps))}")
+    print(f"  primary    {', '.join(f'{k}:{v}' for k, v in primary.most_common())}")
+    bad = [p.get("id") for p in ps if not checks_ok(p) or p.get("status") not in ("verified", "approved", "used")]
+    print(f"  not ready  {', '.join(bad) if bad else 'none'}")
 
 
 def cmd_new(_args):
@@ -641,8 +681,8 @@ def cmd_render(args):
         print(f"warning: not numerically verified: {', '.join(unverified)}", file=sys.stderr)
     failing = [p["id"] for p in ps if not checks_ok(p)]
     if failing and not args.force:
-        sys.exit(f"refusing to render: {', '.join(failing)} fail the elementary-answer or novelty check "
-                 f"(run `ibee.py check <ids>`; --force overrides)")
+        sys.exit(f"refusing to render: {', '.join(failing)} have not cleared question creation "
+                 f"(elementary, novelty and both reviews; see generate-integrals)")
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
                  meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder)
     if args.mark_used:
@@ -716,6 +756,10 @@ def main(argv=None):
     s = sub.add_parser("feedback-import")
     s.add_argument("file", help="filled-in feedback YAML: a path, its file name, or just the test name (looked up in tests_out/<test>/)")
     s.set_defaults(fn=cmd_feedback_import)
+
+    s = sub.add_parser("test-stats")
+    s.add_argument("test", help="test name in problems/tests/ or path to test YAML")
+    s.set_defaults(fn=cmd_test_stats)
 
     s = sub.add_parser("render")
     s.add_argument("test", nargs="?", help="test name in problems/tests/ or path to test YAML")

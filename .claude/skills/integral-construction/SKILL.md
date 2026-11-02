@@ -13,14 +13,16 @@ description: How to build new, original integration bee problems and save them s
 >    Clausen, erf, Si/Ci/Ei, Lambert W, elliptic integrals, unevaluated sums/products/integrals.
 >    (π², π⁴ etc. are fine — ζ(2) = π²/6 is elementary *as a value*; write it as π²/6.) Special
 >    functions may appear in an *intermediate step* only if they cancel or evaluate to an elementary value.
-> 2. **Every problem is novel.** It must not be a known problem (anything in `research/`, any skill
->    exemplar/anchor, any real contest) or an existing database problem — neither verbatim nor
->    disguised (renamed variable, rescaled, reflected x→a+b−x, constants or exponents changed, bounds
->    shifted, the same integrand re-dressed). Reusing a *technique* is fine; reusing a *problem* is not.
+> 2. **Every problem is novel: no exact matches.** An exact match is a known problem (anything in
+>    `research/`, any skill exemplar/anchor, any real contest or textbook) or a database problem
+>    reproduced verbatim, or with only a variable rename, a rescale, a reflection or inversion, or a
+>    changed constant, year or bound, so that a solver who knows the original solves it with the same
+>    steps. Similar ideas, shared tricks and simple one-idea problems are allowed.
 > 3. Both are enforced by `ibee.py verify`/`check`: the elementary-answer check, the machine novelty
->    check against `harness/known_corpus.json` and the database, **and** an independent reviewer's
->    `novelty_review` (verdict `novel`, reviewer ≠ `author`). A problem that fails any of them cannot
->    reach `verified` and `render` refuses it. See `generate-integrals` step 5b for the reviewer brief.
+>    check against `harness/known_corpus.json` and the database, **and** two independent reviews at
+>    creation, `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`,
+>    by two different reviewers, neither the `author`. A problem that fails any of them cannot reach
+>    `verified` and `render` refuses it. See the `novelty-reviewer` agent.
 
 You **build** problems backwards. Choose the answer and the key idea first, then disguise them.
 Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`
@@ -135,24 +137,18 @@ is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
 
 ## Novelty rule (house rule 2)
 
-- **Never use a known problem** — verbatim *or disguised*: renamed variable, rescaled integrand,
-  reflected (x→a+b−x) or inverted (x→1/x) copy, changed constants/exponents/year numbers, shifted
-  bounds, a known integrand under one cosmetic substitution. That covers MIT, UK, FAMAT, SMT, BMT,
-  HMMT, Kaizo, Putnam, textbook chestnuts (∫ln sin, Dirichlet, Gaussian, ∫ x/(eˣ−1), …), everything in
-  `research/` and every example/anchor in the skills. Those exist **for calibration only**.
+- **Never produce an exact match** (definition in house rule 2). That covers MIT, UK, FAMAT, SMT, BMT,
+  HMMT, Kaizo, Putnam, textbook chestnuts (∫ln sin, Dirichlet, Gaussian, ∫ x/(eˣ−1), …), JEE and
+  Doubtnut banks, MSE favorites, everything in `research/` and every example/anchor in the skills.
+  Those exist **for calibration only**.
 - **Do reuse ideas, not integrands.** "Uses King's property" is fine; "the √sin/(√sin+√cos) integral
-  with 2026 instead of ½" is not. A novel problem has a new integrand *structure* (a different
-  function family or a different way the trick is hidden) **and** is not a one-step transformation of
-  a known integral.
-- **Same trick + same answer = not novel (user rule).** If the problem's *primary trick* and its
-  *exact answer value* both match a known problem, reject it even if the integrand looks different.
-  Before saving, ask: "is there a famous/contest problem solved by this trick whose answer is this
-  value?" — if yes, change the target answer or the trick.
-- **Textbook/JEE/Doubtnut drills are known problems too.** The machine corpus only holds contest
-  material; the independent review (below) also checks Stewart/Thomas-style drills, Indian JEE banks,
-  MSE/YouTube favorites. A routine drill with no source found is still *weak* — avoid it.
-- **Overused families — do not generate these templates** (independent review found generators
-  reaching for them by reflex; each was judged derivative):
+  with 2026 instead of ½" is not. Sharing a trick, or a trick and an answer value, with a known problem
+  is allowed when the problem itself is different.
+- **Aim for a high `novelty_score`.** Reviewers score every problem from 1 to 5 (`novelty-reviewer`
+  agent). A familiar idea is allowed but scores low, and a low score makes a problem less useful later.
+  Scores rise with an unusual mechanism or a combination that forces real restructuring.
+- **Familiar templates.** These are allowed unless one is an exact match of a specific known problem,
+  but generators reach for them by reflex and they score 1 or 2. Prefer something else:
   - eˣ(f + f′) with an f that already appears in JEE/Doubtnut banks (e.g. x/√(1+x²))
   - a⁴ + a² + 1 = (a² + a + 1)(a² − a + 1) factor-cancel rationals
   - u = x ± 1/x on (x² ∓ 1)/(x⁴ + cx² + 1) — any member of that family
@@ -174,8 +170,6 @@ is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
   - partial fractions that split into two listed chestnuts ((x − sin x)/x³ + sin x/(x(1 + x²)))
   - Lobachevsky with 1/(1 + sin²x) or 1/(1 + cos²x)-type weights
   - x → 1/x arctan pairing against a symmetric quadratic weight x² + ax + 1
-- **One idea family per test.** Two problems in a set must not share both idea family and integrand
-  family (e.g. two change-of-base collapses, two inner-function drills).
 - **Design from scratch:** pick technique + target elementary answer, then invent the integrand
   (C-differentiate-answer, C-symmetry-injection with your *own* g, C-identity-collapse with your own
   identity). Do not start by recalling a famous integral and perturbing it.
@@ -183,8 +177,8 @@ is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
   known integrals (`harness/known_corpus.json`) and all database problems, plus an integrand
   fingerprint (same integrand up to scale or reflection on the same interval ⇒ BLOCK). `BLOCK` ⇒
   redesign. `WARN` (similar text or same numeric value as a known integral) ⇒ inspect each match; if
-  the problem is genuinely different, write a one-line `novelty_note:` saying why, else redesign.
-  The machine check is a floor, not a ceiling: you must also judge cosmetic variants it cannot detect.
+  it is not an exact match, write a one-line `novelty_note:` saying why, else redesign.
+  The machine check is a floor, not a ceiling: you must also judge exact matches it cannot detect.
 - `meta.inspiration` names the *technique/idea family* (e.g. `"King's property with an
   original rational weight"`), never "variant of <contest problem>".
 - After editing `research/` or skill exemplars, run `ibee.py corpus` to refresh the known corpus.
@@ -240,7 +234,7 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] No branch jump is used in the solution's evaluation; floor/abs pieces are all listed as `breakpoints`
 - [ ] The indefinite `domain` is set and valid; +C is omitted; log bars are dropped only where safe
 - [ ] Answer is elementary (house rule 1) — no G, γ, ζ(odd), Γ(p/q), Li, erf, W, …
-- [ ] Novel (house rule 2): not a known or database problem, verbatim or disguised; designed from scratch; any novelty WARN justified in `novelty_note`
+- [ ] Novel (house rule 2): not an exact match of a known or database problem; designed from scratch; any novelty WARN justified in `novelty_note`
 - [ ] The notation is unambiguous ((ln x)², arcsin, parenthesized towers)
-- [ ] `ibee.py verify <id>` → NUMERIC PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED (status becomes `verified`), and `ibee.py lint <id>` → 0 issues
+- [ ] `ibee.py verify <id>` → NUMERIC PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW stays failing, and status stays `draft`, until both reviews are in
 - [ ] `verification.answer` matches the LaTeX `answer`

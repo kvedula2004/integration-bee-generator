@@ -7,8 +7,8 @@ description: Audience (high-school / college / open) and format (written-qualifi
 
 > **House rules (override anything below, including real-contest data):** generated problems must
 > have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
-> and must be **novel** (never a known contest/research/exemplar problem or existing database problem,
-> verbatim or disguised). Real-contest material here is for calibration only. Details and enforcement:
+> and must be **novel** (not an **exact match** of a known contest/research/exemplar problem or database
+> problem: verbatim, or with only a rename, rescale, reflection or changed constant/year/bound). Real-contest material here is for calibration only. Details and enforcement:
 > `integral-construction` → House rules; `ibee.py verify` runs both checks.
 
 Audience decides **what may be used**. Format decides **what shape the problem must have** (length,
@@ -130,7 +130,7 @@ describe real contest answers in the research only — generated problems never 
 3. Check: difficulty ramp/escalation, time budget, technique spread (≤ 20% per primary), answer-form
    mix (no five π/4s), ≤ the blueprint's shock quota, spares present for live rounds.
 4. Metadata the blueprint implies (audience, flavor, format, D range) must match every chosen problem;
-   generate the gaps with `generate-integrals`.
+   if slots cannot be filled, report the gap and stop (`build-bee-test` never creates problems).
 
 | Blueprint | audience | flavor | format | D range |
 |---|---|---|---|---|

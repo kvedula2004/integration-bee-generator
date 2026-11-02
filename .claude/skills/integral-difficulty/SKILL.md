@@ -7,8 +7,8 @@ description: Unified 1–10 difficulty scale for integration bee problems (high-
 
 > **House rules (override anything below, including real-contest data):** generated problems must
 > have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
-> and must be **novel** (never a known contest/research/exemplar problem or existing database problem,
-> verbatim or disguised). Real-contest material here is for calibration only. Details and enforcement:
+> and must be **novel** (not an **exact match** of a known contest/research/exemplar problem or database
+> problem: verbatim, or with only a rename, rescale, reflection or changed constant/year/bound). Real-contest material here is for calibration only. Details and enforcement:
 > `integral-construction` → House rules; `ibee.py verify` runs both checks.
 
 One scale for every audience. A 5 is a 5 whether it appears at FAMAT or MIT. Audience changes
@@ -50,7 +50,7 @@ Ranges are where *most* problems of that round fall. Edges exist; outliers shoul
 | HS absolute ceiling | — | 7 (8 with hint) | never needs contour, Li₂(x), G, elliptic |
 | Typical US college bee (Scranton, UNT, Texas A&M, UConn) | qual / middle / final | 1–3 / 2–4 / 3–5 | "school final ≈ MIT qualifier middle" |
 | Strong college bee (UF qualifier, CMU-Q finals, CMM Hard) | written + bracket | 2–8 (final 5–7) | UF hard third ≈ MIT qualifier hard |
-| MIT qualifier | written, 20 / 20 min (cutoff ≈ 14/20) | 1–5 (median 3) | "spot it in 20 s or burn 2 min"; 2–4 gimmicks/year at 4–5 |
+| MIT qualifier | written, 20 / 20 min (cutoff ≈ 14/20) | 1–6 (median 4) | "spot it in 20 s or burn 2 min"; 2–4 gimmicks/year at 4–5 |
 | MIT regular season | live, 2 min, groups of 4 | 3–7 (median 5) | fixed points, floor counting, reverse product rule |
 | MIT quarterfinal / semifinal | live, 3 / 4 min (2024+; 2 / 3 before) | 5–8 / 6–8 | QF: one named fact or two chained ideas |
 | MIT final | live, 5 min (4 before 2024) | 7–9 | calibrated so 2–3 of 5 solved wins; ≥1 often unsolved |
