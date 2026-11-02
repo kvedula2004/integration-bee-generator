@@ -59,7 +59,8 @@ skill. Detail lives in:
 | `C-combine-tricks` | Chain 2–3 methods where each output feeds the next | QF/SF/finals (D7–9) |
 
 Seed tables for each are in `references/recipes.md`. Year numbers (2026, 2027) are welcome as
-large parameters: they force a general-n insight.
+large parameters: they force a general-n insight. They also mean the printed problem cannot be
+checked numerically, so write a general-n solution and use `method: symbolic` or `family`.
 
 ## Nice target answers
 
@@ -202,6 +203,11 @@ verification: {method: indefinite, var: x, integrand: "...", antiderivative: "..
 # expression — N(expr) vs answer; for sums, limits rewritten exactly, oscillatory integrals
 verification: {method: expression, expr: "Integral(sin(x)/x, (x, 0, oo)).doit()",
                answer: "pi/2", status: unverified}
+# symbolic — exact F' = f, no floating point; use for huge exponents when sympy can do it
+verification: {method: symbolic, var: x, integrand: "...", antiderivative: "...", status: unverified}
+# family — small instances of a general-n statement; the printed size is never evaluated
+verification: {method: family, var: x, param: n, target: 2026, instances: [2, 4, 6, 8], integrand: "...",
+               lower: "0", upper: "1", answer: "...", status: unverified}
 # manual — last resort; put the ad-hoc mpmath check and its output in note
 verification: {method: manual, note: "...", status: unverified}
 ```
@@ -222,6 +228,9 @@ verification: {method: manual, note: "...", status: unverified}
   or use `manual`.
 - A FAIL with a huge or erratic quad value means **divergence or a pole**. Fix the problem, not
   the verifier input.
+- **UNSTABLE** means floating point cannot be trusted here (huge exponent or rate, overflow, a
+  vanishing or spiking integrand, unconverged quadrature). It is not a pass. Never shrink the domain
+  or simplify the integrand to escape it: see references/verification.md → Choosing a method.
 - `verification.answer` (sympy) and `answer` (LaTeX) must agree. Re-read both.
 
 ## Pre-save checklist
@@ -238,3 +247,4 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] The notation is unambiguous ((ln x)², arcsin, parenthesized towers)
 - [ ] `ibee.py verify <id>` → NUMERIC PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW stays failing, and status stays `draft`, until both reviews are in
 - [ ] `verification.answer` matches the LaTeX `answer`
+- [ ] A huge exponent or parameter uses `symbolic` or `family`, and `solution` proves the general case

@@ -1554,22 +1554,6 @@
 "raw": "\\displaystyle\\int_0^1 2023x^{118}\\,dx",
 "norm": "\\int_0^12023x^118dx",
 "bounds": "0|12023",
-"fp": {
-"vals": [
-Infinity,
-Infinity,
-Infinity,
-Infinity,
-Infinity
-],
-"refl": [
-Infinity,
-Infinity,
-Infinity,
-Infinity,
-Infinity
-]
-},
 "value": Infinity
 },
 {

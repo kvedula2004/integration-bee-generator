@@ -20,7 +20,7 @@ Every skill and agent belongs to exactly one. Neither invokes the other, and eac
 | Workflow | `generate-integrals`, `integral-feedback` | `build-bee-test` |
 | Agents | `novelty-reviewer` | `test-builder` |
 | Reference skills | `integral-construction`, `integral-techniques`, `integral-difficulty`, `integral-shock-factor`, `integral-flavors` | `integral-audience-format`, `integral-timing` |
-| Harness | `new`, `verify`, `check`, `corpus`, `archive`, `lint`, `index`, `feedback`, `feedback-import` | `query`, `stats`, `test-stats`, `render` |
+| Harness | `new`, `verify`, `check`, `review-packet`, `review-write`, `corpus`, `archive`, `lint`, `index`, `feedback`, `feedback-import` | `query`, `stats`, `test-stats`, `render` |
 | Writes | `problems/ib-*.yaml`, `problems_archive/`, lessons | `problems/tests/`, `tests_out/` |
 
 - Reference skills are read-only rubrics, so either framework may read them for labels and scales. Using a rubric is not a dependency; invoking the other framework's workflow or agent is.
@@ -30,11 +30,12 @@ Every skill and agent belongs to exactly one. Neither invokes the other, and eac
 
 ## Rules
 - NEVER commit or push anything under `problems/`, `problems_archive/` or `tests_out/` (gitignored; never `git add -f`). Check `git status` before committing.
-- Every generated problem must pass `ibee.py verify` (numeric + elementary + novelty + both reviews) before it is called done; never adjust an answer to match quadrature without re-deriving it.
+- Every generated problem must pass `ibee.py verify` (answer check + elementary + novelty + both reviews) before it is called done; never adjust an answer to match quadrature without re-deriving it.
+- **Unstable integrals are never checked numerically at their printed size**: huge exponents or rates, overflow, vanishing or spiking integrands, unconverged quadrature. `verify` returns UNSTABLE for these. Use `method: symbolic` or `family` with a general-n proof, and never shrink a domain or simplify an integrand to get a pass.
 - **Elementary answers only**: no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic or unevaluated sums in any answer/antiderivative, for every audience and flavor (π², √π, φ are fine).
 - **Novel problems only, meaning no exact matches**: never a problem from `research/`, skill exemplars/anchors, real contests/textbooks, or the database, verbatim or with only a rename, rescale, reflection/inversion, or changed constant, year or bound. Similar ideas, shared tricks and simple one-idea problems are allowed. Reuse techniques, not integrands. `meta.inspiration` names the idea family, not a source problem.
 - **Average novelty stays high**: reviewers give every problem a `novelty_score` from 1 to 5 at creation, and a test's mean `final_audit` score targets ≥ 3.5. Selecting for that is test generation's job.
-- Both rules are enforced by `ibee.py verify`/`check`: elementary check, machine novelty check against `harness/known_corpus.json` and the database, and two mandatory independent reviews — `novelty_review` and `final_audit`, by two different fresh `novelty-reviewer` subagents (neither the author), both with verdict `novel` and a `novelty_score`. Reviewers work offline: problems are private and are never sent to external services. Refresh the corpus with `ibee.py corpus` after editing research/skills.
+- Both rules are enforced by `ibee.py verify`/`check`: elementary check, machine novelty check against `harness/known_corpus.json` and the database, and two mandatory independent reviews — `novelty_review` and `final_audit`, by two different fresh `novelty-reviewer` subagents (neither the author), both with verdict `novel` and a `novelty_score`. Reviewers work offline, because problems are private and are never sent to external services, and they stay blind to each other and to the stored answer until they have solved the problem. Refresh the corpus with `ibee.py corpus` after editing research/skills.
 - Use technique IDs from `integral-techniques` (controlled vocabulary) and the rubrics in `integral-difficulty` / `integral-timing` / `integral-shock-factor` for metadata.
 - When showing generated problems to the user, hide answers/solutions unless asked.
 - Commit and push skill/harness/research changes regularly.

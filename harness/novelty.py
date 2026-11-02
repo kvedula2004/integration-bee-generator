@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import math
 import re
 from pathlib import Path
 
@@ -73,6 +74,7 @@ def elementary_problems(expr) -> list[str]:
 
 def elementary_check(p: dict, sym_parse) -> tuple[str, list[str]]:
     """('pass'|'fail', reasons). Checks both the LaTeX answer and the sympy answer/antiderivative."""
+    import sympy as sp
     reasons = []
     latex = str(p.get("answer", ""))
     for pat, what in FORBIDDEN_LATEX:
@@ -83,6 +85,8 @@ def elementary_check(p: dict, sym_parse) -> tuple[str, list[str]]:
         if key in v:
             try:
                 expr = sym_parse(v[key])
+                if v.get("method") == "family":  # judge the closed form, not the printed P(x) = sum
+                    expr = expr.subs(sp.Symbol(v["param"]), int(v["instances"][0])).doit()
             except Exception as e:  # noqa: BLE001
                 reasons.append(f"cannot parse verification.{key}: {e}")
                 continue
@@ -186,6 +190,8 @@ def fingerprint(f, var, a, b):
             if not mp.isfinite(y):
                 return None
             vals.append(float(y))
+        if not all(math.isfinite(y) for y in vals):  # overflowed floats carry no shape to compare
+            return None
         refl = None
         if a is not None and a.is_finite and b.is_finite:
             s = float(sp.N(a + b))
@@ -198,6 +204,8 @@ def fingerprint(f, var, a, b):
 def _proportional(u, v, tol=1e-9):
     if not u or not v or len(u) != len(v):
         return False
+    if not all(math.isfinite(t) for t in u + v):
+        return False
     ratios = []
     for x, y in zip(u, v):
         if abs(x) < 1e-14 and abs(y) < 1e-14:
@@ -205,7 +213,8 @@ def _proportional(u, v, tol=1e-9):
         if abs(x) < 1e-14 or abs(y) < 1e-14:
             return False
         ratios.append(y / x)
-    return bool(ratios) and max(ratios) - min(ratios) <= tol * max(1, abs(ratios[0]))
+    # a shape match needs several points; a nearly-zero integrand has too few to compare
+    return len(ratios) >= 3 and max(ratios) - min(ratios) <= tol * max(1, abs(ratios[0]))
 
 
 def _bounds_key(a, b):
@@ -367,20 +376,40 @@ def problem_signature(p: dict, sym_parse, x):
     if "integrand" not in v:
         return norm, None, None, None
     try:
-        f = sym_parse(v["integrand"])
-        if v.get("method") == "indefinite":
+        at_target = {sp.Symbol(v["param"]): int(v["target"])} if v.get("method") == "family" else {}
+        f = sym_parse(v["integrand"]).subs(at_target)
+        if "lower" not in v:
             a = b = None
         else:
-            a, b = sym_parse(v["lower"]), sym_parse(v["upper"])
+            a, b = sym_parse(v["lower"]).subs(at_target), sym_parse(v["upper"]).subs(at_target)
     except Exception:  # noqa: BLE001
         return norm, None, None, None
     val = None
     if a is not None:
         try:
-            val = float(sp.N(sym_parse(v["answer"])))
+            val = float(sp.N(sym_parse(v["answer"]).subs(at_target)))
         except Exception:  # noqa: BLE001
             val = definite_value(f, x, a, b)
     return norm, _bounds_key(a, b), fingerprint(f, x, a, b), val
+
+
+def closest_candidates(p: dict, others: list[dict], k: int = 8) -> list[tuple[float, str, str]]:
+    """Top statements by similarity with digits masked, for a reviewer to read by hand.
+
+    Masking makes a changed constant, year or bound score as a near-copy, which grep cannot find.
+    """
+    mask = lambda s: re.sub(r"\d+", "#", normalize(str(s)))
+    target = mask(p.get("statement", ""))
+    pool = [(e["src"], e["raw"]) for e in load_corpus()]
+    pool += [(f"database:{q.get('id')}", str(q.get("statement", ""))) for q in others]
+    matcher = difflib.SequenceMatcher(None, autojunk=False)
+    matcher.set_seq2(target)
+    scored = []
+    for src, raw in pool:
+        matcher.set_seq1(mask(raw))
+        if matcher.real_quick_ratio() >= 0.3 and matcher.quick_ratio() >= 0.3:
+            scored.append((matcher.ratio(), src, " ".join(raw.split())))
+    return sorted(scored, reverse=True)[:k]
 
 
 def novelty_check(p: dict, others: list[dict], sym_parse, x) -> dict:

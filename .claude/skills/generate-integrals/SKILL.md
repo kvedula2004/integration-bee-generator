@@ -65,16 +65,17 @@ Write `problems/<id>.yaml` (one file per problem; ids must be unique — run `ne
 At this stage REVIEW fails and `status` stays `draft`. Everything else must pass before review.
 - FAIL → the answer or the verification block is wrong. Re-derive; never "fix" by editing the answer to match quad without understanding why.
 - ERROR → usually sympy syntax, a missing breakpoint, or a singular endpoint; fix the block.
+- UNSTABLE → floating point cannot check this problem at its printed size (see `references/verification.md` in `integral-construction`). Rewrite the block as `symbolic` or `family`, with a general-n proof in `solution`. Never shrink the domain or simplify the integrand to get a pass.
 - ELEMENTARY FAIL → the answer uses a forbidden constant/function: redesign (change coefficients/bounds/kernel) until it is elementary.
-- NOVELTY BLOCK → read the match. If it is a real match, discard the integrand and design a new one. If it is a false fingerprint match (see the huge-exponents lesson), redesign the problem that causes it; do not loosen the check.
+- NOVELTY BLOCK → read the match. If it is a real match, discard the integrand and design a new one.
 - NOVELTY WARN → read each listed match; if it is not an exact match, add a one-line `novelty_note:` and re-run; otherwise redesign.
 - `method: manual` only when numeric checking is impossible (say why in `verification.message`) — these stay `draft` until the user approves.
 
 ## 6. First independent review — mandatory
-Spawn a fresh `novelty-reviewer` subagent for every new problem, with `block: novelty_review` and `reviewer_id: claude-novelty-reviewer-<batch>`. Send the problem ids only, with no mention of any test or selection.
+Spawn a fresh `novelty-reviewer` subagent for every new problem, with `block: novelty_review` and `reviewer_id: claude-novelty-reviewer-<batch>`. Send the problem ids only, with no mention of any test, selection or earlier verdict.
 
 ## 7. Second independent review — mandatory
-Spawn another fresh `novelty-reviewer` subagent (a new agent, never the author or the step 6 reviewer) for every problem that passed step 6, with `block: final_audit` and `reviewer_id: claude-novelty-auditor-<batch>`. Reviewers disagree, so this is not a formality.
+Spawn another fresh `novelty-reviewer` subagent (a new agent, never the author or the step 6 reviewer) for every problem that passed step 6, with `block: final_audit` and `reviewer_id: claude-novelty-auditor-<batch>`. Reviewers disagree, so this is not a formality. It must not be told the first reviewer's result. The reviewers read problems through `ibee.py review-packet`, which hides other reviews, so they stay blind to each other.
 
 ## 8. Settle each problem
 ```bash
@@ -82,13 +83,13 @@ Spawn another fresh `novelty-reviewer` subagent (a new agent, never the author o
 .venv/bin/python harness/ibee.py archive
 .venv/bin/python harness/ibee.py verify <ids...>     # survivors advance to verified
 ```
-Reject and archive every `duplicate` or `flawed` problem, so the database holds only novel problems and the archive keeps the rest for the novelty check. Do not reject a problem for a low score: the score is recorded and stays with it. A replacement is a new id, sent back through steps 4–7. Keep `--by` truthful: use `user` only for the user's own words.
+Reject and archive every `duplicate` or `flawed` problem, so the database holds only novel problems and the archive keeps the rest for the novelty check. Do not reject a problem for a low score: the score is recorded and stays with it. If a `duplicate` cites a source only from memory, or a `flawed` verdict means the reviewer could not confirm the answer, name it in your report, because those are judgments the user may want to overrule. A replacement is a new id, sent back through steps 4–7. Keep `--by` truthful: use `user` only for the user's own words.
 
 ## 9. Index and report
 ```bash
 .venv/bin/python harness/ibee.py index
 ```
-Report to the user a compact table: id, statement (LaTeX), difficulty, time, shock, novelty scores, techniques, verification status, but NOT answers/solutions unless asked (the user may want to try them). Say plainly which `verification` blocks do not evaluate the printed integrand.
+Report to the user a compact table: id, statement (LaTeX), difficulty, time, shock, novelty scores, techniques, verification status, but NOT answers/solutions unless asked (the user may want to try them). Say plainly which `verification` blocks do not evaluate the printed integrand (`family` and `expression` rewrites).
 
 ## Privacy
 `problems/` and `tests_out/` are gitignored and must never be committed or pushed. Do not paste problems into external services, including web search during review.
