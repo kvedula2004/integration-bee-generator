@@ -201,6 +201,12 @@ def fingerprint(f, var, a, b):
         return None
 
 
+def _has_huge_power(stmt: str) -> bool:
+    """A power this large flattens the integrand at the sample points, so its shape says nothing."""
+    s = re.sub(r"\\(?:int|sum|prod)\s*(?:_\{[^{}]*\}|_\S)?\s*(?:\^\{[^{}]*\}|\^\S+)?", " ", str(stmt))
+    return any(int(m) >= 100 for m in re.findall(r"(?<![0-9\s])\s*\^\{?\s*-?(\d{3,})", s))
+
+
 def _proportional(u, v, tol=1e-9):
     if not u or not v or len(u) != len(v):
         return False
@@ -432,7 +438,8 @@ def novelty_check(p: dict, others: list[dict], sym_parse, x) -> dict:
         if r >= BLOCK_TEXT:
             blocks.append(f"text {r:.2f} ~ {e['src']}: {e['raw'][:90]}")
             continue
-        if fp and e.get("fp") and e.get("bounds") == bkey:
+        huge = _has_huge_power(p.get("statement", "")) or _has_huge_power(e["raw"])
+        if fp and e.get("fp") and e.get("bounds") == bkey and not huge:
             same = _proportional(fp["vals"], e["fp"]["vals"])
             refl = fp.get("refl") and _proportional(fp["refl"], e["fp"]["vals"])
             if same or refl:
