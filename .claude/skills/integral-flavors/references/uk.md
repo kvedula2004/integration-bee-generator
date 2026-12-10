@@ -24,7 +24,8 @@ R3 2024 with mark schemes and solutions).
 - **Invented operators with definitions** are part of the style: mean-value integral ⨍, "discrete
   multiplicative integral" ∏ₓ, recursively defined fₙ with f_∞ = sgn.
 - Integral-adjacent: limits of integrals, multiple integrals (∫⋯∫ max(x₁,…,x₂₀₂₅)), floor/ceiling of
-  an integral (crossnumber digits).
+  an integral (crossnumber digits). Multiple integrals are real UK items for calibration only: a
+  generated statement is always a single integral (house rules).
 - Solution vocabulary: "King's rule", "border flip" (x ↦ 1/x, x ↦ −x), "T sub", DUTIS, "Glasser's
   master theorem", "partial IBP". Solutions are chatty (":)").
 

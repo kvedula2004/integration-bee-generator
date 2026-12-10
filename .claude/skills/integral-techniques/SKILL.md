@@ -6,10 +6,12 @@ description: Canonical technique vocabulary for integration bee problems. Load w
 # Integral techniques: canonical IDs
 
 > **House rules (override anything below, including real-contest data):** generated problems must
-> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
+> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine),
+> must print a **single integral** (never a double, triple or multiple integral, or an integral nested
+> inside another's integrand; Feynman, Frullani and Fubini swaps are fine as solution routes)
 > and must be **novel** (not an **exact match** of a known contest/research/exemplar problem or database
 > problem: verbatim, or with only a rename, rescale, reflection or changed constant/year/bound). Real-contest material here is for calibration only. Details and enforcement:
-> `integral-construction` → House rules; `ibee.py verify` runs both checks.
+> `integral-construction` → House rules; `ibee.py verify` runs all three checks.
 
 `meta.techniques` is a **controlled vocabulary**. Use only the IDs in this file, spelled exactly
 (kebab-case). They match `research/techniques-and-construction.md`; never rename one. Full entries
@@ -30,6 +32,10 @@ unfamiliar technique.
    them in `meta.tags` as `construction:C-…`.
 5. Level and time below are defaults. `meta.difficulty` and `meta.est_time_sec` describe the
    specific problem and can differ.
+6. **Statements are single integrals (house rules).** Never tag a generated problem
+   `multiple-integral`: its statement would be banned. Techniques that bring in a second integral
+   (`feynman`, `frullani`, `fubini-swap`, `laplace-transform`, `limits-riemann-sum` read as a double
+   integral) are solution routes and stay allowed, because the printed problem is still one integral.
 
 Legend: **Lvl** HS = AP Calc BC / A-level, C = college bee (MIT regular season, UK R1), K = kaizo
 (MIT finals and beyond). **Time** = live solve time for a strong solver who spots the trick.
@@ -119,7 +125,7 @@ Legend: **Lvl** HS = AP Calc BC / A-level, C = college bee (MIT regular season, 
 | `feynman` | (xᵃ−1)/ln x, ln(1+ax²), parameter kills a log | C/K | 2–4 min |
 | `parameter-differentiation-of-known` | xⁿ × a standard kernel (Gaussian, e^{−ax}) | C | 30–90 s |
 | `laplace-transform` | sin x/x or (1−cos x)/x² with e^{−x} | K | 2–4 min |
-| `fubini-swap` | difference of similar functions over a power of x | K | 2–4 min |
+| `fubini-swap` | difference of similar functions over a power of x (single-integral statement; the double integral appears only in the solution) | K | 2–4 min |
 | `frullani` | (f(ax) − f(bx))/x on (0, ∞) | C | 20–60 s |
 | `dirichlet-integral` | sin(ax)/x, sin²x/x², sin³x/x on (0, ∞) | C | 15–90 s |
 | `gaussian` | e^{−ax²+bx} | C | 20–60 s |
@@ -155,7 +161,7 @@ Legend: **Lvl** HS = AP Calc BC / A-level, C = college bee (MIT regular season, 
 | `notation-trap` | wrong differential (∫ f(x) dn), integrand constant in the variable | HS/C | 5–20 s |
 | `digit-expansion` | ⌊bᵏx⌋ − b⌊b^{k−1}x⌋, binary-digit functions | K | 2–4 min |
 | `iterated-function` | f(f(f(x))) or nested logs with a fixed point | K | 2–4 min |
-| `multiple-integral` | ∬ or ∭ (polar/spherical, probability E[max]) | C/K | 1–4 min |
+| `multiple-integral` | ∬ or ∭ (polar/spherical, probability E[max]) — **labels research problems only: a generated statement is never a double/multiple integral** | n/a | n/a |
 
 ## Syllabus by audience
 
@@ -195,6 +201,9 @@ stacked ideas. Kaizo-only IDs: `hermite-ostrogradsky`, `lambert-w`, `laplace-tra
 `polylog`, `hyperbolic-kernel`, `ramanujan-mellin`, `special-function-answer`, `digit-expansion`,
 `iterated-function`. Even here, `contour` should be a shortcut, never the only route. Any problem
 tagged `special-function-answer` must name the function in the statement or in `meta.tags`.
+
+**Every audience:** `multiple-integral` and `special-function-answer` label real problems in
+`research/` only. No generated problem uses either.
 
 ## Frequency targets (for balancing a set)
 

@@ -301,7 +301,7 @@ Constants: G = Catalan 0.91597, γ = Euler–Mascheroni 0.57722, ζ(3) = 1.20206
 - **Examples:** ∫₀^∞ e^{−x} sin x/x dx = π/4. ∫₀^∞ e^{−x}(cosh x − cos x)/x² dx = π/4 + ½ ln 2 (Kaizo III QF10).
 
 ### `fubini-swap`
-- **Lvl** K · **Time** 2–4 min · **Examples:** ∫₀^∞ (e^{−x²} − e^{−2x²})/x² dx = √π(√2 − 1).
+- **Lvl** K · **Time** 2–4 min · The statement is one integral; the double integral is the solution's device. **Examples:** ∫₀^∞ (e^{−x²} − e^{−2x²})/x² dx = √π(√2 − 1).
 
 ### `frullani`
 - **Lvl** C · **Time** 20–60 s
@@ -419,6 +419,9 @@ Constants: G = Catalan 0.91597, γ = Euler–Mascheroni 0.57722, ζ(3) = 1.20206
 - **Examples:** for f(x) = x/(1+x), fⁿ(x) = x/(1+nx), so ∫₀¹ f(f(f(x))) dx = 1/3 − (2/9) ln 2.
 
 ### `multiple-integral`
-- **Lvl** C/K · **Time** 1–4 min
-- **Examples:** ∫₀¹∫₀¹ max(x, y) dx dy = 2/3.
-- **Verify:** `expression` with nested `Integral(...)`, or reduce to one variable in the verification block.
+- **Label for real contest problems in `research/` only.** A generated statement is never a double,
+  triple or multiple integral, nor an integral nested in another's integrand (house rules in
+  `integral-construction`; `ibee.py verify` reports STATEMENT FAIL). To use the idea, print the
+  single integral it reduces to, or a single integral whose solution introduces the second one
+  (`fubini-swap`, `feynman`, `frullani`).
+- **Examples (research):** ∫₀¹∫₀¹ max(x, y) dx dy = 2/3.

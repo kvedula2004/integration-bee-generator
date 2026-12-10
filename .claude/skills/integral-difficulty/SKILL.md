@@ -6,10 +6,12 @@ description: Unified 1–10 difficulty scale for integration bee problems (high-
 # Integral difficulty (meta.difficulty, 1–10)
 
 > **House rules (override anything below, including real-contest data):** generated problems must
-> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
+> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine),
+> must print a **single integral** (never a double, triple or multiple integral, or an integral nested
+> inside another's integrand; Feynman, Frullani and Fubini swaps are fine as solution routes)
 > and must be **novel** (not an **exact match** of a known contest/research/exemplar problem or database
 > problem: verbatim, or with only a rename, rescale, reflection or changed constant/year/bound). Real-contest material here is for calibration only. Details and enforcement:
-> `integral-construction` → House rules; `ibee.py verify` runs both checks.
+> `integral-construction` → House rules; `ibee.py verify` runs all three checks.
 
 One scale for every audience. A 5 is a 5 whether it appears at FAMAT or MIT. Audience changes
 *which* difficulties are appropriate (see `integral-audience-format`), never the meaning of a number.

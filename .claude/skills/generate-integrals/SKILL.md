@@ -7,7 +7,7 @@ description: Create new, original integration bee problems, put each one through
 
 **Framework: question creation.** This workflow ends when reviewed problems are in the database. It has no notion of a test: never take slots, selections or test quotas as input, and never invoke `build-bee-test`, the `test-builder` agent or `ibee.py render`. See `CLAUDE.md` → Two independent frameworks.
 
-Goal: every saved problem is **novel**, has an **elementary answer**, is correct (numerically verified), has passed two independent reviews, and is labeled consistently enough that the database can be queried like a catalog.
+Goal: every saved problem is **novel**, prints a **single integral**, has an **elementary answer**, is correct (numerically verified), has passed two independent reviews, and is labeled consistently enough that the database can be queried like a catalog.
 
 ## Non-negotiable house rules
 1. **Elementary answers only** — rationals, π, e, radicals, φ, exp/log/trig/inverse-trig/hyperbolic values.
@@ -17,7 +17,12 @@ Goal: every saved problem is **novel**, has an **elementary answer**, is correct
    exemplars/anchors, any real contest or textbook, or the existing database, verbatim or with only a
    rename, rescale, reflection/inversion, or changed constant, year or bound. Similar ideas, shared
    tricks and simple one-idea problems are allowed. Reuse techniques, never integrands.
-3. A problem counts as done only when `ibee.py verify` reports NUMERIC PASS + ELEMENTARY PASS +
+3. **Single-integral statements only.** Never print a double, triple or multiple integral (∬, ∭,
+   ∫⋯∫, dx dy, dA, a region of the plane), an integral nested inside another's integrand, or an
+   integrand defined through another integral. One integral under a lim, Σ or ⌊·⌋, separate integrals
+   added or divided, and an integral as a bound are fine. Feynman, Frullani and Fubini swaps are fine
+   as solution routes. Full rule: `integral-construction` → House rules.
+4. A problem counts as done only when `ibee.py verify` reports NUMERIC PASS + STATEMENT PASS + ELEMENTARY PASS +
    NOVELTY PASS (or WARN with a justified `novelty_note`) + REVIEW PASS. REVIEW PASS requires
    `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, from two
    different reviewers, neither the author. The harness enforces this: without both a problem cannot
@@ -66,6 +71,7 @@ At this stage REVIEW fails and `status` stays `draft`. Everything else must pass
 - FAIL → the answer or the verification block is wrong. Re-derive; never "fix" by editing the answer to match quad without understanding why.
 - ERROR → usually sympy syntax, a missing breakpoint, or a singular endpoint; fix the block.
 - UNSTABLE → floating point cannot check this problem at its printed size (see `references/verification.md` in `integral-construction`). Rewrite the block as `symbolic` or `family`, with a general-n proof in `solution`. Never shrink the domain or simplify the integrand to get a pass.
+- STATEMENT FAIL → the statement is a double/multiple or nested integral: redesign it as a single integral (the double integral may only appear in the solution).
 - ELEMENTARY FAIL → the answer uses a forbidden constant/function: redesign (change coefficients/bounds/kernel) until it is elementary.
 - NOVELTY BLOCK → read the match. If it is a real match, discard the integrand and design a new one.
 - NOVELTY WARN → read each listed match; if it is not an exact match, add a one-line `novelty_note:` and re-run; otherwise redesign.

@@ -19,6 +19,7 @@ Source: `research/mit-integration-bee.md` (16 qualifiers 2010–2026, live decks
   underbraces count copies ("2026 $x$'s", "$n$ logs", "$n$ squares").
 - Integral-adjacent statements are normal: `\lim_{n\to\infty}\int`, `\sum_n\int`, `\lfloor 10^{20}\int\cdots\rfloor`,
   `\lfloor\log_{10}\int\cdots\rfloor`, Riemann–Stieltjes `\int x^2\,d\{x+\tfrac12\}`, bounds that are integrals.
+  Each still prints a single integral; never a double or nested one (house rules).
 
 ## Answer forms and constants
 - Indefinite: no +C, **no absolute values in logs**; compact "designed" antiderivatives
@@ -60,11 +61,15 @@ functions → 1). Live favourites: deceptive bulk that cancels exactly (2026 RS1
   (`C-differentiate-answer`).
 - Qualifier: ≤ 1 minute once spotted; spread ~45% indefinite.
 - Finals: one structural recognition (Glasser/Boole, fixed point + inverse function, Laplace's method,
-  Riemann sum → double integral) with an exact answer.
+  a Riemann sum the solver reads as a double integral) with an exact answer. The double integral
+  lives in the solution: the statement stays a single integral.
 - Include a trap that punishes autopilot: Weierstrass across a discontinuity, a sign change, outer
   floors that break a telescoping.
 
 ## Don't
+- Don't print a double, triple or nested integral (∬, ∫∫ … dx dy, ∫₀¹(∫₀ˣ…)dx, or f defined by an
+  integral and then integrated). Statements are single integrals (house rules). Feynman, Frullani,
+  Fubini swaps and Riemann sums that become double integrals stay fine as solution routes.
 - Don't need G, γ, Γ(¼) or special-function answers before SF (that's `uk`/`kaizo`).
 - Don't write 5–10 minute evaluations; MIT problems are short once seen.
 - Don't use pure partial-fraction slogs except as RS/tiebreak filler (D3, long time).

@@ -1,6 +1,6 @@
 ---
 name: integral-construction
-description: How to build new, original integration bee problems and save them so `ibee.py verify` passes. Load before writing any problems/<id>.yaml. Covers reverse-engineering from a chosen answer, disguise, symmetry injection, Feynman/parameter insertion, nice target constants, controlling difficulty and time, auditing for unintended shortcuts and ugly or CAS-only answers, divergence/pole/branch pitfalls, answer-format conventions, the originality rule, exact syntax for the `verification:` block (definite/indefinite/expression/manual, breakpoints, domain, constants), and a pre-save checklist.
+description: How to build new, original integration bee problems and save them so `ibee.py verify` passes. Load before writing any problems/<id>.yaml. Covers reverse-engineering from a chosen answer, disguise, symmetry injection, Feynman/parameter insertion, nice target constants, controlling difficulty and time, auditing for unintended shortcuts and ugly or CAS-only answers, divergence/pole/branch pitfalls, answer-format conventions, the originality and single-integral-statement rules, exact syntax for the `verification:` block (definite/indefinite/expression/manual, breakpoints, domain, constants), and a pre-save checklist.
 ---
 
 # Integral construction
@@ -18,10 +18,21 @@ description: How to build new, original integration bee problems and save them s
 >    reproduced verbatim, or with only a variable rename, a rescale, a reflection or inversion, or a
 >    changed constant, year or bound, so that a solver who knows the original solves it with the same
 >    steps. Similar ideas, shared tricks and simple one-idea problems are allowed.
-> 3. Both are enforced by `ibee.py verify`/`check`: the elementary-answer check, the machine novelty
->    check against `harness/known_corpus.json` and the database, **and** two independent reviews at
->    creation, `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`,
->    by two different reviewers, neither the `author`. A problem that fails any of them cannot reach
+> 3. **Single-integral statements only.** The printed statement contains exactly one integral to
+>    evaluate. **Banned in statements:** double, triple and multiple integrals in any notation (∬, ∭,
+>    ∫⋯∫, ∫∫ … dx dy, an integral over a region such as [0,1]² or a disc, area/volume elements dA, dV),
+>    an integral nested inside another integral's integrand (∫₀¹(∫₀ˣ f(t) dt) dx, or an inner integral
+>    in a denominator), and an integrand defined through another integral (f(x) = ∫₀ˣ …, then ∫ f).
+>    **Still allowed:** one integral under a lim, Σ, ⌊·⌋ or log; separate single integrals added,
+>    subtracted or divided (∫f + ∫f⁻¹, a ratio of two integrals); an integral used as a bound; and
+>    every technique that introduces a second integral *in the solution*: `feynman`, `frullani`,
+>    `fubini-swap`, `laplace-transform`, a Riemann sum read as a double integral, swapping a sum and
+>    an integral.
+> 4. All three are enforced by `ibee.py verify`/`check`: the single-integral statement check
+>    (STATEMENT; `lint` flags it too), the elementary-answer check, the machine novelty check against
+>    `harness/known_corpus.json` and the database, **and** two independent reviews at creation,
+>    `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, by two
+>    different reviewers, neither the `author`. A problem that fails any of them cannot reach
 >    `verified` and `render` refuses it. See the `novelty-reviewer` agent.
 
 You **build** problems backwards. Choose the answer and the key idea first, then disguise them.
@@ -52,7 +63,7 @@ skill. Detail lives in:
 | `C-differentiate-answer` | Pick a nice F, differentiate, recombine over a common denominator so the structure hides | indefinite; reverse product/quotient/chain, cancelling-nonelementary, log-diff |
 | `C-disguise-substitution` | Take a known ∫g(u)du, set u = φ(x), present ∫g(φ)φ′. Pick φ so the limits stay natural. Two layers = harder | any |
 | `C-symmetry-injection` | King: g(x)+g(a+b−x)=c gives c(b−a)/2 for any ugly g. Odd garbage on [−a,a]. f/(1+c^{odd}). x→1/x on (0,∞) | "looks impossible, answer π/4" (shock 4–5) |
-| `C-parameter-insertion` | Take I(a) with a known closed form; fix a, or differentiate in a | Feynman, Frullani, Gaussian, Beta |
+| `C-parameter-insertion` | Take I(a) with a known closed form; fix a, or differentiate in a. The parameter integral stays in the solution: print one integral | Feynman, Frullani, Gaussian, Beta |
 | `C-series-to-constant` | Choose an elementary series target (π²/6, π²/12, π²/8, π⁴/90, ln 2, π/4, 1 − ln 2, …), pick its kernel, then disguise. **Never** ζ(3), G, γ targets | college/kaizo definite |
 | `C-discrete-piecewise` | Encode a telescoping/geometric/Lucas sum as ∫ of a step function | floor, frac, max/min |
 | `C-identity-collapse` | Write 1, x, √x, 4sin³x in an elaborate exact form (trig walls, nested radicals, towers, a³+b³+c³−3abc) | quick qualifier problems, shock 4–5 |
@@ -103,6 +114,14 @@ change it until the answer is elementary. Reject RootSum, atan2, I·log and nest
 
 **Human-route audit.** Write the intended solution in `solution` (2–6 lines). If the only route
 is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
+
+**Statement-shape audit (house rule 3).** Count the integral signs in the statement. More than one
+is fine only when the integrals are separate (added, subtracted or divided) or one is a bound of
+another. A double or multiple integral, an integral inside another's integrand, or a function
+defined by an integral and then integrated is banned. To use a double-integral idea (E[max],
+polar area, ∫∫ symmetry, a Riemann double sum), print the single integral it reduces to, or
+print a single integral whose *solution* introduces the second integral (Feynman, Frullani,
+Fubini swap). `verify` reports STATEMENT FAIL on a banned statement.
 
 **Interval/domain audit.** These are real failures from published contest keys:
 - **Poles inside the interval.** ∫_{−5}^{5} x⁵ sec x "= 0 by symmetry" (SMT 2025): sec has
@@ -243,8 +262,9 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] No branch jump is used in the solution's evaluation; floor/abs pieces are all listed as `breakpoints`
 - [ ] The indefinite `domain` is set and valid; +C is omitted; log bars are dropped only where safe
 - [ ] Answer is elementary (house rule 1) — no G, γ, ζ(odd), Γ(p/q), Li, erf, W, …
+- [ ] The statement is a single integral (house rule 3) — no ∬/∭/∫⋯∫, dx dy, dA, nested inner integral or integral-defined integrand
 - [ ] Novel (house rule 2): not an exact match of a known or database problem; designed from scratch; any novelty WARN justified in `novelty_note`
 - [ ] The notation is unambiguous ((ln x)², arcsin, parenthesized towers)
-- [ ] `ibee.py verify <id>` → NUMERIC PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW stays failing, and status stays `draft`, until both reviews are in
+- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW stays failing, and status stays `draft`, until both reviews are in
 - [ ] `verification.answer` matches the LaTeX `answer`
 - [ ] A huge exponent or parameter uses `symbolic` or `family`, and `solution` proves the general case

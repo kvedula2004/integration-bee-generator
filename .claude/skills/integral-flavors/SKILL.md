@@ -6,10 +6,12 @@ description: Competition "flavor" styles for integration bee problems (mit, uk, 
 # Integral flavors (meta.flavor)
 
 > **House rules (override anything below, including real-contest data):** generated problems must
-> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
+> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine),
+> must print a **single integral** (never a double, triple or multiple integral, or an integral nested
+> inside another's integrand; Feynman, Frullani and Fubini swaps are fine as solution routes)
 > and must be **novel** (not an **exact match** of a known contest/research/exemplar problem or database
 > problem: verbatim, or with only a rename, rescale, reflection or changed constant/year/bound). Real-contest material here is for calibration only. Details and enforcement:
-> `integral-construction` → House rules; `ibee.py verify` runs both checks.
+> `integral-construction` → House rules; `ibee.py verify` runs all three checks.
 
 `meta.flavor` is a **list** from this controlled vocabulary. Spell IDs exactly; don't invent new ones
 without adding a reference file here.

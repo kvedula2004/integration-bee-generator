@@ -11,8 +11,9 @@ render --mark-used marks a test's problems as used. The database is the only lin
 
 Commands
   new                      print the next free id and a YAML skeleton
-  verify [ID ...|--all]    answer check (numeric, or exact/family if unstable) + elementary-answer + novelty checks
-  check [ID ...|--all]     only the elementary-answer and novelty checks
+  verify [ID ...|--all]    answer check (numeric, or exact/family if unstable) + single-integral statement
+                           + elementary-answer + novelty checks
+  check [ID ...|--all]     only the single-integral statement, elementary-answer and novelty checks
   corpus                   rebuild harness/known_corpus.json (known integrals from research/ and skills)
   archive                  move rejected problems out of the database into problems_archive/
   index                    rebuild problems/INDEX.md and problems/index.json
@@ -458,19 +459,158 @@ def verify_problem(p: dict, dps: int = 30, tol: float = 1e-12) -> tuple[str, str
         return "error", f"{type(e).__name__}: {e}"
 
 
+# ---------------------------------------------------------------- statement shape
+# House rule: every statement is a single integral. Banned: multiple-integral signs (\iint, ∬, ...),
+# ∫⋯∫, an integral inside another integral's integrand (iterated/nested), an integral over a region
+# or with two differentials (dx dy, dA), and an integrand defined through another integral.
+# Allowed: separate single integrals combined (a sum or a ratio), an integral used as a bound, and a
+# lim, sum or floor of one integral. Double integrals may appear in solutions (Feynman, Frullani,
+# Fubini swaps), never in statements.
+_MULTI_SIGN = re.compile(r"\\(?:iint|iiint|iiiint|idotsint|oiint|oiiint)(?![A-Za-z])|[∬∭⨌∯∰]")
+_ROMAN_D = re.compile(r"\\(?:mathrm|operatorname|textrm|text|mathit|rm)\s*\{\s*d\s*\}|\\mathrm\s+d(?![A-Za-z])")
+_DERIV_OP = re.compile(r"\\[dt]?frac\s*\{\s*(?:d|\\partial)(?:\s*[A-Za-z])?(?![A-Za-z])[^{}]*\}\s*"
+                       r"\{\s*(?:d|\\partial)\s*(?:\\[A-Za-z]+|[A-Za-z])\s*(?:\^\s*(?:\{[^{}]*\}|\S))?\s*\}")
+_TEXT_GROUP = re.compile(r"\\(?:text|textrm|textit|textbf|operatorname|mbox)\s*\{[^{}]*\}")
+_REGION = re.compile(r"\\mathbb\s*\{?\s*[RCQZN]\s*\}?\s*\^|[\])]\s*\^\s*\{?\s*[2-9n]|\\times|\\in(?![A-Za-z])|\\subset")
+_DEFINED_BY_INTEGRAL = re.compile(r"[A-Za-z](?:_\{?\w+\}?)?\s*\(\s*[^()]*\)\s*:?=\s*\\int(?![A-Za-z])")
+_FRAC_CMDS = {"frac", "dfrac", "tfrac", "cfrac", "binom"}
+_SPACING = {",", ";", ":", "!", " ", "quad", "qquad", "thinspace", "medspace", "displaystyle"}
+_GREEK = {"alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "vartheta",
+          "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "rho", "sigma", "tau", "upsilon", "phi",
+          "varphi", "chi", "psi", "omega", "Theta", "Phi", "Psi", "Omega", "Sigma"}
+_AREA_ELEMENTS = {"A", "V", "S", "Omega", "sigma"}
+
+
+def _tokens(s: str) -> list[tuple[str, str]]:
+    """LaTeX math as (kind, value) tokens: cmd, open, close, char. Whitespace is dropped."""
+    out, i = [], 0
+    while i < len(s):
+        c = s[i]
+        if c == "\\":
+            m = re.match(r"\\([A-Za-z]+|.)", s[i:])
+            name = m.group(1) if m else ""
+            out.append(("cmd", name))
+            i += len(m.group(0)) if m else 1
+        elif c == "{":
+            out.append(("open", c)); i += 1
+        elif c == "}":
+            out.append(("close", c)); i += 1
+        elif c.isspace():
+            i += 1
+        else:
+            out.append(("char", c)); i += 1
+    return out
+
+
+def multiple_integral_reasons(stmt) -> list[str]:
+    """Why a statement is not a single integral (empty list = allowed). See the house rule above."""
+    s = str(stmt or "").replace("∫", "\\int ")
+    reasons = []
+    if _MULTI_SIGN.search(s):
+        reasons.append("multiple-integral sign (∬, ∭, \\iint, ...)")
+    s = _DERIV_OP.sub(r"\\Deriv ", _ROMAN_D.sub("d", s))  # d/dx is an operator, not a differential
+    s = _TEXT_GROUP.sub(" ", s)
+    if len(re.findall(r"\\int(?![A-Za-z])", s)) >= 2 and _DEFINED_BY_INTEGRAL.search(s):
+        reasons.append("an integrand defined through another integral (an iterated integral in disguise)")
+    toks = _tokens(s)
+    match, opened = {}, []
+    for k, (kind, _) in enumerate(toks):
+        if kind == "open":
+            opened.append(k)
+        elif kind == "close" and opened:
+            match[opened.pop()] = k
+
+    def arg_end(k: int) -> int:  # index of the last token of the TeX argument starting at k
+        if k >= len(toks):
+            return len(toks) - 1
+        if toks[k][0] == "open":
+            return match.get(k, len(toks) - 1)
+        if toks[k][0] == "cmd" and toks[k][1] in _FRAC_CMDS:
+            return arg_end(arg_end(k + 1) + 1)
+        return k
+
+    def is_var(k: int) -> bool:
+        if k >= len(toks):
+            return False
+        kind, val = toks[k]
+        if kind == "cmd" and val == "left":  # d\left\{...\right\}: Riemann-Stieltjes
+            return k + 1 < len(toks) and toks[k + 1] in (("cmd", "{"), ("cmd", "lfloor"), ("cmd", "lceil"))
+        return ((kind == "char" and val.isalpha() and val != "d")
+                or (kind == "cmd" and (val in _GREEK or val in ("{", "lfloor", "lceil"))))
+
+    stack, groups, depth = [], [], 0  # open integrals; indices of open '{'
+    for k, (kind, val) in enumerate(toks):
+        while stack and ((stack[-1]["close"] is not None and k > stack[-1]["close"]) or depth < stack[-1]["depth"]):
+            stack.pop()
+        if kind == "open":
+            depth += 1
+            groups.append(k)
+            continue
+        if kind == "close":
+            depth -= 1
+            if groups:
+                groups.pop()
+            while stack and depth < stack[-1]["depth"]:
+                stack.pop()
+            continue
+        if kind == "cmd" and val in ("int", "intop"):
+            j = k + 1
+            while j < len(toks) and toks[j][0] == "cmd" and toks[j][1] in ("limits", "nolimits"):
+                j += 1
+            lim_end, lower = k, ""
+            for _ in range(2):
+                if j < len(toks) and toks[j] in (("char", "_"), ("char", "^")):
+                    e = arg_end(j + 1)
+                    if toks[j][1] == "_":
+                        lower = "".join(("\\" + v + " ") if t == "cmd" else v for t, v in toks[j + 1:e + 1])
+                    lim_end, j = e, e + 1
+            if _REGION.search(lower):
+                reasons.append("an integral over a region of the plane or space")
+            top = stack[-1] if stack else None
+            if top and k > top["lim_end"]:
+                reasons.append("an integral inside another integral's integrand (iterated/nested), or one missing its differential")
+            stack.append({"depth": depth, "lim_end": lim_end, "close": None})
+            continue
+        if kind == "char" and val == "d" and is_var(k + 1) and stack:
+            top = stack[-1]
+            if k <= top["lim_end"]:
+                continue
+            if toks[k + 1][0] == "cmd" and toks[k + 1][1] in _AREA_ELEMENTS or toks[k + 1] in (("char", "A"), ("char", "V"), ("char", "S")):
+                reasons.append("an area or volume element (dA, dV, dS)")
+            if top["close"] is not None:
+                reasons.append("two differentials under one integral sign (dx dy)")
+                continue
+            if depth == top["depth"]:
+                top["close"] = k + 1
+            else:  # the differential sits inside a construct such as \frac{dx}{...}: scope runs to its end
+                g = groups[top["depth"]] if top["depth"] < len(groups) else k
+                end = match.get(g, k + 1)
+                while end + 1 < len(toks) and toks[end + 1][0] == "open":
+                    end = match.get(end + 1, end + 1)
+                top["close"] = end
+            j = k + 2
+            while j < len(toks) and toks[j][0] == "cmd" and toks[j][1] in _SPACING:
+                j += 1
+            if j + 1 < len(toks) and toks[j] == ("char", "d") and is_var(j + 1):
+                reasons.append("two differentials under one integral sign (dx dy)")
+    return sorted(set(reasons))
+
+
 def run_checks(p: dict) -> dict:
-    """Elementary-answer and novelty checks; stores and returns p['checks']."""
+    """Statement-shape, elementary-answer and novelty checks; stores and returns p['checks']."""
     import novelty
     var = (p.get("verification") or {}).get("var", "x")
     x, loc = _locals(var)
     parse = lambda t: _sym(t, loc)
+    shape = multiple_integral_reasons(p.get("statement"))
     est, reasons = novelty.elementary_check(p, parse)
     others = [q for q in all_problems() if q.get("id") != p.get("id")]
     others += [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]  # never regenerate a rejected problem
     nov = novelty.novelty_check(p, others, parse, x)
     if nov["status"] == "warn" and str(p.get("novelty_note") or "").strip():
         nov["status"] = "warn-justified"
-    p["checks"] = {"elementary": {"status": est, "reasons": reasons}, "novelty": nov,
+    p["checks"] = {"statement": {"status": "fail" if shape else "pass", "reasons": shape},
+                   "elementary": {"status": est, "reasons": reasons}, "novelty": nov,
                    "review": review_ok(p)[1], "checked": dt.date.today().isoformat()}
     return p["checks"]
 
@@ -505,13 +645,15 @@ def review_ok(p: dict) -> tuple[bool, str]:
 
 def checks_ok(p: dict) -> bool:
     c = p.get("checks") or {}
-    return ((c.get("elementary") or {}).get("status") == "pass"
+    return (not multiple_integral_reasons(p.get("statement"))  # recomputed: a stored pass can go stale
+            and (c.get("elementary") or {}).get("status") == "pass"
             and (c.get("novelty") or {}).get("status") in ("pass", "warn-justified")
             and review_ok(p)[0])
 
 
 def _print_checks(pid: str, c: dict) -> None:
-    e, n = c["elementary"], c["novelty"]
+    s, e, n = c["statement"], c["elementary"], c["novelty"]
+    print(f"{pid:10} STATEMENT  {s['status'].upper()}" + (f"  {'; '.join(s['reasons'])}" if s["reasons"] else ""))
     print(f"{pid:10} ELEMENTARY {e['status'].upper()}" + (f"  {'; '.join(e['reasons'])}" if e["reasons"] else ""))
     print(f"{pid:10} NOVELTY    {n['status'].upper()}")
     rv = c.get("review", "")
@@ -598,6 +740,7 @@ def lint_problem(p: dict) -> list[str]:
         errs.append(f"meta.format unknown {sorted(bad_fmt)}")
     if p.get("status") not in STATUSES:
         errs.append(f"status not in {sorted(STATUSES)}")
+    errs += [f"statement must be a single integral: {r}" for r in multiple_integral_reasons(p.get("statement"))]
     return errs
 
 
@@ -938,7 +1081,7 @@ def cmd_render(args):
     failing = [p["id"] for p in ps if not checks_ok(p)]
     if failing and not args.force:
         sys.exit(f"refusing to render: {', '.join(failing)} have not cleared question creation "
-                 f"(elementary, novelty and both reviews; see generate-integrals)")
+                 f"(single-integral statement, elementary, novelty and both reviews; see generate-integrals)")
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
                  meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder)
     if args.mark_used:
