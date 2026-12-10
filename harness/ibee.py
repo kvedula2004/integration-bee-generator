@@ -862,8 +862,14 @@ def cmd_test_stats(args):
     print(f"  shock >= 4 {sum((m.get('shock_factor') or 0) >= 4 for m in metas)}")
     print(f"  kinds      {dict(Counter(p.get('kind') for p in ps))}")
     print(f"  primary    {', '.join(f'{k}:{v}' for k, v in primary.most_common())}")
-    bad = [p.get("id") for p in ps if not checks_ok(p) or p.get("status") not in ("verified", "approved", "used")]
-    print(f"  not ready  {', '.join(bad) if bad else 'none'}")
+    sps = [load(problem_path(i)) for i in t.get("spares") or []]
+    if sps:
+        s_scores = [s for s in ((p.get("final_audit") or {}).get("novelty_score") for p in sps) if isinstance(s, int)]
+        print(f"  spares     {len(sps)} ({sum((p.get('meta') or {}).get('est_time_sec') or 0 for p in sps)}s, "
+              f"novelty mean {sum(s_scores) / max(len(s_scores), 1):.2f} over {len(s_scores)} scored)")
+    bad = [p.get("id") for p in ps + sps
+           if not checks_ok(p) or p.get("status") not in ("verified", "approved", "used")]
+    print(f"  not ready  {', '.join(bad) if bad else 'none'}  (problems and spares)")
 
 
 def cmd_review_packet(args):
@@ -965,37 +971,57 @@ def _tex_escape(s: str) -> str:
     return s.replace("&", r"\&").replace("%", r"\%").replace("#", r"\#").replace("_", r"\_")
 
 
+def _key_item(p: dict, solutions: bool, meta: bool) -> str:
+    """One answer-key entry: boxed answer, then the metadata line and the solution."""
+    m = p.get("meta") or {}
+    stmt = str(p["statement"]).strip()
+    tags = (f"\\metaline{{{p['id']}}}{{{m.get('difficulty')}}}{{{m.get('shock_factor')}}}"
+            f"{{{m.get('est_time_sec')}}}{{{_tex_escape(', '.join(m.get('techniques') or []))}}}"
+            f"{{{_tex_escape(', '.join(m.get('flavor') or []))}}}") if meta else ""
+    sol = f"\n\n{str(p.get('solution', '')).strip()}" if solutions else ""
+    if p.get("correct_choice"):
+        sol = f" \\quad \\textbf{{Choice: ({p['correct_choice']})}}" + sol
+    plus_c = " + C" if p.get("kind") == "indefinite" else ""
+    return f"\\item $\\displaystyle {stmt} = \\boxed{{{str(p['answer']).strip()}}}{plus_c}$\n\n{tags}{sol}"
+
+
+def _live_slide(label: str, p: dict) -> str:
+    return f"\\liveproblem{{{label}}}{{{str(p['statement']).strip()}}}{{{(p.get('meta') or {}).get('est_time_sec', '')}}}"
+
+
 def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str = "",
            solutions: bool = True, meta: bool = True, compile_pdf: bool = True,
-           folder: str | None = None) -> Path:
-    """Render into tests_out/<folder>/ (one folder per test; folder defaults to out_stem)."""
+           folder: str | None = None, spares: list[dict] | None = None) -> Path:
+    """Render into tests_out/<folder>/ (one folder per test; folder defaults to out_stem).
+
+    Live decks put `spares` after the main problems as Backup 1, 2, ... slides, with their own key
+    section after the main key. Other styles do not render spares."""
     out_dir = OUT / (folder or out_stem)
     tpl = (TEMPLATES / f"{style}.tex").read_text()
+    spares = spares if style == "live" else []
     probs, keys = [], []
     for i, p in enumerate(ps, 1):
-        m = p.get("meta") or {}
-        stmt = str(p["statement"]).strip()
         if style == "live":
-            probs.append(f"\\liveproblem{{{i}}}{{{stmt}}}{{{m.get('est_time_sec', '')}}}")
+            probs.append(_live_slide(f"Problem {i}", p))
         else:
-            item = f"\\item $\\displaystyle {stmt}$"
+            item = f"\\item $\\displaystyle {str(p['statement']).strip()}$"
             if p.get("choices"):  # multiple choice (FAMAT/MAΘ style): LaTeX math strings, rendered (A)...
                 opts = " \\hfill ".join(f"\\textbf{{({chr(65 + j)})}} ${c}$" for j, c in enumerate(p["choices"]))
                 item += f"\\par\\vspace{{4pt}}{{\\small {opts}}}"
             probs.append(item)
-        tags = (f"\\metaline{{{p['id']}}}{{{m.get('difficulty')}}}{{{m.get('shock_factor')}}}"
-                f"{{{m.get('est_time_sec')}}}{{{_tex_escape(', '.join(m.get('techniques') or []))}}}"
-                f"{{{_tex_escape(', '.join(m.get('flavor') or []))}}}") if meta else ""
-        sol = f"\n\n{str(p.get('solution', '')).strip()}" if solutions else ""
-        if p.get("correct_choice"):
-            sol = f" \\quad \\textbf{{Choice: ({p['correct_choice']})}}" + sol
-        plus_c = " + C" if p.get("kind") == "indefinite" else ""
-        keys.append(f"\\item $\\displaystyle {stmt} = \\boxed{{{str(p['answer']).strip()}}}{plus_c}$"
-                    f"\n\n{tags}{sol}")
+        keys.append(_key_item(p, solutions, meta))
+    spare_key = ""
+    if spares:
+        probs.append("\\backupdivider")
+        probs += [_live_slide(f"Backup {j}", p) for j, p in enumerate(spares, 1)]
+        spare_key = ("\\medskip\n{\\large\\bfseries Backup problems}\n"
+                     "\\begin{enumerate}[label=\\textbf{B\\arabic*.}, itemsep=10pt]\n"
+                     + "\n\n".join(_key_item(p, solutions, meta) for p in spares) + "\n\\end{enumerate}")
     sheet = "\n".join(f"{i} & & & & & \\\\ \\hline" for i in range(1, len(ps) + 1))
     tex = (tpl.replace("<<SHEET>>", sheet).replace("<<STEM>>", _tex_escape(out_stem))
               .replace("<<TITLE>>", _tex_escape(title)).replace("<<SUBTITLE>>", _tex_escape(subtitle))
-              .replace("<<PROBLEMS>>", "\n".join(probs)).replace("<<ANSWERS>>", "\n\n".join(keys)))
+              .replace("<<PROBLEMS>>", "\n".join(probs)).replace("<<ANSWERS>>", "\n\n".join(keys))
+              .replace("<<SPARE_KEY>>", spare_key))
     out_dir.mkdir(parents=True, exist_ok=True)
     if style == "calibration":
         fb = out_dir / f"{out_stem}-feedback.yaml"
@@ -1070,21 +1096,27 @@ def cmd_render(args):
         subtitle = t.get("subtitle", "")
         stem = tpath.stem + ("" if style == t.get("style", "written") else f"-{style}")
         folder = tpath.stem
+        spare_ids = list(t.get("spares") or [])
+        if spare_ids and style != "live":
+            print(f"note: {len(spare_ids)} spares are rendered only in live decks; not included here", file=sys.stderr)
+            spare_ids = []
     else:
         ids, title, style, subtitle = args.ids, args.title or "Integration Bee", args.style or "written", ""
         stem = args.out or "adhoc"
         folder = stem
+        spare_ids = []
     ps = [load(problem_path(i)) for i in ids]
-    unverified = [p["id"] for p in ps if (p.get("verification") or {}).get("status") != "pass"]
+    sps = [load(problem_path(i)) for i in spare_ids]
+    unverified = [p["id"] for p in ps + sps if (p.get("verification") or {}).get("status") != "pass"]
     if unverified:
         print(f"warning: not numerically verified: {', '.join(unverified)}", file=sys.stderr)
-    failing = [p["id"] for p in ps if not checks_ok(p)]
+    failing = [p["id"] for p in ps + sps if not checks_ok(p)]
     if failing and not args.force:
         sys.exit(f"refusing to render: {', '.join(failing)} have not cleared question creation "
                  f"(single-integral statement, elementary, novelty and both reviews; see generate-integrals)")
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
-                 meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder)
-    if args.mark_used:
+                 meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder, spares=sps)
+    if args.mark_used:  # main problems only: mark a backup used yourself if it was shown
         for i in ids:
             path = problem_path(i)
             p = load(path)

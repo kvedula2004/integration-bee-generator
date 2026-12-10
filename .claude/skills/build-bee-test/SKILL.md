@@ -36,14 +36,14 @@ style: written            # written | live
 audience: college
 flavor: mit
 problems: [ib-0012, ib-0003, ...]   # in presentation order
-spares: [ib-0040]                    # live rounds: tiebreak/replacement
+spares: [ib-0040]                    # live rounds: tiebreak/replacement (rendered as backup slides)
 notes: difficulty ramp 2→8; 2 shock problems (#9, #17)
 ```
 Then check it:
 ```bash
 .venv/bin/python harness/ibee.py test-stats <name>
 ```
-`not ready` must say `none`. If it lists a problem, replace that problem; do not try to repair it here.
+`not ready` must say `none`; it covers spares too. If it lists a problem, replace that problem; do not try to repair it here.
 
 ## 4. Render
 ```bash
@@ -53,6 +53,8 @@ Then check it:
                                                                # also writes tests_out/<name>/<name>-feedback.yaml to fill in
 # options: --no-solutions (answers only), --no-meta (hide metadata in key), --tex-only, --mark-used
 ```
+A live deck shows the spares after the main problems, behind a "Backup problems" divider, as Backup 1, 2, …, and keys them in a separate section after the main key. Written and calibration renders leave spares out. `--mark-used` marks the main problems only.
+
 Output goes to `tests_out/<test-name>/` (one folder per test: PDF, .tex, feedback sheet; gitignored). Inspect the PDF (e.g. `pdftoppm -r 60 -png` a page and view it) for overfull formulas before handing it over. Only pass `--mark-used` when the user confirms the test will actually be used. Do not pass `--force`.
 
 ## 5. Report
