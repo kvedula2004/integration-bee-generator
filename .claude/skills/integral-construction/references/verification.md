@@ -190,7 +190,7 @@ verification:
 
 Last resort. `verify` reports `MANUAL` and never promotes the problem to `verified`. Before
 marking manual, run an ad-hoc mpmath check (e.g. `mp.quadosc`, a limit at n = 10⁴ and 10⁵, a
-Monte-Carlo estimate for multiple integrals). Paste the command and its output into `note`.
+second quadrature with a different panel layout). Paste the command and its output into `note`.
 
 ## Recipes by problem shape
 
@@ -206,7 +206,7 @@ Monte-Carlo estimate for multiple integrals). Paste the command and its output i
 | Indefinite with a huge exponent or rate | `symbolic`, else `family` |
 | Definite with a huge exponent or rate | `family` |
 | Printed sum or product of many terms | `family`, with the `Sum`/`Product` as printed |
-| Multiple integral | `expression` with nested `Integral` (check it isn't oscillatory) or reduce to one variable |
+| Multiple or nested integral | Never a statement (house rule 3 in `integral-construction`; `verify` reports STATEMENT FAIL). Print the single integral it reduces to and verify that |
 
 The `verify` command overwrites `status`, `message` and `checked`, so leave
 `status: unverified` when you write the file. Extra keys such as `note` are preserved.

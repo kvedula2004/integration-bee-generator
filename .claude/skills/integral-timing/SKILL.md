@@ -6,10 +6,12 @@ description: How to estimate meta.est_time_sec (solve time for a strong competit
 # Integral timing (meta.est_time_sec)
 
 > **House rules (override anything below, including real-contest data):** generated problems must
-> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine)
+> have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine),
+> must print a **single integral** (never a double, triple or multiple integral, or an integral nested
+> inside another's integrand; Feynman, Frullani and Fubini swaps are fine as solution routes)
 > and must be **novel** (not an **exact match** of a known contest/research/exemplar problem or database
 > problem: verbatim, or with only a rename, rescale, reflection or changed constant/year/bound). Real-contest material here is for calibration only. Details and enforcement:
-> `integral-construction` → House rules; `ibee.py verify` runs both checks.
+> `integral-construction` → House rules; `ibee.py verify` runs all three checks.
 
 `est_time_sec` = seconds for a **strong competitor of the problem's `meta.audience`** to go from
 first sight to a boxed correct answer, **under live conditions** (whiteboard, clock running,

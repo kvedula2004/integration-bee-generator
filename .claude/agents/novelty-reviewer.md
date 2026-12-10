@@ -19,7 +19,7 @@ Read problems only through `ibee.py review-packet`. Do not open `problems/ib-*.y
 The definitions are in `integral-construction` → House rules.
 
 - `duplicate`: an **exact match**. A known problem (contest, textbook, `research/`, skill exemplar, or a database problem) reproduced verbatim, or with only a variable rename, a rescale, a reflection or inversion, or a changed constant, year or bound, so that a solver who knows the original solves it with the same steps. Name the specific source. If you cannot name one, it is not a duplicate.
-- `flawed`: a real mathematical flaw (wrong answer, bad domain, pole, ambiguous statement), or an answer you could not confirm after a real attempt. State which.
+- `flawed`: a real mathematical flaw (wrong answer, bad domain, pole, ambiguous statement), an answer you could not confirm after a real attempt, or a statement that breaks the single-integral house rule (a double/multiple integral, or an integral nested in another's integrand). State which.
 - `novel`: everything else, including problems that share an idea or trick with known problems, and simple one-idea problems.
 
 Two database problems that are near-exact copies of each other: mark the weaker one `duplicate`.

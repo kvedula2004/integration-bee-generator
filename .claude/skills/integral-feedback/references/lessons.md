@@ -8,6 +8,9 @@ Durable, generic preferences distilled from feedback. Read before generating. No
 - **Reviewers score every problem.** `novelty_score` runs from 1 (close to a known problem) to 5 (new mechanism). The bar decides what is allowed, and the score records how fresh it is.
 - **Disguises that still count as exact matches (2026-11-06).** Reviewers rejected one of each: a textbook drill with its denominator multiplied out, a transform-table entry evaluated at one parameter value, a Beta-function classic with its root and power changed, a parametric limit with its constants fixed, and a known qualifier with its domain reflected and its exponent changed. A solver who knows the original uses the same steps, so each is only a changed constant or a rewrite.
 
+## Single-integral statements (user, 2026-12-10)
+- **Double integrals are banned in statements**, for every audience and flavor: no ∬/∭/∫⋯∫, no dx dy or dA, no integral nested inside another's integrand, and no integrand defined through another integral. Feynman, Frullani, Fubini swaps and a Riemann sum read as a double integral stay allowed, because they live in the solution. Full rule: `integral-construction` → House rules; `ibee.py verify` reports STATEMENT FAIL.
+
 ## Getting higher novelty scores
 - **Novelty comes from an unusual mechanism** or a combination that forces real work, not from fresh constants on a familiar mechanism. Mechanisms that scored well: a famous series appearing as level-set measures, a 3-fold rotational symmetry hidden in a cosh, a Feynman parameter chosen so a complex square root is perfect, a new arctan identity paired by King, and resumming a series *under* the integral.
 - **Short problems (2026-10-30):** a geometric reading of the integrand (polar area of a polygon), a hidden bijection or sign pattern on digits, and three-way symmetry scored highest. Identity-collapse openers scored 2 to 3.
