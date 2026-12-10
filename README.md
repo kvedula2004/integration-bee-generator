@@ -2,11 +2,12 @@
 
 A Claude Code harness for generating, collating, verifying and rendering integration bee problems (high school through MIT-finals/"kaizo" level).
 
-- **Generate**: `/generate-integrals 10 college mit live-middle` — original problems with difficulty, time, techniques, flavor, format and shock-factor metadata, numerically verified with mpmath.
-- **Assemble & render**: `/build-bee-test` — written qualifiers or live-round projector decks in LaTeX/PDF, answers and solutions at the end.
-- **Feedback**: `/integral-feedback` — ratings and observed difficulty/time are stored on each problem and feed back into generation.
+There are two independent frameworks, linked only by the problem database:
 
-The problem database (`problems/`) and rendered tests (`tests_out/`) are kept local and private (gitignored).
+- **Question creation**: `/generate-integrals 10 college mit live-middle` writes original problems with difficulty, time, techniques, flavor, format and shock-factor metadata. Answers are checked numerically with mpmath, or symbolically when an integral is too unstable to evaluate at its printed size. Two independent novelty reviews run as each batch is created. `/integral-feedback` stores ratings and observed difficulty/time on each problem and feeds them back into generation.
+- **Test generation**: `/build-bee-test` assembles written qualifiers or live-round projector decks from reviewed problems and renders LaTeX/PDF, answers and solutions at the end. It never creates or reviews problems.
+
+The problem database (`problems/`), rejected problems (`problems_archive/`) and rendered tests (`tests_out/`) are kept local and private (gitignored).
 
 Setup:
 ```bash

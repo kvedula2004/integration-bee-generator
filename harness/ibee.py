@@ -4,9 +4,14 @@
 The database is a directory of YAML files (problems/<id>.yaml, one per problem;
 problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
 
+Two independent frameworks use it. Question creation (new, verify, check, review-packet,
+review-write, corpus, archive, lint, index, feedback, feedback-import) puts reviewed problems into
+the database. Test generation (query, stats, test-stats, render) only reads them, except that
+render --mark-used marks a test's problems as used. The database is the only link between the two.
+
 Commands
   new                      print the next free id and a YAML skeleton
-  verify [ID ...|--all]    numeric answer check (mpmath) + elementary-answer + novelty checks
+  verify [ID ...|--all]    answer check (numeric, or exact/family if unstable) + elementary-answer + novelty checks
   check [ID ...|--all]     only the elementary-answer and novelty checks
   corpus                   rebuild harness/known_corpus.json (known integrals from research/ and skills)
   archive                  move rejected problems out of the database into problems_archive/
@@ -15,7 +20,10 @@ Commands
   feedback ID ...          append a feedback entry to a problem
   feedback-import FILE     import a filled-in calibration feedback YAML (from render --style calibration)
   render TEST|--ids ...    build a LaTeX/PDF test (answers + solutions at the end)
+  review-packet ID ...     what a reviewer may see: statement and closest matches; --reveal adds the answer
+  review-write ID ...      record one review block; reviewers write through this, never by editing files
   stats                    distribution of the database by difficulty/technique/flavor
+  test-stats TEST          read-only summary of an assembled test (time, novelty, technique spread)
   lint [ID ...]            check that problem files follow the schema
 
 Run with the project venv:  .venv/bin/python harness/ibee.py <command> ...
@@ -29,6 +37,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from collections import Counter
@@ -50,6 +59,17 @@ ID_RE = re.compile(r"^ib-(\d{4,})$")
 AUDIENCES = {"high-school", "college", "open"}
 FORMATS = {"written-qualifier", "live-early", "live-middle", "live-final", "tiebreaker", "practice"}
 STATUSES = {"draft", "verified", "approved", "rejected", "used"}
+NOVELTY_TARGET = 3.5  # test-level mean of final_audit.novelty_score
+# A problem that crosses any of these must not be checked in floating point at its printed size.
+LARGE_EXPONENT = 100
+MAX_MAGNITUDE = 10 ** 300
+MIN_MAGNITUDE = 1e-8
+MAX_DYNAMIC_RANGE = 10 ** 30
+MAX_SIGN_CHANGES = 40
+STABILITY_TOL = 1e-12
+SYMBOLIC_TIMEOUT = 60
+FAMILY_MIN_INSTANCES = 3
+FAMILY_MAX_INSTANCE = 30
 REQUIRED = ["id", "status", "kind", "statement", "answer", "solution", "verification", "meta"]
 META_REQUIRED = ["audience", "difficulty", "est_time_sec", "techniques", "flavor", "format", "shock_factor"]
 
@@ -65,7 +85,7 @@ answer: |-               # LaTeX, simplest accepted form (indefinite: omit +C)
 solution: |-             # LaTeX text-mode paragraphs; inline math in $...$
   Substitute $x=\\tan\\theta$, then use $\\theta\\mapsto\\frac{{\\pi}}{{4}}-\\theta$ (King's property).
 verification:
-  method: definite       # definite | indefinite | expression | manual
+  method: definite       # definite | indefinite | symbolic | family | expression | manual
   var: x
   integrand: log(1+x)/(1+x**2)   # sympy syntax
   lower: "0"
@@ -90,15 +110,19 @@ meta:
 novelty_note: ""         # required if the novelty check warns: why this is genuinely new
 author: ""               # who generated it (e.g. claude-gen-<batch>)
 novelty_review:          # filled by an INDEPENDENT reviewer (not the author) — required for `verified`
-  by: ""                 # reviewer id, e.g. claude-novelty-reviewer
-  verdict: ""            # novel | derivative | duplicate
+  by: ""                 # reviewer id, e.g. claude-novelty-reviewer-<batch>
+  verdict: ""            # novel | duplicate (exact match, source named) | flawed (real mathematical flaw)
   closest_known: ""      # closest known/database problem found (source + statement)
-  why_different: ""      # concrete structural difference (not just changed constants/variables)
+  why_different: ""      # what differs, or the exact-match / flaw reason
+  novelty_score:         # 1-5, see the novelty-reviewer agent
+  math_check: ""         # how the reviewer checked the answer independently
 final_audit:             # SECOND independent reviewer (≠ author, ≠ novelty_review.by) — also required
   by: ""
-  verdict: ""            # novel | derivative | duplicate
+  verdict: ""            # novel | duplicate | flawed
   closest_known: ""
   reason: ""
+  novelty_score:         # 1-5
+  math_check: ""
 feedback: []
 """
 
@@ -176,8 +200,227 @@ def _locals(var):
     return x, names
 
 
+def _strip_limits(stmt: str) -> str:
+    """Drop integral/sum limits and (-1)^k signs, which are not powers of the integrand."""
+    s = re.sub(r"\\(?:int|sum|prod)\s*(?:_\{[^{}]*\}|_\S)?\s*(?:\^\{[^{}]*\}|\^\S+)?", " ", str(stmt))
+    return re.sub(r"\(\s*-\s*1\s*\)\s*\^\{?[^{}\s]*\}?", " ", s)
+
+
+def large_exponents(p: dict, loc: dict, x) -> list[int]:
+    """Literal exponents >= LARGE_EXPONENT on non-constant bases, in the statement or the integrand."""
+    import sympy as sp
+    found = [int(m) for m in re.findall(r"(?<![0-9\s])\s*\^\{?\s*-?(\d{3,})", _strip_limits(p.get("statement", "")))]
+    v = p.get("verification") or {}
+    if "integrand" in v:
+        try:
+            f = _sym(v["integrand"], loc)
+            found += [int(abs(e.exp)) for e in f.atoms(sp.Pow)
+                      if e.exp.is_number and e.exp.is_real and e.base.has(x) and abs(e.exp) >= 1]
+        except Exception:  # noqa: BLE001 - a parse failure is reported by the check itself
+            pass
+    return sorted({e for e in found if e >= LARGE_EXPONENT})
+
+
+def large_frequencies(p: dict, loc: dict, x) -> list:
+    """Constant rates >= LARGE_EXPONENT inside trig or exponential functions of the integrand."""
+    import sympy as sp
+    v = p.get("verification") or {}
+    if "integrand" not in v:
+        return []
+    try:
+        f = _sym(v["integrand"], loc)
+    except Exception:  # noqa: BLE001 - a parse failure is reported by the check itself
+        return []
+    kinds = (sp.sin, sp.cos, sp.tan, sp.cot, sp.sec, sp.csc, sp.sinh, sp.cosh, sp.tanh, sp.exp)
+    rates = [sp.diff(g.args[0], x) for g in f.atoms(*kinds)]
+    return sorted({abs(r) for r in rates if r.is_number and r.is_real and abs(r) >= LARGE_EXPONENT})
+
+
+def _sample_points(lo, hi, n=64):
+    import mpmath as mp
+    if mp.isfinite(lo) and mp.isfinite(hi):
+        return [lo + (hi - lo) * mp.mpf(j + 1) / (n + 1) for j in range(n)]
+    start = lo if mp.isfinite(lo) else (hi if mp.isfinite(hi) else mp.mpf(-30))
+    sign = 1 if mp.isfinite(lo) or not mp.isfinite(hi) else -1
+    return [start + sign * mp.mpf(j + 1) * 60 / n for j in range(n)]
+
+
+def _probe(f, lo, hi, breakpoints=0) -> list[str]:
+    """Reasons a floating-point check of f on (lo, hi) cannot be trusted."""
+    import mpmath as mp
+    vals = []
+    for t in _sample_points(lo, hi):
+        try:
+            y = mp.mpmathify(f(t))
+        except (ZeroDivisionError, ValueError):
+            continue
+        if isinstance(y, mp.mpc):
+            if abs(y.imag) > mp.mpf(10) ** -20 * max(1, abs(y)):
+                continue
+            y = y.real
+        vals.append(y)
+    if not vals:
+        return ["integrand could not be sampled"]
+    mags = [abs(y) for y in vals if y != 0]
+    reasons = []
+    if not all(mp.isfinite(y) for y in vals) or (mags and max(mags) > MAX_MAGNITUDE):
+        reasons.append(f"integrand exceeds {mp.nstr(MAX_MAGNITUDE, 2)} on the interval")
+    if not mags or max(mags) < MIN_MAGNITUDE:
+        reasons.append(f"integrand is below {mp.nstr(MIN_MAGNITUDE, 2)} everywhere sampled, so any answer would pass")
+    elif mp.isfinite(lo) and mp.isfinite(hi) and max(mags) / min(mags) > MAX_DYNAMIC_RANGE:
+        reasons.append(f"integrand spans more than {mp.nstr(MAX_DYNAMIC_RANGE, 2)} in magnitude on the interval")
+    flips = sum(1 for u, w in zip(vals, vals[1:]) if u * w < 0)
+    if flips > MAX_SIGN_CHANGES and breakpoints < flips:
+        reasons.append(f"integrand oscillates too fast to sample ({flips} sign changes in {len(vals)} points)")
+    return reasons
+
+
+def instability_reasons(p: dict) -> list[str]:
+    """Why this problem must not be checked in floating point at its printed size (empty if it may be)."""
+    import mpmath as mp
+    import sympy as sp
+    v = p.get("verification") or {}
+    method = v.get("method", "definite")
+    if method not in ("definite", "indefinite"):
+        return []
+    mp.mp.dps = 30
+    x, loc = _locals(v.get("var", "x"))
+    big = large_exponents(p, loc, x)
+    reasons = [f"exponent {big[-1]} is at or above the limit of {LARGE_EXPONENT}"] if big else []
+    fast = large_frequencies(p, loc, x)
+    reasons += [f"rate {fast[-1]} inside a trig or exponential is at or above {LARGE_EXPONENT}"] if fast else []
+    try:
+        f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
+        ends = v.get("domain", [0.1, 0.9]) if method == "indefinite" else [v["lower"], v["upper"]]
+        lo, hi = (_bound(_sym(t, loc)) for t in ends)
+        reasons += _probe(f, lo, hi, len(v.get("breakpoints", []) or []))
+    except Exception as e:  # noqa: BLE001 - the check itself reports parse and evaluation errors
+        if reasons:
+            return reasons
+        return [] if isinstance(e, (KeyError, SyntaxError, TypeError)) else [f"integrand could not be sampled: {e}"]
+    return reasons
+
+
+def _bound(e):
+    import mpmath as mp
+    import sympy as sp
+    return mp.mpf(sp.N(e, mp.mp.dps)) if e.is_finite else (mp.inf if e == sp.oo else -mp.inf)
+
+
+def _definite_value(v: dict, x, loc: dict, dps: int, split: bool = False):
+    import mpmath as mp
+    import sympy as sp
+    with mp.workdps(dps):
+        f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
+        pts = [_bound(_sym(v["lower"], loc))]
+        pts += [mp.mpf(sp.N(_sym(bp, loc), dps)) for bp in v.get("breakpoints", []) or []]
+        pts.append(_bound(_sym(v["upper"], loc)))
+        if split:  # a different panel layout must give the same value
+            finite = [(b - a, i) for i, (a, b) in enumerate(zip(pts, pts[1:])) if mp.isfinite(a) and mp.isfinite(b)]
+            if finite:
+                _, i = max(finite)
+                pts.insert(i + 1, pts[i] + (pts[i + 1] - pts[i]) * mp.mpf("0.382"))
+        osc = v.get("oscillatory")  # e.g. {omega: 1} or {period: "2*pi"} for slowly decaying tails
+        if osc and pts[-1] == mp.inf:
+            kw = ({"omega": mp.mpf(sp.N(_sym(osc["omega"], loc), dps))} if "omega" in osc
+                  else {"period": mp.mpf(sp.N(_sym(osc["period"], loc), dps))})
+            return (mp.quad(f, pts[:-1], maxdegree=10) if len(pts) > 2 else 0) + mp.quadosc(f, [pts[-2], mp.inf], **kw)
+        return mp.quad(f, pts, maxdegree=10)
+
+
+def _check_definite(v: dict, x, loc: dict, dps: int, tol: float) -> tuple[str, str]:
+    import mpmath as mp
+    import sympy as sp
+    ans = sp.N(_sym(v["answer"], loc), dps)
+    val = _definite_value(v, x, loc, dps)
+    ref = mp.mpmathify(complex(ans)) if not ans.is_real else mp.mpf(ans)
+    err = abs(val - ref)
+    msg = f"quad={mp.nstr(val, 15)} answer={mp.nstr(ref, 15)} err={mp.nstr(err, 3)}"
+    again = _definite_value(v, x, loc, 2 * dps, split=True)
+    if abs(again - val) > STABILITY_TOL * max(1, abs(val)):
+        return "unstable", f"{msg}; a finer run gave {mp.nstr(again, 15)}"
+    ok = err <= tol * max(1, abs(ref)) or err < 1e-9 * max(1, abs(ref))
+    return ("pass" if ok else "fail"), msg
+
+
+def _check_indefinite(v: dict, x, loc: dict) -> tuple[str, str]:
+    import mpmath as mp
+    import sympy as sp
+    F = sp.lambdify(x, _sym(v["antiderivative"] if "antiderivative" in v else v["answer"], loc), modules=["mpmath"])
+    f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
+    lo, hi = (float(sp.N(_sym(t, loc))) for t in v.get("domain", [0.1, 0.9]))
+    rng = random.Random(0)
+    worst = mp.mpf(0)
+    for _ in range(8):
+        t = mp.mpf(lo + (hi - lo) * rng.uniform(0.05, 0.95))
+        d, y = mp.diff(F, t), f(t)
+        err = abs(d - y)
+        if err > mp.mpf(10) ** -25:  # relative to f itself: a tiny f must not pass by being tiny
+            worst = max(worst, err / max(abs(y), abs(d)))
+    return ("pass" if worst < 1e-10 else "fail"), f"max rel |F'-f| on [{lo},{hi}] = {mp.nstr(worst, 3)}"
+
+
+def _check_symbolic(v: dict, x, loc: dict) -> tuple[str, str]:
+    """Exact: F' - f must reduce to 0. Uses no floating point."""
+    import sympy as sp
+
+    def expired(*_):
+        raise TimeoutError
+    F = _sym(v["antiderivative"], loc)
+    d = sp.diff(F, x) - _sym(v["integrand"], loc)
+    old = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(SYMBOLIC_TIMEOUT)
+    try:
+        for reduce_to_zero in (sp.simplify, lambda e: sp.simplify(sp.expand_trig(e)),
+                               lambda e: sp.simplify(e.rewrite(sp.exp))):
+            if reduce_to_zero(d) == 0:
+                return "pass", "F' - f reduces to 0 exactly"
+    except TimeoutError:
+        return "error", f"sympy did not finish in {SYMBOLIC_TIMEOUT}s; use method: family"
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+    return "error", "could not reduce F' - f to 0; fix the antiderivative or use method: family"
+
+
+def _check_family(p: dict, x, loc: dict, dps: int, tol: float) -> tuple[str, str]:
+    """Check small instances of a general-n statement. The printed size is never evaluated numerically."""
+    import sympy as sp
+    v = p["verification"]
+    n = sp.Symbol(v["param"], integer=True, positive=True)
+    loc = {**loc, v["param"]: n}
+    target = int(v["target"])
+    instances = [int(i) for i in v["instances"]]
+    if str(target) not in str(p.get("statement", "")):
+        return "error", f"target {target} does not appear in the statement"
+    same_parity = [i for i in instances if (i - target) % 2 == 0]
+    if len(same_parity) < FAMILY_MIN_INSTANCES:
+        return "error", f"need {FAMILY_MIN_INSTANCES} instances with the parity of {target}, got {len(same_parity)}"
+    if max(instances) > FAMILY_MAX_INSTANCE:
+        return "error", f"instances must be at most {FAMILY_MAX_INSTANCE}, so each one is numerically meaningful"
+    keys = ("integrand", "answer", "antiderivative", "lower", "upper")
+    done = []
+    for i in instances:
+        iv = {k: w for k, w in v.items() if k not in ("param", "target", "instances")}
+        at = lambda t: str(_sym(t, loc).subs(n, i).doit())
+        iv.update({k: at(v[k]) for k in keys if k in v})
+        for k in ("breakpoints", "domain"):
+            if k in v:
+                iv[k] = [at(t) for t in v[k]]
+        iv["method"] = "definite" if "lower" in v else "indefinite"
+        reasons = instability_reasons({"verification": iv})
+        if reasons:
+            return "unstable", f"instance {v['param']}={i}: {'; '.join(reasons)}"
+        status, msg = _check_definite(iv, *_locals(v.get("var", "x")), dps, tol) if iv["method"] == "definite" \
+            else _check_indefinite(iv, *_locals(v.get("var", "x")))
+        if status != "pass":
+            return status, f"instance {v['param']}={i}: {msg}"
+        done.append(i)
+    return "pass", f"{len(done)} instances pass ({v['param']} = {', '.join(map(str, done))}); {target} rests on the general-n proof"
+
+
 def verify_problem(p: dict, dps: int = 30, tol: float = 1e-12) -> tuple[str, str]:
-    """Return (status, message). status in pass|fail|error|manual."""
+    """Return (status, message). status in pass|fail|error|unstable|manual."""
     import mpmath as mp
     import sympy as sp
 
@@ -188,43 +431,28 @@ def verify_problem(p: dict, dps: int = 30, tol: float = 1e-12) -> tuple[str, str
     mp.mp.dps = dps
     x, loc = _locals(v.get("var", "x"))
     try:
-        ans = sp.N(_sym(v["answer"], loc), dps) if method != "indefinite" else None
+        if method in ("definite", "indefinite"):
+            reasons = instability_reasons(p)
+            if reasons:
+                return "unstable", "; ".join(reasons) + ". Do not check this numerically: use method symbolic or family"
         if method == "definite":
-            f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
-            a = _sym(v["lower"], loc)
-            b = _sym(v["upper"], loc)
-            pts = [mp.mpf(sp.N(a, dps)) if a.is_finite else (mp.inf if a == sp.oo else -mp.inf)]
-            for bp in v.get("breakpoints", []) or []:
-                pts.append(mp.mpf(sp.N(_sym(bp, loc), dps)))
-            pts.append(mp.mpf(sp.N(b, dps)) if b.is_finite else (mp.inf if b == sp.oo else -mp.inf))
-            osc = v.get("oscillatory")  # e.g. {omega: 1} or {period: "2*pi"} for slowly decaying tails
-            if osc and pts[-1] == mp.inf:
-                kw = ({"omega": mp.mpf(sp.N(_sym(osc["omega"], loc), dps))} if "omega" in osc
-                      else {"period": mp.mpf(sp.N(_sym(osc["period"], loc), dps))})
-                val = (mp.quad(f, pts[:-1], maxdegree=10) if len(pts) > 2 else 0) + mp.quadosc(f, [pts[-2], mp.inf], **kw)
-            else:
-                val = mp.quad(f, pts, maxdegree=10)
-            ref = mp.mpmathify(complex(ans)) if not ans.is_real else mp.mpf(ans)
-            err = abs(val - ref)
-            ok = err <= tol * max(1, abs(ref)) or err < 1e-9 * max(1, abs(ref))
-            return ("pass" if ok else "fail"), f"quad={mp.nstr(val, 15)} answer={mp.nstr(ref, 15)} err={mp.nstr(err, 3)}"
+            return _check_definite(v, x, loc, dps, tol)
         if method == "indefinite":
-            F = sp.lambdify(x, _sym(v["antiderivative"] if "antiderivative" in v else v["answer"], loc), modules=["mpmath"])
-            f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
-            lo, hi = (float(sp.N(_sym(t, loc))) for t in v.get("domain", [0.1, 0.9]))
-            rng = random.Random(0)
-            worst = mp.mpf(0)
-            for _ in range(8):
-                t = mp.mpf(lo + (hi - lo) * rng.uniform(0.05, 0.95))
-                d = mp.diff(F, t)
-                worst = max(worst, abs(d - f(t)) / max(1, abs(f(t))))
-            ok = worst < 1e-10
-            return ("pass" if ok else "fail"), f"max rel |F'-f| on [{lo},{hi}] = {mp.nstr(worst, 3)}"
+            return _check_indefinite(v, x, loc)
+        if method == "symbolic":
+            return _check_symbolic(v, x, loc)
+        if method == "family":
+            return _check_family(p, x, loc, dps, tol)
         if method == "expression":
+            ans = sp.N(_sym(v["answer"], loc), dps)
             val = sp.N(_sym(v["expr"], loc), dps)
+            msg = f"expr={sp.N(val, 15)} answer={sp.N(ans, 15)} err={abs(complex(val) - complex(ans)):.3g}"
+            if "Integral" in str(v["expr"]):  # exact sums need no second run; quadrature does
+                again = sp.N(_sym(v["expr"], loc), 2 * dps)
+                if abs(complex(again) - complex(val)) > STABILITY_TOL * max(1, abs(complex(val))):
+                    return "unstable", f"{msg}; a finer run gave {sp.N(again, 15)}"
             err = abs(complex(val) - complex(ans))
-            ok = err < 1e-10 * max(1, abs(complex(ans)))
-            return ("pass" if ok else "fail"), f"expr={sp.N(val, 15)} answer={sp.N(ans, 15)} err={err:.3g}"
+            return ("pass" if err < 1e-10 * max(1, abs(complex(ans))) else "fail"), msg
         return "error", f"unknown method {method}"
     except Exception as e:  # noqa: BLE001 - report any parse/eval failure
         return "error", f"{type(e).__name__}: {e}"
@@ -250,6 +478,11 @@ def run_checks(p: dict) -> dict:
 REVIEW_FIELDS = ("by", "verdict", "closest_known", "why_different")
 
 
+def _valid_score(block: dict) -> bool:
+    s = block.get("novelty_score")
+    return isinstance(s, int) and not isinstance(s, bool) and 1 <= s <= 5
+
+
 def review_ok(p: dict) -> tuple[bool, str]:
     """Independent novelty review gate: a reviewer other than the author must record a 'novel' verdict."""
     r = p.get("novelty_review") or {}
@@ -265,6 +498,8 @@ def review_ok(p: dict) -> tuple[bool, str]:
         return False, "final_audit (second, separate reviewer) missing or not 'novel'"
     if str(f.get("by") or "").strip() in ("", str(r.get("by")).strip(), str(p.get("author") or "").strip()):
         return False, "final_audit.by must differ from both the author and the novelty_review reviewer"
+    if not _valid_score(r) or not _valid_score(f):
+        return False, "novelty_review and final_audit each need a novelty_score from 1 to 5"
     return True, "ok"
 
 
@@ -338,7 +573,7 @@ def cmd_archive(args):
 
 
 def next_id_including_archive() -> str:
-    nums = [int(m.group(1)) for d in (PROBLEMS, ARCHIVE, ROOT / "problems_pending") for q in d.glob("ib-*.yaml") if (m := ID_RE.match(q.stem))]
+    nums = [int(m.group(1)) for d in (PROBLEMS, ARCHIVE) for q in d.glob("ib-*.yaml") if (m := ID_RE.match(q.stem))]
     return f"ib-{(max(nums) + 1 if nums else 1):04d}"
 
 
@@ -410,7 +645,7 @@ def row(p: dict) -> str:
     if len(stmt) > 70:
         stmt = stmt[:67] + "..."
     return (f"{p['id']:8} {p.get('status', ''):9} d{m.get('difficulty', '?'):<3} s{m.get('shock_factor', '?')} "
-            f"{m.get('est_time_sec', '?'):>4}s {m.get('audience', ''):11} {','.join(m.get('flavor') or []):14} "
+            f"n{(p.get('final_audit') or {}).get('novelty_score') or '?'} {m.get('est_time_sec', '?'):>4}s {m.get('audience', ''):11} {','.join(m.get('flavor') or []):14} "
             f"{','.join(m.get('techniques') or [])[:40]:40}  {stmt}")
 
 
@@ -431,6 +666,7 @@ def cmd_index(_args):
     (PROBLEMS / "index.json").write_text(json.dumps(
         [{"id": p["id"], "status": p.get("status"), "kind": p.get("kind"),
           "statement": p.get("statement"), **(p.get("meta") or {}),
+          "novelty_score": (p.get("final_audit") or {}).get("novelty_score"),
           "verified": (p.get("verification") or {}).get("status"),
           "n_feedback": len(p.get("feedback") or [])} for p in ps], indent=1, default=str))
     lines = ["# Problem index", "", f"_{len(ps)} problems, generated {dt.date.today()}_", "",
@@ -461,6 +697,66 @@ def cmd_stats(_args):
     for k, cnt in c.items():
         items = sorted(cnt.items(), key=lambda kv: (-kv[1], str(kv[0])))
         print(f"  {k:10} " + ", ".join(f"{a}:{b}" for a, b in items))
+
+
+def cmd_test_stats(args):
+    """Read-only summary of an assembled test; writes nothing."""
+    tpath = Path(args.test)
+    if not tpath.exists():
+        tpath = TESTS / f"{args.test}.yaml"
+    t = load(tpath)
+    ps = [load(problem_path(i)) for i in t["problems"]]
+    n = len(ps)
+    metas = [p.get("meta") or {} for p in ps]
+    time_sec = sum(m.get("est_time_sec") or 0 for m in metas)
+    scores = [(p.get("final_audit") or {}).get("novelty_score") for p in ps]
+    known = [s for s in scores if isinstance(s, int)]
+    primary = Counter((m.get("techniques") or ["?"])[0] for m in metas)
+    print(f"{tpath.stem}: {n} problems")
+    print(f"  time       {time_sec}s total")
+    print(f"  difficulty mean {sum(m.get('difficulty') or 0 for m in metas) / max(n, 1):.2f}")
+    print(f"  novelty    mean {sum(known) / max(len(known), 1):.2f} over {len(known)} scored (target >= {NOVELTY_TARGET})")
+    print(f"  shock >= 4 {sum((m.get('shock_factor') or 0) >= 4 for m in metas)}")
+    print(f"  kinds      {dict(Counter(p.get('kind') for p in ps))}")
+    print(f"  primary    {', '.join(f'{k}:{v}' for k, v in primary.most_common())}")
+    bad = [p.get("id") for p in ps if not checks_ok(p) or p.get("status") not in ("verified", "approved", "used")]
+    print(f"  not ready  {', '.join(bad) if bad else 'none'}")
+
+
+def cmd_review_packet(args):
+    """Print a problem for review. Other reviews, scores and feedback are never shown."""
+    import novelty
+    for pid in args.ids:
+        p = load(problem_path(pid))
+        v = p.get("verification") or {}
+        x, loc = _locals(v.get("var", "x"))
+        print(f"=== {pid} ({p.get('kind')}, {(p.get('meta') or {}).get('audience')})\n{p.get('statement')}")
+        others = [q for q in all_problems() if q.get("id") != pid]
+        others += [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]
+        print("closest statements (digits masked, so changed constants still match):")
+        for score, src, raw in novelty.closest_candidates(p, others):
+            print(f"  {score:.2f}  {src}: {raw[:110]}")
+        if args.reveal:
+            for key in ("answer", "solution", "novelty_note"):
+                print(f"{key}: {p.get(key)}")
+            print(f"inspiration: {(p.get('meta') or {}).get('inspiration')}")
+            print("verification: " + json.dumps({k: w for k, w in v.items() if k not in ("status", "message", "checked")}, default=str))
+            print(f"printed-size numeric check is unsafe because: {instability_reasons(p) or 'no reason found'}")
+
+
+def cmd_review_write(args):
+    path = problem_path(args.id)
+    p = load(path)
+    other = p.get("final_audit" if args.block == "novelty_review" else "novelty_review") or {}
+    if args.by in (str(p.get("author") or ""), str(other.get("by") or "")):
+        sys.exit(f"{args.id}: {args.by} is the author or wrote the other review")
+    if str((p.get(args.block) or {}).get("verdict") or "").strip() and not args.replace:
+        sys.exit(f"{args.id}: {args.block} is already filled (--replace overrides)")
+    text = "why_different" if args.block == "novelty_review" else "reason"
+    p[args.block] = {"by": args.by, "verdict": args.verdict, "closest_known": args.closest, text: args.reason,
+                     "novelty_score": args.score, "math_check": args.math}
+    save(path, p)
+    print(f"{args.id}: {args.block} recorded ({args.verdict}, score {args.score})")
 
 
 def cmd_new(_args):
@@ -641,8 +937,8 @@ def cmd_render(args):
         print(f"warning: not numerically verified: {', '.join(unverified)}", file=sys.stderr)
     failing = [p["id"] for p in ps if not checks_ok(p)]
     if failing and not args.force:
-        sys.exit(f"refusing to render: {', '.join(failing)} fail the elementary-answer or novelty check "
-                 f"(run `ibee.py check <ids>`; --force overrides)")
+        sys.exit(f"refusing to render: {', '.join(failing)} have not cleared question creation "
+                 f"(elementary, novelty and both reviews; see generate-integrals)")
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
                  meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder)
     if args.mark_used:
@@ -716,6 +1012,27 @@ def main(argv=None):
     s = sub.add_parser("feedback-import")
     s.add_argument("file", help="filled-in feedback YAML: a path, its file name, or just the test name (looked up in tests_out/<test>/)")
     s.set_defaults(fn=cmd_feedback_import)
+
+    s = sub.add_parser("review-packet")
+    s.add_argument("ids", nargs="+")
+    s.add_argument("--reveal", action="store_true", help="also print the answer, solution and verification block")
+    s.set_defaults(fn=cmd_review_packet)
+
+    s = sub.add_parser("review-write")
+    s.add_argument("id")
+    s.add_argument("--block", required=True, choices=["novelty_review", "final_audit"])
+    s.add_argument("--by", required=True)
+    s.add_argument("--verdict", required=True, choices=["novel", "duplicate", "flawed"])
+    s.add_argument("--closest", required=True, help="closest known problem: source + statement, or 'none found'")
+    s.add_argument("--reason", required=True)
+    s.add_argument("--score", required=True, type=int, choices=range(1, 6))
+    s.add_argument("--math", required=True, help="how the answer was checked independently")
+    s.add_argument("--replace", action="store_true", help="overwrite an existing review of this block")
+    s.set_defaults(fn=cmd_review_write)
+
+    s = sub.add_parser("test-stats")
+    s.add_argument("test", help="test name in problems/tests/ or path to test YAML")
+    s.set_defaults(fn=cmd_test_stats)
 
     s = sub.add_parser("render")
     s.add_argument("test", nargs="?", help="test name in problems/tests/ or path to test YAML")

@@ -3,6 +3,27 @@
 How `harness/ibee.py verify` (`verify_problem`) actually works, and which recipe to use for each
 problem shape. Every claim here was tested against the harness.
 
+## Choosing a method
+
+Floating-point checks are only for integrals that floating point can represent. `definite` and
+`indefinite` return `UNSTABLE`, which is not a pass, when any of these holds:
+
+| Condition | Limit | Why it matters |
+|---|---|---|
+| Literal exponent on a non-constant base, in the statement or the integrand | ≥ 100 | Values overflow or collapse to 0 and 1 |
+| Constant rate inside a trig or exponential function (`tan(2026*x)`) | ≥ 100 | Sampling and quadrature cannot resolve it |
+| Integrand magnitude | > 1e300 | Overflow |
+| Largest |integrand| sampled | < 1e-8 | Any answer would pass |
+| Largest / smallest |integrand| on a finite interval | > 1e30 | Spikes and walls hide between sample points |
+| Sign changes in 64 samples, with fewer breakpoints than changes | > 40 | Oscillation is undersampled |
+| A second `quad` at double precision with a different panel layout disagrees | 1e-12 | The value is not converged |
+
+Integration limits such as `\int_0^{2026}` and signs such as `(-1)^{2026}` are not exponents, and
+ordinary problems with them stay numeric.
+
+When a problem is unstable, do not shrink the domain, simplify the integrand or lower the exponent
+to get a pass. Use `symbolic` if sympy can differentiate the printed answer, otherwise `family`.
+
 ## Parser rules (all sympy fields)
 
 - Strings are parsed by `sympy.parse_expr` with `implicit_multiplication_application` and
@@ -77,8 +98,8 @@ verification:
   status: unverified
 ```
 
-- Samples 8 points in the middle 90% of `domain`. It checks |F′(t) − f(t)| / max(1, |f(t)|) < 1e−10
-  using numeric differentiation of F.
+- Samples 8 points in the middle 90% of `domain`. It checks that |F′(t) − f(t)|, relative to f itself,
+  is below 1e−10, using numeric differentiation of F.
 - Choose `domain` as an interval of length ≥ 1 where f is real and continuous, F is smooth (no
   branch jump, no `Abs` kink, no `floor`), and you stay clear of poles. Examples: x > 0 for ln x
   or x^x; (0, π/2) for tan and sec; (−2, ∞) for 1/(x+2).
@@ -86,6 +107,50 @@ verification:
   convention).
 - Antiderivatives that differ by a constant both pass. The check compares derivatives only.
 - No top-level `verification.answer` is needed for indefinite problems.
+
+## method: symbolic
+
+```yaml
+verification:
+  method: symbolic
+  var: x
+  integrand: "cos(x)**2024/sin(x)**2026"
+  antiderivative: "-cot(x)**2025/2025"
+  status: unverified
+```
+
+- Indefinite only. It differentiates F exactly and passes only if F′ − f reduces to 0, with no
+  floating point, so it checks the printed size directly.
+- Anything else, including a 60-second timeout, is `ERROR`. Fall back to `family`.
+
+## method: family
+
+For a statement that is one member of a general-n family, and a solution that proves the general case.
+
+```yaml
+verification:
+  method: family
+  var: x
+  param: n
+  target: 2026                # the printed value; must appear in the statement
+  instances: [2, 4, 6, 8]
+  integrand: "x**n/(1+x**n+(1-x)**n)/(x**2-x+1)"
+  lower: "-oo"                # definite: lower, upper, answer (breakpoints optional)
+  upper: "oo"
+  answer: "2*pi/(3*sqrt(3))"
+  note: "why the general proof applies at the target"
+  status: unverified
+```
+
+- Indefinite shape: give `antiderivative` and `domain` in place of `lower`, `upper` and `answer`.
+- Every field may use the parameter. `Sum(...)` and `Product(...)` are expanded at each instance, so
+  write the **printed** integrand rather than a simplified form.
+- It runs the ordinary numeric check at each instance. Each instance must itself be stable.
+- At least 3 instances must share the target's parity, and all must be ≤ 30. Harness limits stop there:
+  also choose instances that share any other property the proof uses (residues, primality).
+- **The printed size is never evaluated.** The result rests on the proof in `solution`, which must
+  cover general n. The harness cannot read a proof, so both reviewers check it. Do not use `family`
+  when the answer is not given by one formula in n.
 
 ## method: expression
 
@@ -110,7 +175,9 @@ verification:
     `.doit()`.
   - Unevaluated `Integral` over an oscillatory infinite range gives a wrong number.
 - When you rewrite an integral as a Sum, derive the sum exactly and record the derivation in
-  `solution`. The check is then only as good as that rewrite.
+  `solution`. The check is then only as good as that rewrite: it tests your formula, not the printed
+  integrand, so say so in `verification.note`.
+- An expression containing `Integral` is evaluated twice, and returns `UNSTABLE` if the runs disagree.
 
 ## method: manual
 
@@ -135,8 +202,10 @@ Monte-Carlo estimate for multiple integrals). Paste the command and its output i
 | Oscillatory on (0, ∞) (sin x/x, Frullani with cos) | `definite` with `oscillatory: {omega: ω}` (quadosc on the tail); for mixed frequencies use the lowest common period via `{period: ...}` |
 | Limit of integrals / Riemann sum | `expression` with the integral or constant the limit equals (derive it), or `manual` with numeric evidence at large n |
 | Infinite nested expression | `definite` on the closed form of the fixed point; state the convention in `statement`/`solution` |
-| Answer needs Γ(1/4), Li₂, W | `definite`/`expression` with `gamma(1/4)`, `polylog(2, x)`, `LambertW(x)` |
 | Indefinite | `indefinite` with explicit `domain` |
+| Indefinite with a huge exponent or rate | `symbolic`, else `family` |
+| Definite with a huge exponent or rate | `family` |
+| Printed sum or product of many terms | `family`, with the `Sum`/`Product` as printed |
 | Multiple integral | `expression` with nested `Integral` (check it isn't oscillatory) or reduce to one variable |
 
 The `verify` command overwrites `status`, `message` and `checked`, so leave

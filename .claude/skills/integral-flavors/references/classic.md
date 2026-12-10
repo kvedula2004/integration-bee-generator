@@ -35,14 +35,15 @@ still recognisable; a heavily disguised variant is rated as new. Shock is usuall
 statement suggests for experienced solvers (they know the punchline): typically 2–4.
 
 ## Do
-- Change at least one of: parameter (√2 → year), interval (via substitution), disguise layer, or
-  pairing partner. Keep the chestnut's elegance.
-- Record the chestnut in `meta.inspiration` (e.g. "Putnam 1980 A3", "Serret's integral").
+- Change the solution steps, through a new disguise layer, reduction or pairing partner. A changed
+  parameter, bound or year alone is an exact match and gets rejected. Keep the chestnut's elegance.
+- Record the idea family in `meta.inspiration` (e.g. "King's property", "log-sine reduction"), never
+  a source problem.
 - Use classics to teach in `practice` sets: chestnut → generalisation → disguised variant.
 - Use one recognisable classic as a crowd-pleasing callback in a final.
 
 ## Don't
-- **Never store a chestnut verbatim** in the DB (CLAUDE.md: generated problems must be original).
+- **Never store an exact match of a chestnut** in the DB (CLAUDE.md: novel problems only).
 - Don't call a problem `classic` merely because it uses a common technique — the specific integral (or
   a 1-parameter family of it) must be famous.
 - Don't use known anti-examples: ∫₀^{π/4} tan²x/(1+x²) dx (MIT 2015 typo; no closed form, true ≈ 0.156504),

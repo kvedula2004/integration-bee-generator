@@ -3,7 +3,7 @@
 Famous textbook, JEE/Doubtnut, MSE/YouTube and contest "classics" that are NOT generated problems
 and must never be reused (verbatim or disguised). This file exists so `ibee.py corpus` includes them in
 `harness/known_corpus.json`. Entries marked † were found by the independent novelty reviewer to be
-the true source of rejected first-batch problems. Add to this list whenever a review finds a new source.
+the true source of rejected problems. Add to this list whenever a review finds a new source.
 
 ## Algebraic / substitution drills
 - † $\int \frac{x^2-1}{x^4+x^2+1}\,dx$ (u = x + 1/x)
@@ -107,3 +107,13 @@ the true source of rejected first-batch problems. Add to this list whenever a re
 - $\int_0^\infty \frac{1-\cos x}{x^2}\,dx$
 - $\int_0^\infty \frac{\sin^3 x}{x}\,dx$
 - $\int \left(\sin^2 x+\sin^2\left(x+\tfrac{\pi}{3}\right)+\sin^2\left(x-\tfrac{\pi}{3}\right)\right)dx$
+
+## Added after review rounds of 2026-11-02 to 2026-11-06
+- † $\int_0^1\int_0^1\int_0^1 \frac{dx\,dy\,dz}{(1+x^2+y^2+z^2)^2}$ (MSE; solid angle of a tesseract facet)
+- † $\int \frac{dx}{\cos x\,(\sin x+\cos x)}$ (textbook/JEE drill; also set with the denominator multiplied out)
+- † $\int_0^\infty e^{-\sqrt[n]{x}}\,dx$ (equals n!; CMM 2025 Qual #7 is the reflected n = 6 case)
+- † $\int_0^\infty e^{-sx}\lvert\sin x\rvert\,dx$ (Laplace transform of the full-wave rectified sine)
+- † $\int_0^\infty e^{-x}\lvert\sin x\rvert\,dx$ (the s = 1 case; a common MSE question)
+- † $\int_0^{\pi/2}\frac{dx}{\left(\sqrt{\sin x}+\sqrt{\cos x}\right)^4}$ (MSE/JEE)
+- † $\lim_{t\to0}\left(\int_0^1 \left(bx+a(1-x)\right)^t\,dx\right)^{1/t}$ for $0<a<b$ (Putnam-style limit)
+- $\int \frac{x^2}{(x\sin x+\cos x)^2}\,dx$ (JEE/Doubtnut)
