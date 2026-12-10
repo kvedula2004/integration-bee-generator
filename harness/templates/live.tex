@@ -6,11 +6,18 @@
 \usepackage{xcolor}
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
+% Formulas are magnified 1.6x, or shrunk to the text width if that would overflow the slide.
+\newsavebox{\livebox}
 \newcommand{\liveproblem}[3]{%
   \clearpage
   {\large\color{gray} #1 \hfill suggested time: #3\,s}\par
   \vspace*{\fill}
-  \begin{center}\scalebox{1.6}{$\displaystyle #2$}\end{center}
+  \sbox{\livebox}{$\displaystyle #2$}%
+  \begin{center}\ifdim 1.6\wd\livebox>\linewidth
+    \resizebox{\linewidth}{!}{\usebox{\livebox}}%
+  \else
+    \scalebox{1.6}{\usebox{\livebox}}%
+  \fi\end{center}
   \vspace*{\fill}}
 \newcommand{\backupdivider}{%
   \clearpage
