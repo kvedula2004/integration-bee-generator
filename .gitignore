@@ -229,3 +229,4 @@ tests_out/
 *.fdb_latexmk
 *.synctex.gz
 problems_archive/
+submission/
