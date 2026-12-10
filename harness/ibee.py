@@ -4,9 +4,10 @@
 The database is a directory of YAML files (problems/<id>.yaml, one per problem;
 problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
 
-Two independent frameworks use it. Question creation (new, verify, check, corpus, archive, lint,
-feedback) puts reviewed problems into the database. Test generation (query, test-stats, render)
-only reads them. The database is the only link between the two.
+Two independent frameworks use it. Question creation (new, verify, check, review-packet,
+review-write, corpus, archive, lint, index, feedback, feedback-import) puts reviewed problems into
+the database. Test generation (query, stats, test-stats, render) only reads them, except that
+render --mark-used marks a test's problems as used. The database is the only link between the two.
 
 Commands
   new                      print the next free id and a YAML skeleton
@@ -572,7 +573,7 @@ def cmd_archive(args):
 
 
 def next_id_including_archive() -> str:
-    nums = [int(m.group(1)) for d in (PROBLEMS, ARCHIVE, ROOT / "problems_pending") for q in d.glob("ib-*.yaml") if (m := ID_RE.match(q.stem))]
+    nums = [int(m.group(1)) for d in (PROBLEMS, ARCHIVE) for q in d.glob("ib-*.yaml") if (m := ID_RE.match(q.stem))]
     return f"ib-{(max(nums) + 1 if nums else 1):04d}"
 
 

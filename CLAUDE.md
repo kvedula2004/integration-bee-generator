@@ -3,8 +3,9 @@
 Claude Code harness for generating, collating, verifying, rendering and getting feedback on integration bee problems.
 
 ## Layout
-- `harness/ibee.py` — CLI over the problem database (`new`, `verify`, `check`, `lint`, `query`, `index`, `stats`, `test-stats`, `feedback`, `render`). Run with `.venv/bin/python harness/ibee.py ...` (setup: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`).
-- `harness/templates/` — LaTeX templates (`written.tex` numbered test, `live.tex` projector deck). Answers + solutions always render at the end of the document.
+- `harness/ibee.py` — CLI over the problem database; each command belongs to one framework (table below). Run with `.venv/bin/python harness/ibee.py ...` (setup: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`).
+- `harness/novelty.py` — elementary-answer and machine novelty checks; `harness/known_corpus.json` is the corpus of known integrals that `ibee.py corpus` builds from `research/` and the skills.
+- `harness/templates/` — LaTeX templates (`written.tex` numbered test, `live.tex` projector deck, `calibration.tex` blind rating sheet). Answers + solutions always render at the end of the document.
 - `problems/` — **private** database: `ib-NNNN.yaml` per problem, `tests/<name>.yaml` per assembled test, generated `INDEX.md`/`index.json`.
 - `problems_archive/` — **private** rejected (exact-match / flawed) problems moved out of the database by `ibee.py archive`; still used by the novelty check.
 - `tests_out/<test>/` — **private** rendered output, one folder per test (`<test>.pdf`, `.tex`, `<test>-feedback.yaml`). PDFs are built in a scratch dir, validated, then swapped in atomically.
