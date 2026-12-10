@@ -6,11 +6,23 @@
 \usepackage{xcolor}
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
+% Formulas are magnified 1.6x, or shrunk to the text width if that would overflow the slide.
+\newsavebox{\livebox}
 \newcommand{\liveproblem}[3]{%
   \clearpage
-  {\large\color{gray} Problem #1 \hfill suggested time: #3\,s}\par
+  {\large\color{gray} #1 \hfill suggested time: #3\,s}\par
   \vspace*{\fill}
-  \begin{center}\scalebox{1.6}{$\displaystyle #2$}\end{center}
+  \sbox{\livebox}{$\displaystyle #2$}%
+  \begin{center}\ifdim 1.6\wd\livebox>\linewidth
+    \resizebox{\linewidth}{!}{\usebox{\livebox}}%
+  \else
+    \scalebox{1.6}{\usebox{\livebox}}%
+  \fi\end{center}
+  \vspace*{\fill}}
+\newcommand{\backupdivider}{%
+  \clearpage
+  \vspace*{\fill}
+  \begin{center}{\Huge\bfseries Backup problems}\\[12pt]{\LARGE for ties, disputes and replacements}\end{center}
   \vspace*{\fill}}
 \newcommand{\metaline}[6]{{\scriptsize\color{gray}[#1] difficulty #2/10 \; shock #3/5 \; $\sim$#4s \; techniques: #5 \; flavor: #6}}
 \begin{document}
@@ -29,4 +41,5 @@
 \begin{enumerate}[label=\textbf{\arabic*.}, itemsep=10pt]
 <<ANSWERS>>
 \end{enumerate}
+<<SPARE_KEY>>
 \end{document}
