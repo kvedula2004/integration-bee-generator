@@ -19,6 +19,9 @@ Steps (each one is resumable; `status` says what is next):
   check       consistency gates over problems and outcomes (counts, bracket, rosters, limits)
   spotcheck   random integrals with timestamped links, for a person to confirm by listening
   report      fit the training years (2023-2025) and compare the rubric anchors with what happened
+  splits      fixed dev (40) / train (80) sets from 2023-2025 and the 2026 test set, minus skill look-ups
+  rate        sealed difficulty-rater sessions on a split, as `review-run` rates database problems
+  bench       how one rubric version's ratings track the fitted solvability on dev or train
   purge       delete captions, chapter lists and the private name map (keeps PDFs and anonymous data)
   status      progress of every step
 
@@ -1299,6 +1302,201 @@ def cmd_report(args) -> None:
     print(f"(saved to {REPORT.relative_to(ROOT)})")
 
 
+# ---------------------------------------------------------------- rater benchmark (Part 3)
+SPLITS = CALIB / "splits.yaml"
+RATINGS = CALIB / "ratings"        # ratings/<rubric hash>/<problem id>.yaml: one folder per rubric version
+RATER_LOGS = CALIB / "rater-logs"  # each benchmark session's event stream
+DEV_N, TRAIN_N = 40, 80
+
+
+def _skill_statements() -> list[dict]:
+    """Every integral quoted in the rater's skill files, parsed and fingerprinted like the novelty corpus.
+    Cached per rubric version (the analysis runs sympy in child processes)."""
+    import novelty
+    cache = CALIB / f"skill-statements-{ibee.rater_sandbox_hash()}.json"
+    if cache.exists():
+        return json.loads(cache.read_text())
+    entries, seen = [], set()
+    for sk in ibee.RATER_SKILLS:
+        for path in sorted((ROOT / ".claude" / "skills" / sk).rglob("*.md")):
+            for lineno, line in enumerate(path.read_text().splitlines(), 1):
+                for stmt in novelty.extract_statements(line):
+                    norm = novelty.normalize(stmt)
+                    if len(norm) >= 8 and norm not in seen:
+                        seen.add(norm)
+                        entries.append({"src": f"{path.relative_to(ROOT)}:{lineno}", "raw": stmt, "norm": norm})
+    for e, extra in zip(entries, novelty._analyze_all([e["raw"] for e in entries])):
+        e.update(extra)
+    for old in CALIB.glob("skill-statements-*.json"):
+        old.unlink()
+    CALIB.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(entries))
+    return entries
+
+
+def skill_leaks() -> dict[str, str]:
+    """{problem id: why} for calibration integrals the rater could look up in its sandbox's skill files: named
+    by MIT label, or quoted (the novelty check's block rule: text similarity >= 0.92, or the same integrand up
+    to scale on the same bounds). Such integrals are kept out of the benchmark."""
+    import difflib
+    import novelty
+    hits = {}
+    for sk in ibee.RATER_SKILLS:
+        for f in sorted((ROOT / ".claude" / "skills" / sk).rglob("*.md")):
+            for line in f.read_text().splitlines():
+                if re.search(r"\bMIT\b", line):
+                    for m in LABEL.finditer(line):
+                        hits.setdefault(label_id(m.group(0)), f"{f.relative_to(ROOT)} names it")
+    quoted = _skill_statements()
+    for y in YEARS:
+        for r in ROUNDS:
+            for p in round_problems(y, r):
+                if p["id"] in hits:
+                    continue
+                x, loc = ibee._locals((p.get("verification") or {}).get("var", "x"))
+                try:
+                    norm, bkey, fp, _ = novelty.problem_signature(p, lambda t: ibee._sym(t, loc), x)
+                except Exception:  # noqa: BLE001 - an unparseable block still gets the text comparison
+                    norm, bkey, fp = novelty.normalize(str(p["statement"])), None, None
+                huge = novelty._has_huge_power(str(p["statement"]))
+                for e in quoted:
+                    text = difflib.SequenceMatcher(None, norm, e["norm"]).ratio() >= novelty.BLOCK_TEXT
+                    shape = (fp and e.get("fp") and e.get("bounds") == bkey and not huge
+                             and not novelty._has_huge_power(e["raw"])
+                             and (novelty._proportional(fp["vals"], e["fp"]["vals"])
+                                  or (fp.get("refl") and novelty._proportional(fp["refl"], e["fp"]["vals"]))))
+                    if text or shape:
+                        hits[p["id"]] = f"{e['src']} quotes it"
+                        break
+    return hits
+
+
+def cmd_splits(args) -> None:
+    if SPLITS.exists() and not args.again:
+        sp = load(SPLITS)
+        print(f"splits from {sp['created']}: dev {len(sp['dev'])}, train {len(sp['train'])}, test {len(sp['test'])}; "
+              f"{len(sp['excluded_in_skills'])} kept out because a skill names or quotes them (`--again` redraws)")
+        return
+    fitted = sorted({r["problem"] for r in observations()})
+    leaks = skill_leaks()
+    pool = [pid for pid in fitted if int(pid.split("-")[1]) in TRAIN_YEARS and pid not in leaks]
+    rng = random.Random(args.seed)
+    by_round = defaultdict(list)
+    for pid in pool:
+        by_round[pid.split("-")[2].rstrip("0123456789")].append(pid)
+    dev = []
+    for code in sorted(by_round):  # round-stratified: each round gets its share of the dev set
+        rng.shuffle(by_round[code])
+        dev += by_round[code][:round(DEV_N * len(by_round[code]) / len(pool))]
+    rest = [pid for pid in pool if pid not in dev]
+    rng.shuffle(rest)
+    sp = {"created": dt.date.today().isoformat(), "seed": args.seed, "dev": sorted(dev),
+          "train": sorted(rest[:TRAIN_N]), "test": [pid for pid in fitted if pid.startswith("mit-2026-")],
+          "excluded_in_skills": {pid: why for pid, why in sorted(leaks.items()) if pid in fitted}}
+    save(SPLITS, sp)
+    print(f"dev {len(sp['dev'])}, train {len(sp['train'])} (of {len(pool)} usable 2023-2025 integrals), test "
+          f"{len(sp['test'])} (2026); {len(sp['excluded_in_skills'])} kept out because a skill names or quotes them")
+    leaked_test = [pid for pid in sp["test"] if pid in leaks]
+    if leaked_test:
+        print(f"note: {len(leaked_test)} test integral(s) appear in the rater's skills ({', '.join(leaked_test)}); "
+              "`calib eval` refuses to run until they are removed from the skills")
+
+
+def rating_input(p: dict) -> dict:
+    """What the rater may see of a calibration problem: the same fields a database problem gives it."""
+    return {"kind": p["kind"], "statement": p["statement"], "answer": p["answer"],
+            "verification": p["verification"], "meta": {"audience": "college"}}
+
+
+def cmd_rate(args) -> None:
+    if args.split == "test":
+        sys.exit("the test split is rated once, by `calib eval` (Part 4), after the skills are final")
+    sp = load(SPLITS)
+    if not sp:
+        sys.exit("no splits yet: run `calib splits`")
+    probs = {p["id"]: p for y in YEARS for r in ROUNDS for p in round_problems(y, r)}
+    leaks = skill_leaks()
+    tag = ibee.rater_sandbox_hash()
+    dest = RATINGS / tag
+    ids = sp[args.split]
+    skipped = [pid for pid in ids if pid in leaks]
+    todo = [pid for pid in ids if pid not in leaks and (args.again or not (dest / f"{pid}.yaml").exists())]
+    if args.limit:
+        todo = todo[:args.limit]
+    if skipped:
+        print(f"skipping {len(skipped)} the rater's skills now name or quote: {', '.join(skipped)}")
+    print(f"rubric {tag}: rating {len(todo)} of {len(ids)} {args.split} integrals")
+    lock = ibee._acquire_lock()
+    outcomes = Counter()
+    try:
+        for pid in todo:
+            res = ibee.run_rating(rating_input(probs[pid]), args.effort, args.timeout_min, RATER_LOGS, pid)
+            outcomes[res["outcome"]] += 1
+            if res["outcome"] != "written":
+                print(f"{pid}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}", file=sys.stderr)
+                continue
+            r = res["record"]
+            save(dest / f"{pid}.yaml", {"problem": pid, "split": args.split, "rubric_hash": tag, **r})
+            print(f"{pid}: D{r['difficulty']:g}, {r['est_time_sec']}s; blind answer {r['runner']['blind']['agreement']}"
+                  + (f"; recognized: {r['recognized_source'][:60]}" if r["recognized_source"] else ""))
+    except ibee.ReviewStop as e:
+        print(f"stopped: {e}. Finished ratings are kept; run the same command again later.", file=sys.stderr)
+        sys.exit(2)
+    finally:
+        lock.unlink(missing_ok=True)
+    print(f"-- rated: " + (", ".join(f"{n} {k}" for k, n in outcomes.items()) or "nothing to do"))
+
+
+def load_ratings(tag: str) -> dict[str, dict]:
+    return {f.stem: load(f) for f in sorted((RATINGS / tag).glob("mit-*.yaml"))}
+
+
+def bench_report(split: str, tag: str, draws: int | None = None) -> str:
+    """How a rubric version's ratings track the fitted solvability on one split (2023-2025 fit)."""
+    import calib_fit as cf
+    if split == "test":
+        sys.exit("the test split is evaluated once, by `calib eval` (Part 4)")
+    sp = load(SPLITS)
+    ratings = load_ratings(tag)
+    ids = [pid for pid in sp[split] if pid in ratings]
+    if len(ids) < 8:
+        sys.exit(f"only {len(ids)} {split} integrals are rated under rubric {tag}: rate more first (`calib rate`)")
+    kw = {"draws": draws} if draws else {}
+    rows = [r for r in observations() if r["year"] in TRAIN_YEARS]
+    probs = {p["id"]: p for y in TRAIN_YEARS for r in ROUNDS for p in round_problems(y, r)}
+    base = cf.fit(rows, **kw)
+    used = sorted(base["problems"])
+    th = [base["problems"][pid]["median"] for pid in ids]
+    xs = {pid: math.log(probs[pid]["limit_sec"] / ratings[pid]["est_time_sec"]) for pid in ids}
+    agree = Counter(ratings[pid]["runner"]["blind"]["agreement"] for pid in ids)
+    recog = [pid for pid in ids if ratings[pid].get("recognized_source")]
+    L = [f"# Rater benchmark: {split} split, rubric {tag}\n",
+         f"- Rated: {len(ids)} of {len(sp[split])}; blind answer " + ", ".join(f"{n} {k}" for k, n in agree.items())
+         + f"; recognized the source: {len(recog)}.",
+         f"- Spearman(log(limit / rater time), solvability) = {cf.spearman([xs[p] for p in ids], th):.2f} "
+         "(positive is good: more slack, more solves).",
+         f"- Spearman(rater D, solvability) = {cf.spearman([ratings[p]['difficulty'] for p in ids], th):.2f} "
+         "(negative is good)."]
+    feats = {pid: ([1.0, xs[pid], 0.0] if pid in xs else [0.0, 0.0, 1.0]) for pid in used}
+    lf = cf.fit(rows, feats, {pid: int(pid in xs) for pid in used}, **kw)
+    tl = cf.time_link(lf, 0, 1, group=1)
+    L += [f"- Time link on the rater's times: P(slope > 0) {100 * tl['slope_positive']:.0f}%; bias factor (real "
+          f"median ÷ rater) {_fmt(tl['bias_factor'])}; sigma {_fmt(tl['sigma'])}; residual factor "
+          f"{_fmt(tl['residual_factor'])}. Max R-hat {max(lf['rhat'].values()):.3f}."]
+    if len(recog) >= 5 and len(ids) - len(recog) >= 5:
+        for name, grp in (("recognized", recog), ("not recognized", [p for p in ids if p not in recog])):
+            L.append(f"- {name}: Spearman(D, solvability) {cf.spearman([ratings[p]['difficulty'] for p in grp], [base['problems'][p]['median'] for p in grp]):.2f} over {len(grp)}")
+    return "\n".join(L) + "\n"
+
+
+def cmd_bench(args) -> None:
+    tag = args.tag or ibee.rater_sandbox_hash()
+    text = bench_report(args.split, tag, args.draws)
+    out = CALIB / f"bench-{args.split}-{tag}.md"
+    out.write_text(text)
+    print(text + f"(saved to {out.relative_to(ROOT)})")
+
+
 def cmd_status(_args):
     videos = load(VIDEOS, []) or []
     pdfs = sum((PDFS / f"{y}_{r}.pdf").exists() for y in YEARS for r in ROUNDS)
@@ -1375,6 +1573,22 @@ def main(argv=None):
     s.set_defaults(fn=cmd_link)
     s = sub.add_parser("check")
     s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("splits")
+    s.add_argument("--seed", type=int, default=2026)
+    s.add_argument("--again", action="store_true", help="redraw (only before any rating depends on them)")
+    s.set_defaults(fn=cmd_splits)
+    s = sub.add_parser("rate")
+    s.add_argument("--split", required=True, choices=["dev", "train", "test"])
+    s.add_argument("--limit", type=int, help="rate at most this many (usage budget)")
+    s.add_argument("--again", action="store_true", help="re-rate integrals already rated under this rubric")
+    s.add_argument("--effort", default=DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
+    s.add_argument("--timeout-min", type=float, default=30)
+    s.set_defaults(fn=cmd_rate)
+    s = sub.add_parser("bench")
+    s.add_argument("--split", default="dev", choices=["dev", "train"])
+    s.add_argument("--tag", help="rubric hash (default: the current skills and brief)")
+    s.add_argument("--draws", type=int)
+    s.set_defaults(fn=cmd_bench)
     s = sub.add_parser("report")
     s.add_argument("--draws", type=int, help="posterior draws per chain (default 3000)")
     s.set_defaults(fn=cmd_report)

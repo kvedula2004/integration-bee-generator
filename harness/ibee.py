@@ -55,6 +55,7 @@ import copy
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -1344,8 +1345,8 @@ def supersede(pid: str, b: dict | None) -> tuple[str, str]:
         next(slot for slot in b["slots"] if slot and slot[-1] == pid).append(new)
     save(batch_path(b["name"]), b)  # reserve the id before writing its file
     q = copy.deepcopy(p)
-    for k in ("checks", "used_in", "superseded_by"):
-        q.pop(k, None)
+    for k in ("checks", "used_in", "superseded_by", "difficulty_review", "review_attempts"):
+        q.pop(k, None)  # a new id starts with no reviews, rating or attempts: they vouched for the old content
     v = q.setdefault("verification", {})
     for k in ("message", "checked", "input_hash"):
         v.pop(k, None)
@@ -1581,8 +1582,13 @@ def feedback_next(args):
 REVIEW_MODEL = "claude-opus-5-5"
 REVIEW_TOOLS = ("Read", "Grep", "Glob", "Bash")
 BRIEFS = ROOT / "harness" / "briefs"
-BRIEF_FOR = {"novelty_review": "reviewer", "final_audit": "auditor"}
-ROLE_FOR = {"novelty_review": "claude-novelty-reviewer", "final_audit": "claude-novelty-auditor"}
+BRIEF_FOR = {"novelty_review": "reviewer", "final_audit": "auditor", "difficulty_review": "rater"}
+ROLE_FOR = {"novelty_review": "claude-novelty-reviewer", "final_audit": "claude-novelty-auditor",
+            "difficulty_review": "claude-difficulty-rater"}
+# The rater sees only the rubrics it rates by: no research/ (it rates real MIT problems with D and times), no
+# corpus, no other statements, no calibration data.
+RATER_SKILLS = ("integral-difficulty", "integral-timing", "integral-techniques", "integral-shock-factor",
+                "integral-audience-format")
 REFERENCE_SKILLS = ("integral-construction", "integral-techniques", "integral-difficulty", "integral-shock-factor",
                     "integral-flavors", "integral-audience-format", "integral-timing")
 REVIEW_LOGS = PROBLEMS / "review-logs"
@@ -1612,6 +1618,29 @@ VERDICT_SCHEMA = {"type": "object", "additionalProperties": False,
                                  "blind_vs_stored": {"type": "string"}},
                   "required": ["verdict", "novelty_score", "closest_known", "closest_from_memory", "reason",
                                "math_check", "blind_vs_stored"]}
+
+
+_RATING = {"est_time_sec": {"type": "integer", "minimum": 5, "maximum": 3600},
+           "difficulty": {"type": "number", "minimum": 1, "maximum": 10, "multipleOf": 0.5},
+           "shock_factor": {"type": "integer", "minimum": 1, "maximum": 5},
+           "techniques": {"type": "string", "description": "comma-separated IDs from integral-techniques"},
+           "recognized_source": {"type": "string", "description": "the exact problem's source if you recognize it, else empty"},
+           "confidence": {"type": "string", "enum": ["low", "medium", "high"]}}
+RATE_BLIND_SCHEMA = {"type": "object", "additionalProperties": False,
+                     "properties": {"solved": {"type": "boolean"},
+                                    "answer_latex": {"type": "string"},
+                                    "answer_sympy": {"type": "string", "description": "sympy syntax in the problem's "
+                                                     "variable; an antiderivative for an indefinite integral; empty if unsolved"},
+                                    "route": {"type": "string", "description": "numbered steps, each with its cost in seconds"},
+                                    **_RATING,
+                                    "anchors_compared": {"type": "string"}},
+                     "required": ["solved", "answer_latex", "answer_sympy", "route", *_RATING, "anchors_compared"]}
+RATE_FINAL_SCHEMA = {"type": "object", "additionalProperties": False,
+                     "properties": {**_RATING, "revision_reason": {"type": "string",
+                                                                    "description": "what changed after the reveal and why; empty if nothing"}},
+                     "required": [*_RATING, "revision_reason"]}
+RATING_TIME_OFF = 1.4   # calibrated time vs meta.est_time_sec: beyond this factor either way is a disagreement
+RATING_D_OFF = 2        # |rater D - meta.difficulty| at or above this is a disagreement
 
 
 class ReviewStop(Exception):
@@ -1728,6 +1757,8 @@ def blind_agreement(p: dict, text: str) -> tuple[str, str]:
 
 
 def brief_text(block: str) -> str:
+    if block == "difficulty_review":  # the rater does not judge novelty: it gets its own brief only
+        return (BRIEFS / "rater.md").read_text()
     return (BRIEFS / "common.md").read_text() + "\n" + (BRIEFS / f"{BRIEF_FOR[block]}.md").read_text()
 
 
@@ -1831,13 +1862,15 @@ def _check_output(out, schema: dict) -> list[str]:
     for k, spec in schema["properties"].items():
         if k not in out:
             continue
-        want = {"string": str, "boolean": bool, "integer": int}[spec["type"]]
-        if not isinstance(out[k], want) or (want is int and isinstance(out[k], bool)):
+        want = {"string": str, "boolean": bool, "integer": int, "number": (int, float)}[spec["type"]]
+        if not isinstance(out[k], want) or (spec["type"] in ("integer", "number") and isinstance(out[k], bool)):
             errs.append(f"{k} is not a {spec['type']}")
         elif "enum" in spec and out[k] not in spec["enum"]:
             errs.append(f"{k} {out[k]!r} not in {spec['enum']}")
-        elif want is int and not spec["minimum"] <= out[k] <= spec["maximum"]:
+        elif "minimum" in spec and not spec["minimum"] <= out[k] <= spec["maximum"]:
             errs.append(f"{k} out of range")
+        elif "multipleOf" in spec and abs(out[k] / spec["multipleOf"] - round(out[k] / spec["multipleOf"])) > 1e-9:
+            errs.append(f"{k} is not a multiple of {spec['multipleOf']}")
     return errs
 
 
@@ -1853,6 +1886,8 @@ def review_one(pid: str, block: str, args) -> str:
     if not path.exists():
         print(f"{pid}: not in the database", file=sys.stderr)
         return "refused"
+    if block == "difficulty_review":
+        return rate_one(pid, args)
     st, why = problem_state(pid)
     want = "review-1" if block == "novelty_review" else "review-2"
     stuck = st == "review-stuck" and why.startswith(block)
@@ -1942,6 +1977,218 @@ def review_one(pid: str, block: str, args) -> str:
     return "written"
 
 
+# ---------------------------------------------------------------- sealed difficulty rater
+# A third sealed session rates difficulty, time, shock and techniques from the statement alone (blind), then
+# sees the stored answer only (reveal). It never sees the author's metadata or solution, so the same code rates
+# database problems and the calibration benchmark (`calib rate`) under identical conditions.
+CALIBRATION_FILE = ROOT / "harness" / "calibration.json"  # fitted correction for the rater's raw times (Part 4)
+
+
+def build_rater_sandbox() -> Path:
+    box = sandbox_dir()
+    shutil.rmtree(box, ignore_errors=True)
+    box.mkdir(parents=True)
+    for s in RATER_SKILLS:
+        shutil.copytree(ROOT / ".claude" / "skills" / s, box / "skills" / s)
+    py = box / "py"
+    py.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    py.chmod(0o755)
+    return box
+
+
+def rater_sandbox_hash() -> str:
+    """Fingerprint of everything the rater reads (brief + skills): ratings under different rubrics differ."""
+    h = hashlib.sha256((BRIEFS / "rater.md").read_bytes())
+    for s in RATER_SKILLS:
+        for f in sorted((ROOT / ".claude" / "skills" / s).rglob("*")):
+            if f.is_file():
+                h.update(str(f.relative_to(ROOT)).encode())
+                h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+def rater_blind_packet(p: dict) -> str:
+    """Statement, kind, variable and audience only: no id, round, source, metadata or solution."""
+    v = p.get("verification") or {}
+    lines = ["Phase 1 of 2 (blind).", "",
+             f"Statement ({p.get('kind')}; audience {(p.get('meta') or {}).get('audience') or 'college'}; "
+             f"variable {v.get('var', 'x')}):", str(p.get("statement")), ""]
+    try:
+        unsafe = instability_reasons(p)
+    except Exception:  # noqa: BLE001 - a problem the probe cannot parse just gets no warning
+        unsafe = []
+    if unsafe:
+        lines += [f"If you check your answer numerically, do not do it at the printed size: {'; '.join(unsafe)}.", ""]
+    lines += ["Solve it as a contestant would and rate it, as your brief says"
+              + (" (record an antiderivative in answer_sympy)" if p.get("kind") == "indefinite" else "")
+              + ". You see the stored answer only in phase 2. Reply with the JSON."]
+    return "\n".join(lines)
+
+
+def rater_reveal_packet(p: dict, agreement: str) -> str:
+    return "\n".join([
+        "Phase 2 of 2 (reveal). Your blind answer and ratings are recorded.", "",
+        f"Stored answer: {p.get('answer')}", "",
+        f"Code compared your blind answer with the stored one: {AGREEMENT_TEXT[agreement]}", "",
+        "Give your final ratings. Change a rating only where the reveal shows your blind route was wrong or "
+        "missed something (for example, the answer shows a step you did not see), and say why in "
+        "revision_reason. Reply with the JSON."])
+
+
+def run_rating(p: dict, effort: str, timeout_min: float, log_dir: Path, log_stem: str) -> dict:
+    """One sealed rating session, shared by `review-run --block difficulty_review` and `calib rate`.
+    Returns {"outcome": written|void|invalid, "reasons": [...], "session_id", "record"}. Raises ReviewStop."""
+    sid = str(uuid.uuid4())
+    brief = brief_text("difficulty_review")
+    start = time.monotonic()
+    box = build_rater_sandbox()
+    logs = []
+    res = {"session_id": sid, "reasons": []}
+    try:
+        ev1 = run_session(box, sid, rater_blind_packet(p), RATE_BLIND_SCHEMA, brief, effort, False, timeout_min)
+        logs.append(ev1)
+        voids, info1 = audit_events(ev1, sid)
+        if voids:
+            return {**res, "outcome": "void", "reasons": voids}
+        blind = next(e for e in reversed(ev1) if e.get("type") == "result").get("structured_output")
+        if errs := _check_output(blind, RATE_BLIND_SCHEMA):
+            return {**res, "outcome": "invalid", "reasons": [f"blind phase: {e}" for e in errs]}
+        agreement, note = blind_agreement(p, blind["answer_sympy"] if blind["solved"] else "")
+        ev2 = run_session(box, sid, rater_reveal_packet(p, agreement), RATE_FINAL_SCHEMA, brief, effort, True,
+                          timeout_min)
+        logs.append(ev2)
+        voids, info2 = audit_events(ev2, sid)
+        if voids:
+            return {**res, "outcome": "void", "reasons": voids}
+        out = next(e for e in reversed(ev2) if e.get("type") == "result").get("structured_output")
+        if errs := _check_output(out, RATE_FINAL_SCHEMA):
+            return {**res, "outcome": "invalid", "reasons": [f"reveal phase: {e}" for e in errs]}
+    finally:
+        shutil.rmtree(box, ignore_errors=True)
+        if logs:
+            log_dir.mkdir(parents=True, exist_ok=True)
+            with open(log_dir / f"{log_stem}-{sid}.jsonl", "w") as f:
+                for phase, evs in enumerate(logs, 1):
+                    f.write(json.dumps({"phase": phase}) + "\n")
+                    f.writelines(json.dumps(e) + "\n" for e in evs)
+    techs = lambda t: [x.strip() for x in str(t).split(",") if x.strip()]  # noqa: E731
+    record = {"est_time_sec": out["est_time_sec"], "difficulty": out["difficulty"],
+              "shock_factor": out["shock_factor"], "techniques": techs(out["techniques"]),
+              "recognized_source": out["recognized_source"].strip(), "confidence": out["confidence"],
+              "revision_reason": out["revision_reason"].strip(), "date": dt.date.today().isoformat(),
+              "runner": {"session_id": sid, "brief": "rater",
+                         "brief_hash": hashlib.sha256(brief.encode()).hexdigest()[:12],
+                         "rubric_hash": rater_sandbox_hash(), "model": info2["model"], "cli": info2["cli"],
+                         "effort": effort, "audit": "clean",
+                         "blind": {"solved": blind["solved"], "answer": blind["answer_latex"],
+                                   "answer_sympy": blind["answer_sympy"], "agreement": agreement,
+                                   "agreement_note": note, "route": blind["route"],
+                                   "est_time_sec": blind["est_time_sec"], "difficulty": blind["difficulty"],
+                                   "shock_factor": blind["shock_factor"], "techniques": techs(blind["techniques"]),
+                                   "anchors_compared": blind["anchors_compared"],
+                                   "recognized_source": blind["recognized_source"].strip(),
+                                   "confidence": blind["confidence"]},
+                         "denied_tools": info1["denied"] + info2["denied"],
+                         "turns": (info1["turns"] or 0) + (info2["turns"] or 0),
+                         "cost_usd_estimate": round((info1["cost_usd_estimate"] or 0) + (info2["cost_usd_estimate"] or 0), 4),
+                         "duration_sec": round(time.monotonic() - start)}}
+    return {**res, "outcome": "written", "record": record}
+
+
+def rating_due(p: dict, retry: bool = False) -> bool:
+    """Both novelty reviews are in, there is no current rating, and the runs have not failed too often."""
+    d = p.get("difficulty_review") or {}
+    if not review_ok(p)[0] or (d and not _stale(d, p)):
+        return False
+    return retry or _failed_runs(p, "difficulty_review") < MAX_REVIEW_FAILS
+
+
+def rating_ok(p: dict) -> tuple[bool, str]:
+    """A current, clean difficulty rating from its own session (not the author's or either reviewer's)."""
+    d = p.get("difficulty_review") or {}
+    if not d:
+        return False, "difficulty_review missing (`ibee review-run <id> --block difficulty_review`)"
+    run = d.get("runner") or {}
+    if run.get("audit") != "clean" or not UUID_RE.match(str(run.get("session_id") or "")) \
+            or run.get("brief") != "rater" or "blind" not in run:
+        return False, "difficulty_review has an incomplete or unclean runner record"
+    others = {p.get("author_session")} | {((p.get(b) or {}).get("runner") or {}).get("session_id")
+                                          for b in ("novelty_review", "final_audit")}
+    if run["session_id"] in others - {None, ""}:
+        return False, "the rater needs its own session, not the author's or a reviewer's"
+    if _stale(d, p):
+        return False, "difficulty_review rated a different statement/answer (content hash mismatch)"
+    return True, "ok"
+
+
+def calibrated_time(raw: float) -> tuple[float, bool]:
+    """(time, calibrated?) for a rater's raw est_time_sec: the fitted correction if there is one, else raw."""
+    if not CALIBRATION_FILE.exists():
+        return float(raw), False
+    c = json.loads(CALIBRATION_FILE.read_text())
+    return float(math.exp(c["alpha"]) * float(raw) ** c["beta"]), True
+
+
+def rating_disagreement(p: dict) -> list[str]:
+    """Where a current rating and the author's metadata disagree beyond the thresholds (empty if they agree)."""
+    d, m = p.get("difficulty_review") or {}, p.get("meta") or {}
+    if not d or _stale(d, p):
+        return []
+    out = []
+    t, cal = calibrated_time(d["est_time_sec"])
+    est = m.get("est_time_sec")
+    if isinstance(est, (int, float)) and est > 0 and not 1 / RATING_TIME_OFF <= t / est <= RATING_TIME_OFF:
+        out.append(f"time: rater {t:.0f}s{' (calibrated)' if cal else ' (raw, uncalibrated)'} vs meta {est}s")
+    dm = m.get("difficulty")
+    if isinstance(dm, (int, float)) and abs(d["difficulty"] - dm) >= RATING_D_OFF:
+        out.append(f"difficulty: rater D{d['difficulty']:g} vs meta D{dm:g}")
+    return out
+
+
+def rate_one(pid: str, args) -> str:
+    path = PROBLEMS / f"{pid}.yaml"
+    p = load(path)
+    ok, why = review_ok(p)
+    if not ok:
+        print(f"{pid}: difficulty_review needs both novelty reviews first ({why})", file=sys.stderr)
+        return "refused"
+    if not rating_due(p, args.retry):
+        d = p.get("difficulty_review") or {}
+        print(f"{pid}: " + ("already rated (a changed statement or answer voids the rating)" if d and not _stale(d, p)
+                            else f"difficulty_review: {MAX_REVIEW_FAILS} sealed runs were voided or invalid; find out "
+                                 f"why, then `ibee review-run {pid} --block difficulty_review --retry`"), file=sys.stderr)
+        return "refused"
+    h = content_hash(p)
+    attempt = {"block": "difficulty_review", "date": dt.datetime.now().isoformat(timespec="seconds"),
+               "content_hash": h}
+    try:
+        res = run_rating(p, args.effort, args.timeout_min, REVIEW_LOGS, f"{pid}-difficulty_review")
+    except ReviewStop as e:
+        q = load(path)
+        q.setdefault("review_attempts", []).append({**attempt, "outcome": "error", "reasons": [str(e)]})
+        save(path, q)
+        raise
+    attempt["session_id"] = res["session_id"]
+    q = load(path)
+    if res["outcome"] == "written" and content_hash(q) != h:
+        res = {**res, "outcome": "void", "reasons": ["the problem's statement or answer changed during the rating"]}
+    if res["outcome"] != "written":
+        q.setdefault("review_attempts", []).append({**attempt, "outcome": res["outcome"], "reasons": res["reasons"]})
+        save(path, q)
+        print(f"{pid}: difficulty_review {res['outcome'].upper()}: {'; '.join(res['reasons'])}", file=sys.stderr)
+        return res["outcome"]
+    q["difficulty_review"] = {"by": f"{ROLE_FOR['difficulty_review']}-{q.get('batch') or 'adhoc'}",
+                              **res["record"], "content_hash": h}
+    q.setdefault("review_attempts", []).append({**attempt, "outcome": "written"})
+    save(path, q)
+    r = res["record"]
+    flags = rating_disagreement(q)
+    print(f"{pid}: difficulty_review D{r['difficulty']:g}, {r['est_time_sec']}s, shock {r['shock_factor']}; blind "
+          f"answer {r['runner']['blind']['agreement']}; session {res['session_id'][:8]}"
+          + (f"; disagrees with meta: {'; '.join(flags)}" if flags else ""))
+    return "written"
+
+
 def _acquire_lock() -> Path:
     lock = sandbox_dir().with_name(sandbox_dir().name + ".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
@@ -1961,7 +2208,13 @@ def _acquire_lock() -> Path:
 
 
 def cmd_review_run(args):
-    if args.batch:
+    if args.batch and args.block == "difficulty_review":
+        b = load_batch(args.batch)
+        ids = [pid for _, _, pid, _, _ in slot_states(b)
+               if (PROBLEMS / f"{pid}.yaml").exists() and rating_due(load(PROBLEMS / f"{pid}.yaml"), args.retry)]
+        if not ids:
+            sys.exit(f"batch {args.batch} has no problem waiting for a difficulty rating")
+    elif args.batch:
         b = load_batch(args.batch)
         want = "review-1" if args.block == "novelty_review" else "review-2"
         ids = [pid for _, _, pid, st, why in slot_states(b)
@@ -2015,6 +2268,28 @@ def cmd_review_stats(_args):
         same = sum(a == b for a, b in pairs)
         print(f"reviewer scores: {same}/{len(pairs)} identical, mean |difference| "
               f"{sum(abs(a - b) for a, b in pairs) / len(pairs):.2f}")
+    rated = [p for p in all_problems() if (p.get("difficulty_review") or {}).get("runner")]
+    if rated:
+        ok = sum(rating_ok(p)[0] for p in rated)
+        rb = Counter(((p["difficulty_review"]["runner"].get("blind") or {}).get("agreement", "?")) for p in rated)
+        flagged = [(p["id"], rating_disagreement(p)) for p in rated]
+        flagged = [(pid, f) for pid, f in flagged if f]
+        logs = [math.log(calibrated_time(p["difficulty_review"]["est_time_sec"])[0] / p["meta"]["est_time_sec"])
+                for p in rated if isinstance((p.get("meta") or {}).get("est_time_sec"), (int, float))
+                and p["meta"]["est_time_sec"] > 0]
+        dd = [p["difficulty_review"]["difficulty"] - p["meta"]["difficulty"] for p in rated
+              if isinstance((p.get("meta") or {}).get("difficulty"), (int, float))]
+        print(f"difficulty ratings: {len(rated)} ({ok} current and clean); blind answer "
+              + ", ".join(f"{n} {k}" for k, n in rb.items())
+              + (f"; recognized {sum(bool(p['difficulty_review'].get('recognized_source')) for p in rated)}"))
+        if logs:
+            print(f"  rater time / meta time: median factor {math.exp(sorted(logs)[len(logs) // 2]):.2f}"
+                  + (" (raw: no calibration fitted yet)" if not CALIBRATION_FILE.exists() else ""))
+        if dd:
+            print(f"  rater D - meta D: mean {sum(dd) / len(dd):+.2f}, |diff| >= {RATING_D_OFF}: "
+                  f"{sum(abs(x) >= RATING_D_OFF for x in dd)}")
+        for pid, f in flagged:
+            print(f"  disagrees: {pid}: {'; '.join(f)}")
 
 
 # ---------------------------------------------------------------- render
@@ -2296,7 +2571,7 @@ def main(argv=None):
     s = sub.add_parser("review-run")
     s.add_argument("ids", nargs="*")
     s.add_argument("--batch", help="every problem in this batch that is waiting for the block")
-    s.add_argument("--block", required=True, choices=["novelty_review", "final_audit"])
+    s.add_argument("--block", required=True, choices=["novelty_review", "final_audit", "difficulty_review"])
     s.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     s.add_argument("--timeout-min", type=float, default=30, help="per phase of one review")
     s.add_argument("--retry", action="store_true", help="run a block whose sealed runs were voided twice")

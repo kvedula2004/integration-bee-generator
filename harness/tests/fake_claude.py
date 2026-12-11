@@ -3,7 +3,8 @@
 resume the session phase 1 created, records what each call saw, and prints stream-json events.
 
 Controlled by environment variables: FAKE_STATE (directory for sessions and calls.jsonl), FAKE_BLIND
-(blind answer), FAKE_VERDICT, FAKE_SCORE, FAKE_TOOL_1 / FAKE_TOOL_2 (a Bash command to report in that
+(blind answer), FAKE_VERDICT, FAKE_SCORE, FAKE_RATE_T / FAKE_RATE_D / FAKE_RECOGNIZED
+(the difficulty rater's time, D and recognized source), FAKE_TOOL_1 / FAKE_TOOL_2 (a Bash command to report in that
 phase), FAKE_API_KEY_SOURCE, FAKE_FAIL (phase number that errors) and FAKE_SECRET (a string that must
 not appear anywhere in the sandbox).
 """
@@ -64,7 +65,16 @@ events = [{"type": "system", "subtype": "init", "session_id": sid, "model": "cla
 if tool := os.environ.get(f"FAKE_TOOL_{phase}"):
     events.append({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "Bash", "input": {"command": tool}}]}})
-if phase == 1:
+rating = "est_time_sec" in json.loads(flag("--json-schema"))["properties"]  # the difficulty rater's schema
+rate = {"est_time_sec": int(os.environ.get("FAKE_RATE_T", "60")), "difficulty": float(os.environ.get("FAKE_RATE_D", "3")),
+        "shock_factor": 2, "techniques": "power-rule, linearity", "recognized_source": os.environ.get("FAKE_RECOGNIZED", ""),
+        "confidence": "medium"}
+if rating and phase == 1:
+    out = {"solved": True, "answer_latex": "blind", "answer_sympy": os.environ.get("FAKE_BLIND", "45/28"),
+           "route": "1. expand (10 s) 2. integrate (20 s)", **rate, "anchors_compared": "fake anchors"}
+elif rating:
+    out = {**rate, "revision_reason": os.environ.get("FAKE_REVISION", "")}
+elif phase == 1:
     out = {"solved": True, "answer_latex": "blind", "answer_sympy": os.environ.get("FAKE_BLIND", "45/28"),
            "method": "fake", "exact_match_search": "fake search", "notation_issues": ""}
 else:
