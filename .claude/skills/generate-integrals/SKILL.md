@@ -28,7 +28,17 @@ Goal: every saved problem is **novel**, prints a **single integral**, has an **e
    different reviewers, neither the author. The harness enforces this: without both a problem cannot
    reach `verified` and `render` refuses it. Full detail: `integral-construction` → House rules.
 
-## 0. Parse the request
+## How the workflow runs
+Code owns the order of steps. You start a batch, then loop: run `ibee next <batch>`, do exactly the one step it names, and run it again. Never skip ahead, reorder steps or do two phases at once; `next` derives each problem's state from the database, so it always knows what is left. If a session ends mid-batch, `ibee next` with no argument lists the open batches, and the loop resumes where it stopped.
+
+`ibee X` is short for `.venv/bin/python harness/ibee.py X`. `next` prints full commands.
+```bash
+ibee batch-start <name> --count N --audience <a> --flavor <f> [--format <fmt>] \
+    [--min-diff d] [--max-diff d] [--min-shock s] [--technique id ...] [--notes "..."]
+ibee next <name>            # add --json for a machine-readable plan
+```
+
+## 0. Parse the request and start the batch
 Pin down (ask only if genuinely ambiguous; otherwise use these defaults). These are labels on each problem, not positions in a test.
 
 | knob | default | values |
@@ -41,61 +51,53 @@ Pin down (ask only if genuinely ambiguous; otherwise use these defaults). These 
 | shock | any | 1–5, or a minimum |
 | techniques | spread / unspecified | IDs from integral-techniques |
 
-## 1. Load the knowledge skills
-Read the SKILL.md of: `integral-techniques`, `integral-construction`, `integral-difficulty`, `integral-timing`, `integral-shock-factor`, `integral-flavors`, `integral-audience-format`. Open their `references/` only for the flavor/level you need. Also read `.claude/skills/integral-feedback/references/lessons.md`, because accumulated user preferences override defaults. If `research/` or skill exemplars changed since the last run, refresh the novelty corpus with `ibee.py corpus`.
+Name the batch with lowercase letters, digits and hyphens (e.g. `mit-final-1210`). Each slot gets up to 3 attempts (`--max-attempts`): a rejected problem reopens its slot for a replacement, and a slot that runs out is reported as exhausted rather than retried forever.
 
-## 2. Check the database first
-```bash
-.venv/bin/python harness/ibee.py stats
-.venv/bin/python harness/ibee.py query --audience <a> --flavor <f> --min-diff <d-1> --max-diff <d+1>
-```
-Avoid exact matches of existing problems. Prefer techniques that are under-represented in `stats` unless the user asked for specific ones.
+## Phase guides
+`next` prints the phase, the ids it covers, the exact action and the commands. The guide for each phase:
 
-## 3. Draft
-For each problem, follow integral-construction: pick the core idea and an **elementary** target answer first, then **invent** the integrand from scratch (don't recall a famous integral and perturb it). Write out a full solution yourself before saving: if you can't solve it cleanly within the target time, it is mis-rated. For a batch, vary techniques and answer forms (don't make five π/4 problems), and aim for a high `novelty_score`.
+### write
+1. **First time in a batch, load the knowledge skills.** Read the SKILL.md of `integral-techniques`, `integral-construction`, `integral-difficulty`, `integral-timing`, `integral-shock-factor`, `integral-flavors` and `integral-audience-format`. Open their `references/` only for the flavor and level you need. Also read `.claude/skills/integral-feedback/references/lessons.md`, because accumulated user preferences override defaults. If `research/` or skill exemplars changed since the last run, refresh the novelty corpus with `ibee corpus`.
+2. **Check the database.** Run `ibee stats` and `ibee query --audience <a> --flavor <f> --min-diff <d-1> --max-diff <d+1>`. Avoid exact matches of existing problems. Prefer techniques that `stats` shows are under-represented unless the user asked for specific ones.
+3. **Reserve ids.** Run `ibee new --batch <name>` once per problem. It reserves the id in a slot and prints a skeleton with `author` and `batch` filled in. Never pick an id yourself.
+4. **Draft.** Follow integral-construction: pick the core idea and an **elementary** target answer first, then **invent** the integrand from scratch (don't recall a famous integral and perturb it). Write out a full solution before saving: if you can't solve it cleanly within the target time, it is mis-rated. Across a batch, vary techniques and answer forms (don't make five π/4 problems), and aim for a high `novelty_score`.
+5. **Save** `problems/<id>.yaml` for each reserved id. Fill every field, keep `status: draft`, and keep the `author` and `batch` lines from the skeleton. `meta.inspiration` names the technique or idea family, never a source problem.
 
-For large batches (≳15), you may split the writing across subagents by flavor/difficulty band, each given the same skill list and writing distinct id ranges; then review their output yourself.
+### verify
+Run the commands `next` prints (`verify` and `lint`). Review fails at this stage and `status` stays `draft`; that is expected.
 
-## 4. Save
-```bash
-.venv/bin/python harness/ibee.py new      # prints next id + skeleton
-```
-Write `problems/<id>.yaml` (one file per problem; ids must be unique — run `new` again after each save). Fill every field; `status: draft`; set `author:` (e.g. `claude-gen-<batch>`); `meta.inspiration` names the technique/idea family (never a source problem).
-
-## 5. Machine checks — mandatory
-```bash
-.venv/bin/python harness/ibee.py verify <ids...>
-.venv/bin/python harness/ibee.py lint <ids...>
-```
-At this stage REVIEW fails and `status` stays `draft`. Everything else must pass before review.
-- FAIL → the answer or the verification block is wrong. Re-derive; never "fix" by editing the answer to match quad without understanding why.
+### fix
+`next` lists each failure. Fix the problem, then run `next` again (it will ask for `verify`):
+- answer check FAIL → the answer or the verification block is wrong. Re-derive; never "fix" by editing the answer to match quad without understanding why.
 - ERROR → usually sympy syntax, a missing breakpoint, or a singular endpoint; fix the block.
 - UNSTABLE → floating point cannot check this problem at its printed size (see `references/verification.md` in `integral-construction`). Rewrite the block as `symbolic` or `family`, with a general-n proof in `solution`. Never shrink the domain or simplify the integrand to get a pass.
 - STATEMENT FAIL → the statement is a double/multiple or nested integral: redesign it as a single integral (the double integral may only appear in the solution).
-- ELEMENTARY FAIL → the answer uses a forbidden constant/function: redesign (change coefficients/bounds/kernel) until it is elementary.
+- ELEMENTARY FAIL → the answer uses a forbidden constant or function: redesign (change coefficients, bounds or kernel) until it is elementary.
 - NOVELTY BLOCK → read the match. If it is a real match, discard the integrand and design a new one.
-- NOVELTY WARN → read each listed match; if it is not an exact match, add a one-line `novelty_note:` and re-run; otherwise redesign.
-- `method: manual` only when numeric checking is impossible (say why in `verification.message`) — these stay `draft` until the user approves.
+- NOVELTY WARN → read each listed match; if none is an exact match, add a one-line `novelty_note:`; otherwise redesign.
+- review gate → a review block is invalid (usually hand-edited); a fresh reviewer redoes it.
+- `method: manual` only when numeric checking is impossible (say why in `verification.message`). These problems end the batch as `awaiting user`, because only the user can approve them.
 
-## 6. First independent review — mandatory
-Spawn a fresh `novelty-reviewer` subagent for every new problem, with `block: novelty_review` and `reviewer_id: claude-novelty-reviewer-<batch>`. Send the problem ids only, with no mention of any test, selection or earlier verdict.
+If a problem cannot be fixed, reject it with the command `next` prints; `settle` then reopens its slot. Fix problems only before review. Editing a statement or answer after a review voids that review. `settle` then moves the problem to a new id with no reviews, which costs the slot an attempt.
 
-## 7. Second independent review — mandatory
-Spawn another fresh `novelty-reviewer` subagent (a new agent, never the author or the step 6 reviewer) for every problem that passed step 6, with `block: final_audit` and `reviewer_id: claude-novelty-auditor-<batch>`. Reviewers disagree, so this is not a formality. It must not be told the first reviewer's result. The reviewers read problems through `ibee.py review-packet`, which hides other reviews, so they stay blind to each other.
+### review-1, review-2
+Spawn exactly one fresh `novelty-reviewer` subagent, with exactly the prompt `next` prints (ids, `reviewer_id`, `block`) and nothing else. Never mention a test, a selection or any earlier verdict. Never review a problem yourself, and never reuse a reviewer for the second review. The reviewers read problems through `ibee review-packet`, which hides other reviews, so they stay blind to each other. Reviewers disagree, so the second review is not a formality.
 
-## 8. Settle each problem
-```bash
-.venv/bin/python harness/ibee.py feedback <id> --status rejected --by <reviewer_id> --comment "<verdict and reason>"
-.venv/bin/python harness/ibee.py archive
-.venv/bin/python harness/ibee.py verify <ids...>     # survivors advance to verified
-```
-Reject and archive every `duplicate` or `flawed` problem, so the database holds only novel problems and the archive keeps the rest for the novelty check. Do not reject a problem for a low score: the score is recorded and stays with it. If a `duplicate` cites a source only from memory, or a `flawed` verdict means the reviewer could not confirm the answer, name it in your report, because those are judgments the user may want to overrule. A replacement is a new id, sent back through steps 4–7. Keep `--by` truthful: use `user` only for the user's own words.
+### settle
+Run `ibee settle <name>`. Code does the rest:
+- It rejects and archives every `duplicate` or `flawed` problem, records the reviewer's reason in the batch file, and reopens the slot.
+- It moves a problem that changed after review to a new id.
 
-## 9. Index and report
-```bash
-.venv/bin/python harness/ibee.py index
-```
-Report to the user a compact table: id, statement (LaTeX), difficulty, time, shock, novelty scores, techniques, verification status, but NOT answers/solutions unless asked (the user may want to try them). Say plainly which `verification` blocks do not evaluate the printed integrand (`family` and `expression` rewrites).
+Do not reject a problem for a low score: the score is recorded and stays with it. Keep `--by` truthful in any `feedback` you write: use `user` only for the user's own words.
+
+### finish
+Run `ibee batch-finish <name>`. It indexes the database and prints the report table. The table shows id, statement, difficulty, time, shock, both novelty scores, techniques and answer-check method; it gives no answers or solutions. Relay it to the user, and make sure the report says:
+- which slots are exhausted or `awaiting user`;
+- which problems were rejected and why;
+- any rejection flagged `[cites a source from memory]` or a `flawed` verdict where the reviewer could not confirm the answer, because the user may want to overrule those;
+- which answer checks do not evaluate the printed integrand (`family` and `expression` rewrites).
+
+Show answers only if asked.
 
 ## Privacy
 `problems/` and `tests_out/` are gitignored and must never be committed or pushed. Do not paste problems into external services, including web search during review.

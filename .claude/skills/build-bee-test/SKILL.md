@@ -9,7 +9,12 @@ description: Assemble an integration bee test or live-round set from problems al
 
 For a request to run in its own context, use the `test-builder` agent.
 
-## 1. Spec the test
+## How the workflow runs
+Code owns the order of steps. Pick a test name (lowercase, hyphens), then loop: run `ibee test-next <name>`, do the one step it names, and run it again until it says `complete` or the step needs the user. `ibee X` is short for `.venv/bin/python harness/ibee.py X`. `test-next` only reads; it never changes a problem or a test.
+
+The phases are: `spec` (write the test file), `select` (fix the problem list), `render`, `inspect` (check the PDF and report), and `complete`.
+
+## spec
 Decide (from the request; defaults from `integral-audience-format` and `integral-timing`):
 - **audience** and **flavor**
 - **format**: `written` (qualifier, numbered list) or `live` (one integral per projected page)
@@ -19,43 +24,43 @@ Decide (from the request; defaults from `integral-audience-format` and `integral
 - **variety**: no two problems share both idea family and integrand family
 - **novelty**: mean `final_audit.novelty_score` targets ≥ 3.5
 
-## 2. Select
+Then select:
 ```bash
 .venv/bin/python harness/ibee.py query --audience college --flavor mit --min-diff 3 --max-diff 6 --status verified --status approved --unused
 ```
-Only `verified` and `approved` problems are eligible, and `query` shows each one's novelty score as `n1`–`n5`. Prefer `approved` > `verified`, and prefer higher scores when two problems fit a slot equally well. When the ramp and the novelty target conflict, keep a usable ramp and report the shortfall. Never use a `draft` or `rejected` problem. Check total `est_time_sec` against the blueprint's budget (without a blueprint, sum ≲ 60–80% of allotted time for the median strong contestant to finish the bulk).
+Only `verified` and `approved` problems are eligible, and `query` shows each one's novelty score as `n1`–`n5`. Prefer `approved` > `verified`, and prefer higher scores when two problems fit a slot equally well. When the ramp and the novelty target conflict, keep a usable ramp and report the shortfall. Check total `est_time_sec` against the blueprint's budget (without a blueprint, sum ≲ 60–80% of allotted time for the median strong contestant to finish the bulk).
 
 If the database cannot fill the test, stop. Say how many slots are missing and what each needs (audience, flavor, format, difficulty, technique). Creating problems is a separate request for the user to make. Do not pad with drafts or weaken the spec without saying so.
 
-## 3. Save the test
-`problems/tests/<name>.yaml`:
+Save `problems/tests/<name>.yaml`:
 ```yaml
 title: Spring Integration Bee — Qualifying Test
 subtitle: 20 problems, 20 minutes
-style: written            # written | live
+style: written            # written | live | calibration: what `render <name>` produces
 audience: college
 flavor: mit
 problems: [ib-0012, ib-0003, ...]   # in presentation order
 spares: [ib-0040]                    # live rounds: tiebreak/replacement (rendered as backup slides)
 notes: difficulty ramp 2→8; 2 shock problems (#9, #17)
 ```
-Then check it:
-```bash
-.venv/bin/python harness/ibee.py test-stats <name>
-```
-`not ready` must say `none`; it covers spares too. If it lists a problem, replace that problem; do not try to repair it here.
 
-## 4. Render
-```bash
-.venv/bin/python harness/ibee.py render <name>                 # problems, then answers+solutions at end
-.venv/bin/python harness/ibee.py render <name> --style live    # projector deck, key at end
-.venv/bin/python harness/ibee.py render <name> --style calibration  # problems, blind rating sheet, then key + labels;
-                                                               # also writes tests_out/<name>/<name>-feedback.yaml to fill in
-# options: --no-solutions (answers only), --no-meta (hide metadata in key), --tex-only, --mark-used
-```
-A live deck shows the spares after the main problems, behind a "Backup problems" divider, as Backup 1, 2, …, and keys them in a separate section after the main key. Written and calibration renders leave spares out. `--mark-used` marks the main problems only.
+## select
+`test-next` lists every listed problem that is missing, listed twice or not ready, with the reason. Replace each one in the test file with a ready problem; never repair a problem here. Spares are checked too.
 
-Output goes to `tests_out/<test-name>/` (one folder per test: PDF, .tex, feedback sheet; gitignored). Inspect the PDF (e.g. `pdftoppm -r 60 -png` a page and view it) for overfull formulas before handing it over. Only pass `--mark-used` when the user confirms the test will actually be used. Do not pass `--force`.
+## render
+Run `ibee test-stats <name>` and compare its figures with the budget, the novelty target and any blueprint quotas. Then run `ibee render <name>`. Each style puts the answers and solutions at the end:
+- `written` → the problems, then the key.
+- `live` → a projector deck, one integral per page. The spares come after the main problems, behind a "Backup problems" divider, as Backup 1, 2, …, and are keyed in their own section.
+- `calibration` → the problems, a blind rating sheet, then the key with labels. It also writes `tests_out/<name>/<name>-feedback.yaml` for the user to fill in.
 
-## 5. Report
-Give: path to PDF, problem list with difficulty/time/shock/novelty (no answers), and the `test-stats` figures against budget, the novelty target and any blueprint quotas, with every shortfall stated plainly.
+Written and calibration renders leave the spares out. Options: `--no-solutions` (answers only), `--no-meta` (hide metadata in the key). Never pass `--force`.
+
+Output goes to `tests_out/<name>/`, which is gitignored. A render records what it was built from, so `test-next` asks for a new render after any change to the test file or its problems.
+
+## inspect
+Inspect every page of the PDF (e.g. `pdftoppm -r 60 -png`, then view the pages) for overfull formulas. Then report to the user:
+- the path to the PDF;
+- the problem list with difficulty, time, shock and novelty, without answers;
+- the `test-stats` figures against the budget, the novelty target and any blueprint quotas, with every shortfall stated plainly.
+
+Then ask whether the test will actually be used. Only after the user confirms, run `ibee render <name> --mark-used`; it marks the main problems only. Marking used does not make the PDF stale.

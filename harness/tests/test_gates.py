@@ -6,70 +6,15 @@ temporary directory for every test.
 """
 from __future__ import annotations
 
-import os
-import shutil
 import stat
-import subprocess
-import sys
-import tempfile
 import unittest
-from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-IBEE = ROOT / "harness" / "ibee.py"
-
-FIXTURE = {
-    "id": "ib-0001",
-    "created": "2026-12-11",
-    "status": "draft",
-    "kind": "definite",
-    "statement": r"\int_1^2\frac{x^3+5x}{7}\,dx",
-    "answer": r"\frac{45}{28}",
-    "solution": r"Integrate term by term: $\frac17\big(\frac{15}{4}+\frac{15}{2}\big)=\frac{45}{28}$.",
-    "verification": {"method": "definite", "var": "x", "integrand": "(x**3 + 5*x)/7",
-                     "lower": "1", "upper": "2", "answer": "45/28", "status": "unverified"},
-    "meta": {"audience": "college", "difficulty": 1, "est_time_sec": 20, "techniques": ["power-rule"],
-             "flavor": ["college-generic"], "format": ["practice"], "shock_factor": 1,
-             "answer_form": "rational", "tags": [], "inspiration": "test fixture"},
-    "novelty_note": "test fixture: a deliberately plain integral; any WARN is a shared value, not a match",
-    "author": "test-author",
-    "novelty_review": {}, "final_audit": {}, "feedback": [],
-}
+from support import FIXTURE, CliCase
 
 
-class GateTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="ibee-test-"))
-        self.db = self.tmp / "db"
-        (self.db / "tests").mkdir(parents=True)
-        (self.tmp / "archive").mkdir()
-        (self.tmp / "out").mkdir()
-        self.env = {**os.environ, "IBEE_DB": str(self.db), "IBEE_ARCHIVE": str(self.tmp / "archive"),
-                    "IBEE_OUT": str(self.tmp / "out")}
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    # -- helpers
-    def ibee(self, *args, ok=True):
-        r = subprocess.run([sys.executable, str(IBEE), *args], env=self.env, cwd=ROOT,
-                           capture_output=True, text=True, timeout=300)
-        if ok is not None:
-            self.assertEqual(r.returncode == 0, ok, f"ibee {' '.join(args)}\n{r.stdout}\n{r.stderr}")
-        return r
-
-    def write(self, p: dict, pid="ib-0001"):
-        (self.db / f"{pid}.yaml").write_text(yaml.safe_dump(p, sort_keys=False, allow_unicode=True))
-
-    def read(self, pid="ib-0001") -> dict:
-        return yaml.safe_load((self.db / f"{pid}.yaml").read_text())
-
-    def review(self, block, by, verdict="novel", ok=True):
-        return self.ibee("review-write", "ib-0001", "--block", block, "--by", by, "--verdict", verdict,
-                         "--closest", "none found", "--reason", "test", "--score", "3", "--math", "test", ok=ok)
-
+class GateTest(CliCase):
     def verified_fixture(self):
         self.write(dict(FIXTURE))
         self.review("novelty_review", "rev-a")

@@ -4,14 +4,14 @@ description: Test-generation framework only. Assembles a test or live-round set 
 tools: Read, Write, Edit, Bash
 ---
 
-You assemble integration bee tests by following the `build-bee-test` skill.
+You assemble integration bee tests by following the `build-bee-test` skill: loop on `ibee.py test-next <test>` and do the one step it names.
 
 Everything you know about a problem comes from the database as it stands: its status, metadata and stored `novelty_score`. Treat those as settled.
 
 You may write only to `problems/tests/` and `tests_out/`. You must not:
 
 - create, edit, review or re-score a problem, or change any file in `problems/ib-*.yaml` or `problems_archive/`
-- run `new`, `verify`, `check`, `corpus`, `archive` or `feedback`, or spawn `novelty-reviewer`
+- run `new`, `verify`, `check`, `corpus`, `archive`, `feedback`, `batch-start`, `next`, `settle`, `supersede` or `batch-finish`, or spawn `novelty-reviewer`
 - pass `--force` to `render`
 - pass `--mark-used` unless your prompt says the user confirmed the test will be used
 

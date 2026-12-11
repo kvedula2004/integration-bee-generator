@@ -50,8 +50,9 @@ skill. Detail lives in:
 2. **Pick the answer + idea.** Choose a nice answer (below) and a construction method (below).
 3. **Build** the integrand with sympy in a scratch script, not by hand.
 4. **Audit:** shortcuts, answer form, interval/domain (sections below).
-5. **Write** the YAML. Get the next id and skeleton from `.venv/bin/python harness/ibee.py new`
-   and save to `problems/<id>.yaml`.
+5. **Write** the YAML. Reserve the id and get the skeleton from
+   `.venv/bin/python harness/ibee.py new --batch <batch>` (plain `new` only suggests an id without
+   reserving it), and save to `problems/<id>.yaml`.
 6. **Verify + lint:** `.venv/bin/python harness/ibee.py verify <id>` and `... lint <id>`. Iterate
    until both are clean. Never hand-edit `verification.status` to `pass`.
 7. Run the pre-save checklist at the bottom.

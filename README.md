@@ -7,6 +7,8 @@ There are two independent frameworks, linked only by the problem database:
 - **Question creation**: `/generate-integrals 10 college mit live-middle` writes original problems with difficulty, time, techniques, flavor, format and shock-factor metadata. Answers are checked numerically with mpmath, or symbolically when an integral is too unstable to evaluate at its printed size. Two independent novelty reviews run as each batch is created. `/integral-feedback` stores ratings and observed difficulty/time on each problem and feeds them back into generation.
 - **Test generation**: `/build-bee-test` assembles written qualifiers or live-round projector decks from reviewed problems and renders LaTeX/PDF, answers and solutions at the end. It never creates or reviews problems.
 
+Each workflow is a loop on a step machine in code: `ibee.py next <batch>`, `next --feedback` and `test-next <test>` derive state from the database and name the one next step, so the order of steps, retries and the review gates do not depend on a prompt being followed. `.venv/bin/python -m unittest discover -s harness/tests` runs the gate and workflow tests against a throwaway database.
+
 The problem database (`problems/`), rejected problems (`problems_archive/`) and rendered tests (`tests_out/`) are kept local and private (gitignored).
 
 Setup:
