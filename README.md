@@ -9,11 +9,14 @@ There are two independent frameworks, linked only by the problem database:
 
 Each workflow is a loop on a step machine in code: `ibee.py next <batch>`, `next --feedback` and `test-next <test>` derive state from the database and name the one next step, so the order of steps, retries and the review gates do not depend on a prompt being followed. `.venv/bin/python -m unittest discover -s harness/tests` runs the gate and workflow tests against a throwaway database.
 
-The problem database (`problems/`), rejected problems (`problems_archive/`) and rendered tests (`tests_out/`) are kept local and private (gitignored).
+The problem database (`problems/`), rejected problems (`problems_archive/`), rendered tests (`tests_out/`) and calibration data (`calibration/`) are kept local and private (gitignored).
+
+**Difficulty calibration** (`harness/calib.py`, optional): builds a private dataset of how often MIT Integration Bee players (2023–2026) solved each live integral within its time limit, from the official round PDFs and the recordings' captions (never the video). The recordings show who solved each integral, not when: every integral runs its full limit and is judged afterwards.
 
 Setup:
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # plus a TeX distribution with latexmk
 .venv/bin/python harness/ibee.py --help
+.venv/bin/pip install -r requirements-calib.txt                      # only for harness/calib.py
 ```
 See `CLAUDE.md` for layout and `research/` for the source research behind the skills.
