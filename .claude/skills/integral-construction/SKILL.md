@@ -33,7 +33,7 @@ description: How to build new, original integration bee problems and save them s
 >    `harness/known_corpus.json` and the database, **and** two independent reviews at creation,
 >    `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, by two
 >    different reviewers, neither the `author`. A problem that fails any of them cannot reach
->    `verified` and `render` refuses it. See the `novelty-reviewer` agent.
+>    `verified` and `render` refuses it. The reviewers' briefs are in `harness/briefs/`.
 
 You **build** problems backwards. Choose the answer and the key idea first, then disguise them.
 Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`
@@ -165,8 +165,8 @@ Fubini swap). `verify` reports STATEMENT FAIL on a banned statement.
 - **Do reuse ideas, not integrands.** "Uses King's property" is fine; "the √sin/(√sin+√cos) integral
   with 2026 instead of ½" is not. Sharing a trick, or a trick and an answer value, with a known problem
   is allowed when the problem itself is different.
-- **Aim for a high `novelty_score`.** Reviewers score every problem from 1 to 5 (`novelty-reviewer`
-  agent). A familiar idea is allowed but scores low, and a low score makes a problem less useful later.
+- **Aim for a high `novelty_score`.** Reviewers score every problem from 1 to 5 (scale in
+  `harness/briefs/common.md`). A familiar idea is allowed but scores low, and a low score makes a problem less useful later.
   Scores rise with an unusual mechanism or a combination that forces real restructuring.
 - **Familiar templates.** These are allowed unless one is an exact match of a specific known problem,
   but generators reach for them by reflex and they score 1 or 2. Prefer something else:

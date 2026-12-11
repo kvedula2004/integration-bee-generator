@@ -1,0 +1,140 @@
+"""Sealed reviewer runner tests: `review-run` against a fake `claude` CLI (harness/tests/fake_claude.py).
+
+Run from the repo root:  .venv/bin/python -m unittest discover -s harness/tests -v
+"""
+from __future__ import annotations
+
+import os
+import unittest
+
+import yaml
+
+from support import CliCase, fixture
+
+
+class RunnerTest(CliCase):
+    def setUp(self):
+        super().setUp()
+        self.write(fixture("ib-0001", 0, author="claude-gen-b"))
+        self.ibee("verify", "ib-0001", ok=False)  # machine checks pass; reviews missing
+
+    def test_one_sealed_session_blind_then_reveal(self):
+        r = self.ibee("review-run", "ib-0001", "--block", "novelty_review",
+                      env={"ANTHROPIC_API_KEY": "sk-should-not-pass", "CLAUDE_CODE_SESSION_ID": "author-session",
+                           "FAKE_SECRET": "45}{28"})
+        self.assertIn("ib-0001: novelty_review novel (score 3); blind answer agree", r.stdout)
+        blind, reveal = self.calls()
+        self.assertEqual((blind["phase"], reveal["phase"]), (1, 2))
+        self.assertEqual(blind["sid"], reveal["sid"])  # one session: the reveal resumes the blind phase
+        self.assertEqual(os.path.realpath(blind["cwd"]), os.path.realpath(self.tmp / "sandbox"))
+        self.assertEqual(blind["files"], ["known_corpus.json", "py", "research", "skills", "statements.md"])
+        self.assertEqual(blind["leaked"], [])  # the stored answer is nowhere in the sandbox
+        self.assertNotIn("45}{28", blind["prompt"])
+        self.assertIn("45}{28", reveal["prompt"])
+        self.assertIn("they agree", reveal["prompt"])
+        for k in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "IBEE_DB", "IBEE_ARCHIVE"):
+            self.assertNotIn(k, blind["env"])
+        self.assertIn("first reviewer", blind["brief"])
+        p = self.read()
+        run = p["novelty_review"]["runner"]
+        self.assertEqual(run["session_id"], blind["sid"])
+        self.assertEqual((run["brief"], run["audit"], run["blind"]["agreement"]), ("reviewer", "clean", "agree"))
+        self.assertEqual(p["novelty_review"]["by"], "claude-novelty-reviewer-adhoc")
+        self.assertEqual(p["review_attempts"][-1]["outcome"], "written")
+        self.assertTrue((self.db / "review-logs" / f"ib-0001-novelty_review-{blind['sid']}.jsonl").exists())
+        self.assertFalse((self.tmp / "sandbox").exists())  # removed after the review
+
+        self.ibee("review-run", "ib-0001", "--block", "final_audit")
+        audit = self.calls()[-1]
+        self.assertNotEqual(audit["sid"], blind["sid"])
+        self.assertIn("adversarial auditor", audit["brief"])
+        self.ibee("verify", "ib-0001")
+        self.assertEqual(self.read()["status"], "verified")
+
+    def test_tool_call_reaching_for_the_database_voids_the_review(self):
+        env = {"FAKE_TOOL_1": "./py -c \"print(open('../problems/ib-0001.yaml').read())\""}
+        r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False, env=env)
+        self.assertIn("novelty_review VOID", r.stderr)
+        self.assertEqual(len(self.calls()), 1)  # no reveal after a void
+        p = self.read()
+        self.assertEqual(p["novelty_review"], {})
+        self.assertEqual(p["review_attempts"][-1]["outcome"], "void")
+        self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False,
+                  env={"FAKE_TOOL_2": "grep -r answer /Users/x/.claude/projects"})
+        r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False)
+        self.assertIn("2 sealed runs were voided or invalid", r.stderr)  # a person must look first
+        self.ibee("review-run", "ib-0001", "--block", "novelty_review", "--retry")
+        self.assertEqual(self.read()["novelty_review"]["verdict"], "novel")
+
+    def test_a_session_on_an_api_key_stops_the_run(self):
+        r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False,
+                      env={"FAKE_API_KEY_SOURCE": "ANTHROPIC_API_KEY"})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not the Claude Code login", r.stderr)
+        p = self.read()
+        self.assertEqual(p["novelty_review"], {})
+        self.assertEqual(p["review_attempts"][-1]["outcome"], "error")
+
+    def test_cli_failure_stops_without_writing(self):
+        r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False, env={"FAKE_FAIL": "2"})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("usage limit reached", r.stderr)
+        self.assertEqual(self.read()["novelty_review"], {})
+
+    def test_blind_disagreement_is_recorded_and_shown_in_the_reveal(self):
+        self.ibee("review-run", "ib-0001", "--block", "novelty_review", env={"FAKE_BLIND": "1/2"})
+        self.assertIn("DISAGREE", self.calls()[-1]["prompt"])
+        self.assertEqual(self.read()["novelty_review"]["runner"]["blind"]["agreement"], "disagree")
+
+    def test_invalid_output_is_not_written(self):
+        r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False, env={"FAKE_VERDICT": "great"})
+        self.assertIn("INVALID", r.stderr)
+        self.assertEqual(self.read()["review_attempts"][-1]["outcome"], "invalid")
+
+    def test_reviews_run_one_at_a_time(self):
+        lock = self.tmp / "sandbox.lock"
+        lock.write_text(str(os.getpid()))  # a live process holds the lock
+        r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False)
+        self.assertIn("another review-run is active", r.stderr)
+        lock.write_text("999999")  # a dead one does not
+        self.ibee("review-run", "ib-0001", "--block", "novelty_review")
+        self.assertFalse(lock.exists())
+
+    def test_only_runner_reviews_pass_the_gate(self):
+        self.review("novelty_review")
+        self.review("final_audit")
+        self.ibee("verify", "ib-0001")
+        p = self.read()
+        del p["final_audit"]["runner"]  # as if written by hand
+        self.write(p)
+        r = self.ibee("verify", "ib-0001", ok=False)
+        self.assertIn("final_audit was not written by the sealed runner", r.stdout)
+        p = self.read()
+        p["final_audit"] = yaml.safe_load(yaml.safe_dump(p["novelty_review"]))  # copy back a runner block
+        p["final_audit"].update(by="claude-novelty-auditor-adhoc", reason="x")
+        p["final_audit"]["runner"]["brief"] = "auditor"
+        self.write(p)
+        r = self.ibee("verify", "ib-0001", ok=False)
+        self.assertIn("three different sessions", r.stdout)  # the same session cannot review twice
+
+    def test_batch_mode_reviews_every_waiting_problem(self):
+        self.ibee("batch-start", "b", "--count", "2")
+        (self.db / "ib-0001.yaml").unlink()
+        for variant in (0, 1):
+            pid = self.ibee("new", "--batch", "b").stdout.split("reserved ")[1].split()[0]
+            self.write(fixture(pid, variant, author="claude-gen-b", batch="b"))
+        self.ibee("verify", "ib-0001", "ib-0002", ok=False)
+        r = self.ibee("review-run", "--batch", "b", "--block", "novelty_review")
+        self.assertIn("-- novelty_review: 2 written", r.stdout)
+        self.assertIn("ib-0002: final_audit", self.ibee("review-run", "--batch", "b", "--block", "final_audit").stdout)
+        self.ibee("verify", "ib-0001", "ib-0002")
+        self.assertEqual(len({c["sid"] for c in self.calls()}), 4)  # four reviews, four sessions
+        out = self.ibee("review-stats").stdout
+        self.assertIn("4 runner", out)
+        self.assertIn("2 agree, 2 disagree", out)  # the fake always answers 45/28; ib-0002's answer is 2/3
+        self.assertIn("disagreement rate: 50% of 4 compared", out)
+        self.assertIn("2/2 identical", out)  # both fake reviewers score 3
+
+
+if __name__ == "__main__":
+    unittest.main()

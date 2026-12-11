@@ -75,13 +75,26 @@ Run the commands `next` prints (`verify` and `lint`). Review fails at this stage
 - ELEMENTARY FAIL → the answer uses a forbidden constant or function: redesign (change coefficients, bounds or kernel) until it is elementary.
 - NOVELTY BLOCK → read the match. If it is a real match, discard the integrand and design a new one.
 - NOVELTY WARN → read each listed match; if none is an exact match, add a one-line `novelty_note:`; otherwise redesign.
-- review gate → a review block is invalid (usually hand-edited); a fresh reviewer redoes it.
+- review gate → a review block is invalid (usually hand-edited, or not written by `review-run`). Clear the block (`{}`) and let `next` run the sealed review again.
+- review-stuck → see review-1, review-2 above.
 - `method: manual` only when numeric checking is impossible (say why in `verification.message`). These problems end the batch as `awaiting user`, because only the user can approve them.
 
 If a problem cannot be fixed, reject it with the command `next` prints; `settle` then reopens its slot. Fix problems only before review. Editing a statement or answer after a review voids that review. `settle` then moves the problem to a new id with no reviews, which costs the slot an attempt.
 
 ### review-1, review-2
-Spawn exactly one fresh `novelty-reviewer` subagent, with exactly the prompt `next` prints (ids, `reviewer_id`, `block`) and nothing else. Never mention a test, a selection or any earlier verdict. Never review a problem yourself, and never reuse a reviewer for the second review. The reviewers read problems through `ibee review-packet`, which hides other reviews, so they stay blind to each other. Reviewers disagree, so the second review is not a formality.
+Run the command `next` prints (`ibee review-run --batch <name> --block novelty_review`, then `--block final_audit` in the next phase). Run it in the background and wait for it to finish, because each problem takes minutes. You never review a problem, and you never spawn a reviewer. Code does the rest:
+- It starts one fresh headless Claude Code session per problem, sealed in a scratch directory that holds no answers, reviews or logs.
+- The session solves the problem blind, and code records that answer.
+- Code resumes the same session with the stored answer and solution, and the session gives its verdict.
+- Code audits every tool call and writes the review block.
+
+The second review uses an adversarial auditor brief and never sees the first.
+
+Outcomes:
+- **VOID**: a tool call reached for the database. The review is not written; `next` asks for it again.
+- **Stuck**: after two voided or invalid runs, the problem goes to `fix` so a person can read `problems/review-logs/` before `--retry`.
+- **Stopped (exit 2)**: the CLI failed, a session timed out, or the usage limit was hit. Reviews already written stay. Run the same command again later.
+- **Not on the login**: if a session authenticated with anything but the Claude Code login, the run refuses to continue.
 
 ### settle
 Run `ibee settle <name>`. Code does the rest:

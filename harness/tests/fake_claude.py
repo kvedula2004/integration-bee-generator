@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Stand-in for `claude -p` in tests. It refuses a call without the sealing flags, requires phase 2 to
+resume the session phase 1 created, records what each call saw, and prints stream-json events.
+
+Controlled by environment variables: FAKE_STATE (directory for sessions and calls.jsonl), FAKE_BLIND
+(blind answer), FAKE_VERDICT, FAKE_SCORE, FAKE_TOOL_1 / FAKE_TOOL_2 (a Bash command to report in that
+phase), FAKE_API_KEY_SOURCE, FAKE_FAIL (phase number that errors) and FAKE_SECRET (a string that must
+not appear anywhere in the sandbox).
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+state = Path(os.environ["FAKE_STATE"])
+state.mkdir(parents=True, exist_ok=True)
+
+
+def flag(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+def die(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(3)
+
+
+for f in ("-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--verbose"):
+    if f not in args:
+        die(f"fake claude: missing {f}")
+for name, want in (("--model", "claude-opus-5-5"), ("--output-format", "stream-json"),
+                   ("--permission-mode", "dontAsk"), ("--tools", "Read,Grep,Glob,Bash")):
+    if flag(name) != want:
+        die(f"fake claude: {name} is {flag(name)!r}, expected {want!r}")
+if not flag("--append-system-prompt") or not flag("--json-schema"):
+    die("fake claude: no brief or schema")
+
+resume = "--resume" in args
+sid = flag("--resume") if resume else flag("--session-id")
+sess = state / f"{sid}.session"
+if resume and not sess.exists():
+    die(f"fake claude: no session {sid} to resume")
+if not resume and sess.exists():
+    die(f"fake claude: session {sid} already exists")
+sess.write_text("x")
+phase = 2 if resume else 1
+
+prompt = sys.stdin.read()
+secret = os.environ.get("FAKE_SECRET")
+leaked = []
+if secret:
+    for path in Path(".").rglob("*"):
+        if path.is_file() and secret in path.read_text(errors="ignore"):
+            leaked.append(str(path))
+with open(state / "calls.jsonl", "a") as f:
+    f.write(json.dumps({"phase": phase, "sid": sid, "cwd": os.getcwd(), "env": sorted(os.environ),
+                        "prompt": prompt, "brief": flag("--append-system-prompt"),
+                        "files": sorted(os.listdir(".")), "leaked": leaked}) + "\n")
+
+events = [{"type": "system", "subtype": "init", "session_id": sid, "model": "claude-opus-5-5",
+           "tools": ["Bash", "Glob", "Grep", "Read", "StructuredOutput"],
+           "apiKeySource": os.environ.get("FAKE_API_KEY_SOURCE", "none"), "claude_code_version": "fake"}]
+if tool := os.environ.get(f"FAKE_TOOL_{phase}"):
+    events.append({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": tool}}]}})
+if phase == 1:
+    out = {"solved": True, "answer_latex": "blind", "answer_sympy": os.environ.get("FAKE_BLIND", "45/28"),
+           "method": "fake", "exact_match_search": "fake search", "notation_issues": ""}
+else:
+    out = {"verdict": os.environ.get("FAKE_VERDICT", "novel"), "novelty_score": int(os.environ.get("FAKE_SCORE", "3")),
+           "closest_known": "none found", "closest_from_memory": False, "reason": "fake reason",
+           "math_check": "fake check", "blind_vs_stored": "fake"}
+failed = os.environ.get("FAKE_FAIL") == str(phase)
+events.append({"type": "result", "subtype": "error" if failed else "success", "is_error": failed,
+               "result": "usage limit reached" if failed else "", "session_id": sid,
+               "structured_output": None if failed else out, "num_turns": 2, "total_cost_usd": 0.01,
+               "permission_denials": []})
+for e in events:
+    print(json.dumps(e))
+sys.exit(1 if failed else 0)
