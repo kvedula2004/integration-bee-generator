@@ -12,6 +12,7 @@ Claude Code harness for generating, collating, verifying, rendering and getting 
 - `problems_archive/` — **private** rejected (exact-match / flawed) problems moved out of the database by `ibee.py archive`; still used by the novelty check.
 - `tests_out/<test>/` — **private** rendered output, one folder per test (`<test>.pdf`, `.tex`, `<test>-feedback.yaml`). PDFs are built in a scratch dir, validated, then swapped in atomically.
 - `harness/calib.py` — difficulty calibration data: which MIT Integration Bee players (2023–2026) solved each live integral within its limit, from the official round PDFs and the recordings' captions (`calib status` names the next step). Optional deps: `requirements-calib.txt`.
+- `harness/calib_fit.py` — Bayesian probit item-response fit (Gibbs sampler) behind `calib report`, which compares the rubric anchors' D and T with observed solve rates on 2023–2025 only. 2026 is the held-out test: never fit, shown or used for skill edits before the one-shot eval.
 - `calibration/` — **private** calibration data (PDFs, captions until `calib purge`, transcribed problems, anonymous outcomes). Player names are salted hashes; the name map lives in `calibration/names.yaml` only until `purge`.
 - `research/` — source research on real bees (MIT, UK, high school, US college, AoPS Kaizo, technique taxonomy).
 - `.claude/skills/` and `.claude/agents/` — split into the two frameworks below.

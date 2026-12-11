@@ -18,6 +18,7 @@ Steps (each one is resumable; `status` says what is next):
   outcomes    read each video's captions in a headless session: which problem, who played, who was right
   check       consistency gates over problems and outcomes (counts, bracket, rosters, limits)
   spotcheck   random integrals with timestamped links, for a person to confirm by listening
+  report      fit the training years (2023-2025) and compare the rubric anchors with what happened
   purge       delete captions, chapter lists and the private name map (keeps PDFs and anonymous data)
   status      progress of every step
 
@@ -33,6 +34,7 @@ import datetime as dt
 import hashlib
 import html
 import json
+import math
 import os
 import random
 import re
@@ -1073,6 +1075,230 @@ def cmd_purge(args):
     print("removed captions, chapter lists and the name map; kept PDFs, problems and anonymous outcomes")
 
 
+# ---------------------------------------------------------------- report (Part 2: what the data says)
+ANCHOR_FILES = {
+    "research": ROOT / "research" / "mit-integration-bee.md",
+    "integral-difficulty": ROOT / ".claude" / "skills" / "integral-difficulty" / "references" / "anchors.md",
+    "integral-timing": ROOT / ".claude" / "skills" / "integral-timing" / "references" / "anchors.md",
+    "integral-shock-factor": ROOT / ".claude" / "skills" / "integral-shock-factor" / "references" / "anchors.md",
+    "integral-flavors": ROOT / ".claude" / "skills" / "integral-flavors" / "references" / "mit.md",
+}
+LABEL = re.compile(r"(?<!\d)(20(?:2[3-6]))\s+(RS|QF|SF|Finals?|F)\s*(?:(\d+)\s*(?=P|-?TB))?\s*-?\s*(TB|P)?\s*(\d+)")
+TRAIN_YEARS = (2023, 2024, 2025)  # 2026 is the held-out test: never fitted or shown before the one-shot eval
+REPORT = CALIB / "report.md"
+
+
+def label_id(text: str) -> str | None:
+    """'2024 QF2P2' -> mit-2024-QF2-P2; '2025 Finals P2' / '2025 F2' -> mit-2025-F-P2; '2024 QF-TB2' -> TB."""
+    m = LABEL.search(text)
+    if not m:
+        return None
+    year, rnd, match, kind, num = m.groups()
+    rnd = "F" if rnd.startswith("F") else rnd
+    return f"mit-{year}-{rnd}{match or ''}-{kind or 'P'}{num}"
+
+
+def _d_value(text: str) -> float | None:
+    m = re.search(r"\bD(\d+)(?:\s*[–-]\s*(\d+))?\b", text.replace("*", ""))
+    return None if not m else (float(m.group(1)) + float(m.group(2) or m.group(1))) / 2
+
+
+def _t_value(text: str) -> float | None:
+    m = re.search(r"(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?\s*(s|min)\b", text.replace("*", ""))
+    if not m:
+        return None
+    lo, hi = float(m.group(1)), float(m.group(2) or m.group(1))
+    return math.sqrt(lo * hi) * (60 if m.group(3) == "min" else 1)
+
+
+def anchors() -> list[dict]:
+    """Every MIT live-round problem (2023-2026) that the research bank or a skill file rates with D or T."""
+    out = []
+    for source, path in ANCHOR_FILES.items():
+        if not path.exists():
+            continue
+        for line in path.read_text().splitlines():
+            if source == "research":  # | # | Year/Rd | Problem | Answer | Technique | D | T | Key idea | ✓ |
+                cells = [c.strip() for c in line.split("|")]
+                if len(cells) < 9 or not re.fullmatch(r"\d+", cells[1]) or not label_id(cells[2]):
+                    continue
+                pid, d, t = label_id(cells[2]), _d_value("D" + cells[6]), _t_value(cells[7])
+                label = cells[2]
+            elif source == "integral-flavors":  # | Source | Problem | Answer | D |
+                cells = [c.strip() for c in line.split("|")]
+                if len(cells) < 5 or not label_id(cells[1]):
+                    continue
+                pid, d, t, label = label_id(cells[1]), _d_value("D" + cells[-2]), None, cells[1]
+            else:  # bullet: `integral` · MIT 2025 RS17 · `answer` · D6 · **120 s** · note
+                parts = [p.strip() for p in line.split("·")]
+                hit = next((p for p in parts[1:3] if re.search(r"\bMIT\b", p) and label_id(p)), None)
+                if not hit:
+                    continue
+                pid, label = label_id(hit), hit
+                d = next((_d_value(p) for p in parts if _d_value(p) is not None and re.match(r"\**D\d", p)), None)
+                t = next((_t_value(p) for p in parts if re.fullmatch(r"\*\*[\d.–-]+\s*(s|min)\*\*(\s*\(.*\))?", p)),
+                         None) if source == "integral-timing" else None
+            if d is not None or t is not None:
+                out.append({"source": source, "label": label, "id": pid, "D": d, "T": t})
+    return out
+
+
+def _fmt(sm: dict, pct: bool = False, digits: int = 2) -> str:
+    f = (lambda v: f"{100 * v:.0f}%") if pct else (lambda v: f"{v:.{digits}f}")
+    return f"{f(sm['median'])} [{f(sm['lo80'])}, {f(sm['hi80'])}]"
+
+
+def build_report(draws: int | None = None) -> tuple[str, dict]:
+    """Fit the training years and write what the data says about the rubric anchors. Returns (markdown, gate)."""
+    import calib_fit as cf
+    import numpy as np
+    from scipy.special import ndtr
+
+    kw = {"draws": draws} if draws else {}
+    rows = [r for r in observations() if r["year"] in TRAIN_YEARS]
+    if not rows:
+        raise SystemExit("no training data: run the earlier steps first (`calib status`)")
+    probs = {p["id"]: p for y in TRAIN_YEARS for r in ROUNDS for p in round_problems(y, r)}
+    used = sorted({r["problem"] for r in rows})
+    base = cf.fit(rows, **kw)
+    L = []
+    w = L.append
+    named = {r["solver"] for r in rows if not r["solver"].startswith("anon-")}
+    w(f"# MIT bee calibration report\n\nTraining years {TRAIN_YEARS[0]}–{TRAIN_YEARS[-1]} only; 2026 is held out "
+      f"for the one-shot test and is neither fitted nor shown.\n")
+    w(f"- Data: {len(rows)} results on {len(used)} integrals; {len(named)} named players, "
+      f"{sum(r['solver'].startswith('anon-') for r in rows)} anonymous results.")
+    w(f"- Model: probit IRT, P(solve) = Phi(theta_j + beta_i); spread of players' ability tau_b = "
+      f"{_fmt(base['tau_b'])}, of integrals' solvability tau_u = {_fmt(base['tau_u'][0])} (probit units). "
+      f"Max R-hat {max(base['rhat'].values()):.3f}.")
+    w("- Intervals are 80% (posterior, or Jeffreys for raw rates). 'Field rate' = the chance a random top-16 "
+      "qualifier solves it in time.\n")
+
+    # 1. solve rates by round
+    w("## 1. Solve rates by round\n\n| Round | " + " | ".join(str(y) for y in TRAIN_YEARS) + " | Pooled |")
+    w("|---|" + "---|" * (len(TRAIN_YEARS) + 1))
+    for code in ("RS", "QF", "SF", "F"):
+        cells = []
+        for y in list(TRAIN_YEARS) + [None]:
+            sel = [r for r in rows if r["round"] == code and (y is None or r["year"] == y)]
+            k, n = sum(r["solved"] for r in sel), len(sel)
+            if n:
+                lo, hi = cf.rate_interval(k, n)
+                cells.append(f"{100 * k / n:.0f}% ({k}/{n}) [{100 * lo:.0f}, {100 * hi:.0f}]")
+            else:
+                cells.append("—")
+        w(f"| {code} | " + " | ".join(cells) + " |")
+    lim = Counter((r["round"], r["limit_sec"]) for r in rows)
+    w("\nLimits in the data: " + ", ".join(f"{c} {l}s ×{n}" for (c, l), n in sorted(lim.items())) + "\n")
+
+    # 2. anchors
+    anc = [a for a in anchors() if int(a["id"].split("-")[1]) in TRAIN_YEARS]
+    missing = sorted({a["id"] for a in anc if a["id"] not in base["problems"]})
+    w("## 2. Rated anchors vs what happened\n")
+    w("| Source | Label | D | T (s) | Limit | Solved | Field rate |\n|---|---|---|---|---|---|---|")
+    for a in sorted(anc, key=lambda a: (a["id"], a["source"])):
+        p = base["problems"].get(a["id"])
+        if not p:
+            continue
+        lim_s = probs[a["id"]]["limit_sec"]
+        d_ = "—" if a["D"] is None else f"{a['D']:g}"
+        t_ = "—" if a["T"] is None else f"{a['T']:.0f}"
+        w(f"| {a['source']} | {a['label']} | {d_} | {t_} | {lim_s} | {p['solved']}/{p['n']} | "
+          f"{100 * p['p_field']:.0f}% |")
+    if missing:
+        w(f"\nNot in the fitted data (excluded or untranscribed): {', '.join(missing)}")
+
+    # 3. difficulty
+    gate = {"reasons": []}
+    res = [a for a in anc if a["source"] == "research" and a["D"] is not None and a["id"] in base["problems"]]
+    w("\n## 3. Difficulty (research bank D) vs solvability\n")
+    if len(res) >= 8:
+        th = [base["problems"][a["id"]]["median"] for a in res]
+        rho = cf.spearman([a["D"] for a in res], th)
+        gate["spearman_D_theta"] = rho
+        w(f"Spearman(D, solvability) over {len(res)} anchors = {rho:.2f} (negative = harder problems are solved "
+          f"less; -1 is perfect).\n")
+        w("| D | Anchors | Results | Observed rate | Mean field rate |\n|---|---|---|---|---|")
+        for dv in sorted({a["D"] for a in res}):
+            ids = [a["id"] for a in res if a["D"] == dv]
+            k = sum(base["problems"][i]["solved"] for i in ids)
+            n = sum(base["problems"][i]["n"] for i in ids)
+            w(f"| {dv:g} | {len(ids)} | {n} | {100 * k / n:.0f}% | "
+              f"{100 * np.mean([base['problems'][i]['p_field'] for i in ids]):.0f}% |")
+        if rho > -0.3:
+            gate["reasons"].append(f"difficulty barely tracks solvability (Spearman {rho:.2f} > -0.30)")
+    else:
+        w(f"Only {len(res)} rated anchors: too few to compare.")
+
+    # 4. times through the log-normal link
+    tim = {a["id"]: a for a in anc if a["source"] == "research" and a["T"] is not None and a["id"] in probs
+           and a["id"] in base["problems"]}
+    w("\n## 4. Time estimates (research bank T) vs solve rates\n")
+    w("Model: the average qualifier's solve time is log-normal with median T × bias and log-sd sigma, so "
+      "theta_j = (log L − log T − log bias)/sigma + u_j. Fitted jointly with all results (abilities shared), "
+      "with its own spread for the anchors. This is model-based: solve times are never observed, and a miss "
+      "includes a wrong answer, so careless errors count as time here. Read 'real time' as 'time to a correct "
+      "answer'.\n")
+    if len(tim) >= 8:
+        xs = {pid: math.log(probs[pid]["limit_sec"] / a["T"]) for pid, a in tim.items()}
+        feats = {pid: ([1.0, xs[pid], 0.0] if pid in tim else [0.0, 0.0, 1.0]) for pid in used}
+        groups = {pid: (1 if pid in tim else 0) for pid in used}
+        lf = cf.fit(rows, feats, groups, **kw)
+        tl = cf.time_link(lf, 0, 1, group=1)
+        gate.update(bias=tl["bias_factor"], residual=tl["residual_factor"], sigma=tl["sigma"],
+                    slope_positive=tl["slope_positive"])
+        w(f"- Anchors: {len(tim)}; P(longer T means lower solve rate) = {100 * tl['slope_positive']:.0f}%.")
+        w(f"- Bias factor (real median time ÷ T): {_fmt(tl['bias_factor'])}.")
+        w(f"- sigma (log-sd of solve times across qualifiers): {_fmt(tl['sigma'])}.")
+        w(f"- Residual factor (typical per-anchor error beyond noise): {_fmt(tl['residual_factor'])}.")
+        w(f"- Max R-hat {max(lf['rhat'].values()):.3f}.\n")
+        w("| Band | Anchors | Time factor (real ÷ T) | Against the overall bias |\n|---|---|---|---|")
+        for band, codes in (("RS", ("RS",)), ("QF", ("QF",)), ("SF+F", ("SF", "F"))):
+            mem = [pid for pid in tim if probs[pid]["round"] in codes]
+            if len(mem) >= 3:
+                bf, rel = cf.band_factor(lf, mem, xs)
+                gate.setdefault("bands", {})[band] = bf
+                w(f"| {band} | {len(mem)} | {_fmt(bf)} | {_fmt(rel)} |")
+                excl = bf["lo80"] > 1 or bf["hi80"] < 1
+                if len(mem) >= 5 and excl and (bf["median"] > 1.4 or bf["median"] < 1 / 1.4):
+                    gate["reasons"].append(f"{band} anchors' times are off by {bf['median']:.2f}x (over 40%)")
+        bias = tl["bias_factor"]
+        if (bias["lo80"] > 1 or bias["hi80"] < 1) and (bias["median"] > 1.3 or bias["median"] < 1 / 1.3):
+            gate["reasons"].append(f"anchor times are biased by {bias['median']:.2f}x overall (over 30%)")
+        if tl["residual_factor"]["median"] > 1.3 and tl["residual_factor"]["lo80"] > 1.1:
+            gate["reasons"].append(f"single anchors' times are typically off by "
+                                   f"{tl['residual_factor']['median']:.2f}x beyond noise")
+        if tl["slope_positive"] < 0.9:
+            gate["reasons"].append("the anchors' times do not reliably predict which problems get solved")
+    else:
+        w(f"Only {len(tim)} timed anchors: too few to fit.")
+
+    gate["recalibrate"] = bool(gate["reasons"])
+    w("\n## 5. Benefit gate\n")
+    w("Recalibrate the skills: **" + ("yes" if gate["recalibrate"] else "no") + "**.")
+    for r in gate["reasons"]:
+        w(f"- {r}")
+    if not gate["reasons"]:
+        w("- No systematic bias beyond noise: ship the rater and its correction only.")
+    w("\nGate rules (noise-aware form of the plan's): overall time bias beyond 1.3x with its 80% interval "
+      "excluding 1; typical per-anchor error beyond noise over 1.3x (lower bound over 1.1x); a round band "
+      "(at least 5 anchors) off by over 1.4x with its interval excluding 1; times not predicting solves "
+      "(P < 90%); or Spearman(D, solvability) above -0.3.")
+    return "\n".join(L) + "\n", gate
+
+
+def cmd_report(args) -> None:
+    fails = check_report()[0]
+    if fails:
+        sys.exit(f"`calib check` has {len(fails)} failure(s): fix those first")
+    if not spotcheck_passed():
+        print("note: the spot-check has not passed yet, so this report is provisional\n", file=sys.stderr)
+    text, gate = build_report(args.draws)
+    REPORT.write_text(text)
+    print(text)
+    print(f"(saved to {REPORT.relative_to(ROOT)})")
+
+
 def cmd_status(_args):
     videos = load(VIDEOS, []) or []
     pdfs = sum((PDFS / f"{y}_{r}.pdf").exists() for y in YEARS for r in ROUNDS)
@@ -1149,6 +1375,9 @@ def main(argv=None):
     s.set_defaults(fn=cmd_link)
     s = sub.add_parser("check")
     s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("report")
+    s.add_argument("--draws", type=int, help="posterior draws per chain (default 3000)")
+    s.set_defaults(fn=cmd_report)
     s = sub.add_parser("spotcheck")
     s.add_argument("--again", action="store_true", help="draw a new sample")
     s.add_argument("--seed", type=int, default=2026)
