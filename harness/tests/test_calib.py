@@ -40,6 +40,7 @@ class CalibCase(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="calib-test-"))
         self.env_before = dict(os.environ)
         os.environ["IBEE_CALIB"] = str(self.tmp / "calibration")
+        os.environ["IBEE_SANDBOX"] = str(self.tmp / "sandbox")  # never the real sandbox or its lock
         (self.tmp / "fake_claude.py").write_text(FAKE.format())  # format() turns the {{ }} escapes into braces
         fake = self.tmp / "fake_claude"  # a shell wrapper: the interpreter's path may contain spaces
         fake.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.tmp / "fake_claude.py"}" "$@"\n')

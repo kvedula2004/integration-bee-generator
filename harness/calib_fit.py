@@ -209,6 +209,9 @@ def band_factor(result, members: list[str], x: dict, a: int = 0, b: int = 1) -> 
 
 
 def spearman(a, b) -> float:
+    """Rank correlation; NaN when either side is constant (no ranking to compare)."""
+    if len(set(a)) < 2 or len(set(b)) < 2:
+        return float("nan")
     return float(spearmanr(a, b).statistic)
 
 

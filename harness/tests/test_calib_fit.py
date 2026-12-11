@@ -2,7 +2,11 @@
 parameters, the time-link and band math, R-hat, anchor parsing, and the report never touches 2026."""
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import math
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -145,6 +149,72 @@ class Report(CalibCase):
         self.assertNotIn("2026 RS3", text)
         self.assertNotIn("| 2026", text)
         self.assertIn("80 results on 20 integrals", text)  # 2025 only
+
+
+FAKE_CLAUDE = Path(__file__).resolve().parent / "fake_claude.py"
+
+
+class Bench(CalibCase):
+    """`calib splits`, `rate` and `bench` against the ibee fake CLI (harness/tests/fake_claude.py)."""
+
+    def setUp(self):
+        super().setUp()
+        c = self.c
+        for year in (2025, 2026):
+            _, ints = _rs_integrals(c, year)
+            probs = _rs_problems(year)
+            for k, p in enumerate(probs, 1):
+                p.update(kind="definite", statement=rf"\int_0^1 x^{{{k}}}\,dx", answer=rf"\frac{{1}}{{{k + 1}}}",
+                         verification={"method": "definite", "var": "x", "integrand": f"x**{k}", "lower": "0",
+                                       "upper": "1", "answer": f"1/{k + 1}"})
+            c.save(c.PROBS / f"{year}_regular_season.yaml", {"duplicate_ids": [], "problems": probs})
+            c.save(c.OUTCOMES / f"rs{year}.yaml", {"video": f"rs{year}", "year": year, "round": "regular_season",
+                                                   "start_cues": 20, "integrals": ints, "matches": []})
+        for y in c.YEARS:
+            for r in c.ROUNDS:
+                if not (c.PROBS / f"{y}_{r}.yaml").exists():
+                    c.save(c.PROBS / f"{y}_{r}.yaml", {"duplicate_ids": [], "problems": []})
+        c.save(c.VIDEOS, [{"id": f"rs{y}", "year": y, "round": "regular_season", "title": f"{y} RS"} for y in (2025, 2026)])
+        c._skill_statements = lambda: []  # the real analysis takes minutes; the MIT-label rule still runs
+        c.DEV_N, c.TRAIN_N = 8, 6
+        claude = self.tmp / "claude"
+        claude.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_CLAUDE}" "$@"\n')
+        claude.chmod(0o755)
+        os.environ.update(IBEE_CLAUDE=str(claude), FAKE_STATE=str(self.tmp / "fake"))
+        self.quiet = contextlib.redirect_stdout(io.StringIO())
+        self.quiet.__enter__()
+        self.addCleanup(self.quiet.__exit__, None, None, None)
+
+    def calls(self):
+        return [json.loads(x) for x in (self.tmp / "fake" / "calls.jsonl").read_text().splitlines()]
+
+    def test_splits_rate_and_bench(self):
+        c = self.c
+        c.main(["splits"])
+        sp = c.load(c.SPLITS)
+        self.assertEqual((len(sp["dev"]), len(sp["train"]), len(sp["test"])), (8, 6, 20))
+        # the real skills name MIT 2025 RS8 and RS17: the rater could look them up, so they stay out
+        self.assertIn("mit-2025-RS-P17", sp["excluded_in_skills"])
+        self.assertFalse({"mit-2025-RS-P17", "mit-2025-RS-P8"} & set(sp["dev"] + sp["train"]))
+        with self.assertRaises(SystemExit):
+            c.main(["rate", "--split", "test"])  # only `calib eval`, once
+        os.environ["FAKE_RATE_D"] = "4"
+        c.main(["rate", "--split", "dev"])
+        tag = c.ibee.rater_sandbox_hash()
+        rated = c.load_ratings(tag)
+        self.assertEqual(sorted(rated), sp["dev"])
+        self.assertEqual(rated[sp["dev"][0]]["difficulty"], 4)
+        calls = self.calls()
+        self.assertEqual(len(calls), 16)  # blind + reveal per integral
+        for call in calls:
+            self.assertEqual(call["files"], ["py", "skills"])
+            for leak in ("mit-", "2025", "regular", "limit", "120"):
+                self.assertNotIn(leak, call["prompt"].lower(), leak)
+        c.main(["rate", "--split", "dev"])  # nothing left under this rubric
+        self.assertEqual(len(self.calls()), 16)
+        text = c.bench_report("dev", tag, draws=200)
+        self.assertIn("Rated: 8 of 8", text)
+        self.assertIn("Spearman(rater D, solvability)", text)
 
 
 if __name__ == "__main__":
