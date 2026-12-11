@@ -11,7 +11,7 @@ Each workflow is a loop on a step machine in code: `ibee.py next <batch>`, `next
 
 The problem database (`problems/`), rejected problems (`problems_archive/`), rendered tests (`tests_out/`) and calibration data (`calibration/`) are kept local and private (gitignored).
 
-**Difficulty calibration** (`harness/calib.py`, optional): builds a private dataset of how often MIT Integration Bee players (2023–2026) solved each live integral within its time limit, from the official round PDFs and the recordings' captions (never the video). The recordings show who solved each integral, not when: every integral runs its full limit and is judged afterwards.
+**Difficulty calibration** (`harness/calib.py`, optional): builds a private dataset of how often MIT Integration Bee players (2023–2026) solved each live integral within its time limit, from the official round PDFs and the recordings' captions (never the video). The recordings show who solved each integral, not when: every integral runs its full limit and is judged afterwards. `calib report` fits a Bayesian probit model to those results (`harness/calib_fit.py`) and checks the skills' difficulty and time anchors against them; 2026 is held out as a one-time test.
 
 Setup:
 ```bash
