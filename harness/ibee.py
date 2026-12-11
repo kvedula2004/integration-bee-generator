@@ -4,13 +4,23 @@
 The database is a directory of YAML files (problems/<id>.yaml, one per problem;
 problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
 
-Two independent frameworks use it. Question creation (new, verify, check, review-packet,
-review-write, corpus, archive, lint, stamp-legacy, index, feedback, feedback-import) puts reviewed
-problems into the database. Test generation (query, stats, test-stats, render) only reads them, except
-that render --mark-used marks a test's problems as used. The database is the only link between the two.
+Two independent frameworks use it. Question creation (batch-start, next, new, verify, check, settle,
+supersede, batch-finish, review-packet, review-write, corpus, archive, lint, stamp-legacy, index, feedback,
+feedback-import) puts reviewed problems into the database. Test generation (test-next, query, stats,
+test-stats, render) only reads them, except that render --mark-used marks a test's problems as used.
+The database is the only link between the two.
+
+Workflow (code owns the order of steps; the session does the step it is given)
+  batch-start NAME --count N [--audience --flavor --format ...]   start a question-creation batch
+  next [BATCH] [--json]    the one next step for a batch: settle, write, verify, fix, review-1, review-2, finish
+  next --feedback          what the feedback workflow still has to do (import, archive, revise, recalibrate)
+  settle BATCH             archive a batch's non-novel problems and reopen their slots; move changed ones to new ids
+  supersede ID             move a problem changed after review to a new id with no reviews (archives the old id)
+  batch-finish BATCH       index the database and print the batch report (no answers)
+  test-next TEST           the one next step for a test: spec, select, render, inspect, complete
 
 Commands
-  new                      print the next free id and a YAML skeleton
+  new [--batch NAME]       print the next free id and a YAML skeleton (--batch reserves it in a slot)
   verify [ID ...|--all]    answer check (numeric, or exact/family if unstable) + single-integral statement
                            + elementary-answer + novelty checks
   check [ID ...|--all]     only the single-integral statement, elementary-answer and novelty checks
@@ -38,6 +48,7 @@ Run with the project venv:  .venv/bin/python harness/ibee.py <command> ...
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as dt
 import hashlib
 import json
@@ -194,11 +205,6 @@ def problem_path(pid: str) -> Path:
     if not p.exists():
         sys.exit(f"no such problem: {pid}")
     return p
-
-
-def next_id() -> str:
-    nums = [int(m.group(1)) for p in problem_files() if (m := ID_RE.match(p.stem))]
-    return f"ib-{(max(nums) + 1 if nums else 1):04d}"
 
 
 # ---------------------------------------------------------------- verification
@@ -626,7 +632,11 @@ def run_checks(p: dict) -> dict:
     shape = multiple_integral_reasons(p.get("statement"))
     est, reasons = novelty.elementary_check(p, parse)
     others = [q for q in all_problems() if q.get("id") != p.get("id")]
-    others += [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]  # never regenerate a rejected problem
+    archived = [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]
+    earlier = {p.get("id")}  # earlier versions of this same problem (supersede), which it may match
+    while new := {a.get("id") for a in archived if a.get("superseded_by") in earlier} - earlier:
+        earlier |= new
+    others += [a for a in archived if a.get("id") not in earlier]  # never regenerate a rejected problem
     nov = novelty.novelty_check(p, others, parse, x)
     if nov["status"] == "warn" and str(p.get("novelty_note") or "").strip():
         nov["status"] = "warn-justified"
@@ -733,6 +743,7 @@ def cmd_verify(args):
         p["verification"]["status"] = status
         p["verification"]["message"] = msg
         p["verification"]["checked"] = dt.date.today().isoformat()
+        p["verification"]["input_hash"] = input_hash(p)  # lets `next` see an edit made after this run
         c = run_checks(p)
         manual_ok = status == "manual" and p.get("status") == "approved"  # the user vouched for it
         ok = (status == "pass" or manual_ok) and checks_ok(p)
@@ -778,7 +789,9 @@ def cmd_archive(args):
 
 
 def next_id_including_archive() -> str:
-    nums = [int(m.group(1)) for d in (PROBLEMS, ARCHIVE) for q in d.glob("ib-*.yaml") if (m := ID_RE.match(q.stem))]
+    """Next free id: past every problem in the database or the archive, and every id a batch reserved."""
+    ids = [q.stem for d in (PROBLEMS, ARCHIVE) for q in d.glob("ib-*.yaml")] + sorted(reserved_ids())
+    nums = [int(m.group(1)) for i in ids if (m := ID_RE.match(i))]
     return f"ib-{(max(nums) + 1 if nums else 1):04d}"
 
 
@@ -1005,9 +1018,28 @@ def cmd_review_write(args):
     print(f"{args.id}: {args.block} recorded ({args.verdict}, score {args.score})")
 
 
-def cmd_new(_args):
+def cmd_new(args):
+    """Print the next free id and a skeleton. With --batch, reserve the id in one of the batch's slots."""
     pid = next_id_including_archive()
-    print(SKELETON.format(id=pid, date=dt.date.today().isoformat()))
+    skeleton = SKELETON.format(id=pid, date=dt.date.today().isoformat())
+    if args.batch:
+        b = load_batch(args.batch)
+        if b.get("finished"):
+            sys.exit(f"batch {args.batch} is finished")
+        slot = next((i for i, s, _, st, _ in slot_states(b) if st == "archived" and len(s) < b["max_attempts"]), None)
+        if slot is None:
+            if len(b["slots"]) >= b["spec"]["count"]:
+                sys.exit(f"batch {args.batch} has no open slot; run `ibee next {args.batch}`")
+            b["slots"].append([pid])
+            slot = len(b["slots"]) - 1
+        else:
+            b["slots"][slot].append(pid)
+        save(batch_path(args.batch), b)
+        line = 'author: ""               # who generated it (e.g. claude-gen-<batch>)'
+        assert skeleton.count(line) == 1
+        skeleton = skeleton.replace(line, f"author: {b['author']}\nbatch: {b['name']}")
+        print(f"# reserved {pid} for batch {b['name']}, slot {slot + 1} (attempt {len(b['slots'][slot])})")
+    print(skeleton)
 
 
 def status_change_error(p: dict, new: str, by: str) -> str | None:
@@ -1057,6 +1089,8 @@ def cmd_feedback_import(args):
             sys.exit(f"feedback file not found: {args.file} (looked in {OUT}/*/)")
         path = hits[0]
     data = load(path)
+    if data.get("imported") and not args.again:
+        sys.exit(f"{path} was already imported on {data['imported']}; pass --again to import it a second time")
     by = data.get("by", "user")
     refused = []
     for e in data.get("problems") or []:  # check every status first, so a bad file changes nothing
@@ -1090,7 +1124,478 @@ def cmd_feedback_import(args):
                 diffs.append(f"{k} {m[mk]}->{entry[k]}")
         print(f"{e['id']}: recorded ({', '.join(diffs) or 'no numeric fields'})")
         n += 1
+    text = path.read_text()
+    if not data.get("imported"):  # appended as text, so the sheet keeps its comments
+        with open(path, "a") as f:
+            f.write(("" if text.endswith("\n") or not text else "\n") + f"imported: {dt.date.today().isoformat()}\n")
     print(f"{n} feedback entries imported from {path}")
+
+
+# ---------------------------------------------------------------- workflow state (ibee next)
+# Code owns the order of steps. `next` derives every problem's state from the database, so it needs no
+# separate state file that could drift: the batch file only records the spec and which ids fill which slot.
+BATCHES = PROBLEMS / "batches"
+FEEDBACK_STATE = PROBLEMS / "feedback-state.yaml"
+BATCH_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+DEFAULT_MAX_ATTEMPTS = 3  # per slot: the first problem plus two replacements
+CALIBRATION_EVERY = 25    # feedback entries between calibration reviews (integral-feedback step 4)
+
+
+def input_hash(p: dict) -> str:
+    """Everything `verify` reads. A mismatch means the problem changed after its last verify run."""
+    v = {k: w for k, w in (p.get("verification") or {}).items() if k not in ("status", "message", "checked", "input_hash")}
+    core = {"content": content_hash(p), "verification": v, "novelty_note": str(p.get("novelty_note") or "").strip()}
+    return hashlib.sha256(json.dumps(core, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def batch_path(name: str) -> Path:
+    return BATCHES / f"{name}.yaml"
+
+
+def load_batch(name: str) -> dict:
+    path = batch_path(name)
+    if not path.exists():
+        sys.exit(f"no such batch: {name} (start one with `ibee batch-start`)")
+    return load(path)
+
+
+def all_batches() -> list[dict]:
+    return [load(b) for b in sorted(BATCHES.glob("*.yaml"))] if BATCHES.exists() else []
+
+
+def reserved_ids() -> set[str]:
+    return {i for b in all_batches() for slot in b.get("slots") or [] for i in slot}
+
+
+def _filled(block: dict) -> bool:
+    return bool(str((block or {}).get("verdict") or "").strip())
+
+
+def machine_reasons(p: dict) -> list[str]:
+    """What blocks a draft from review: the answer check, statement shape, elementary, novelty, schema."""
+    v, c = p.get("verification") or {}, p.get("checks") or {}
+    out = []
+    if v.get("status") not in ("pass", "manual"):
+        out.append(f"answer check {str(v.get('status')).upper()}: {v.get('message') or ''}".strip())
+    if (c.get("statement") or {}).get("status") != "pass":
+        out.append("STATEMENT FAIL: " + "; ".join((c.get("statement") or {}).get("reasons") or []))
+    if (c.get("elementary") or {}).get("status") != "pass":
+        out.append("ELEMENTARY FAIL: " + "; ".join((c.get("elementary") or {}).get("reasons") or []))
+    n = c.get("novelty") or {}
+    if n.get("status") == "block":
+        out.append("NOVELTY BLOCK: " + "; ".join(n.get("blocks") or []))
+    elif n.get("status") not in ("pass", "warn-justified"):
+        out.append("NOVELTY WARN: read each match; add a novelty_note if none is an exact match")
+    out += [f"lint: {e}" for e in lint_problem(p)]
+    return out
+
+
+def problem_state(pid: str) -> tuple[str, str]:
+    """(state, detail) of one problem in the question-creation pipeline."""
+    if (ARCHIVE / f"{pid}.yaml").exists() and not (PROBLEMS / f"{pid}.yaml").exists():
+        return "archived", ""
+    if not (PROBLEMS / f"{pid}.yaml").exists():
+        return "unwritten", ""
+    p = load(PROBLEMS / f"{pid}.yaml")
+    if p.get("status") == "rejected":
+        return "rejected", ""
+    r, f = p.get("novelty_review") or {}, p.get("final_audit") or {}
+    if any(_filled(b) and _stale(b, p) for b in (r, f)):
+        return "changed", "statement or answer changed after review"
+    bad = [(name, b) for name, b in (("novelty_review", r), ("final_audit", f))
+           if _filled(b) and str(b["verdict"]).strip().lower() != "novel"]
+    if bad:
+        name, b = bad[0]
+        return "to-reject", f"{name} by {b.get('by')}: {b.get('verdict')}"
+    if p.get("status") in READY_STATUSES:
+        why = ready_reasons(p)
+        return ("done", "") if not why else ("needs-verify", "; ".join(why))
+    v = p.get("verification") or {}
+    if v.get("input_hash") != input_hash(p) or not p.get("checks"):
+        return "needs-verify", "not verified since its last edit"
+    machine = machine_reasons(p)
+    if machine:
+        return "needs-fix", " | ".join(machine)
+    if not _filled(r):
+        return "review-1", ""
+    if not _filled(f):
+        return "review-2", ""
+    ok, why = review_ok(p)
+    if not ok:  # e.g. a hand-edited block: without this, `next` would ask for verify forever
+        return "needs-fix", f"review gate: {why}; a fresh reviewer must redo that block"
+    if v.get("status") == "manual":
+        return "awaiting-user", "manual answer check: only the user can approve it (`feedback --status approved --by user`)"
+    return "needs-verify", "both reviews are in: verify promotes it"
+
+
+def slot_states(b: dict) -> list[tuple[int, list, str, str, str]]:
+    """(slot index, ids tried, current id, state, detail) for every slot that has an id."""
+    out = []
+    for i, slot in enumerate(b.get("slots") or []):
+        st, why = problem_state(slot[-1])
+        if st == "archived" and len(slot) >= b["max_attempts"]:
+            st, why = "exhausted", f"no attempts left ({len(slot)} used)"
+        out.append((i, slot, slot[-1], st, why))
+    return out
+
+
+def batch_plan(b: dict) -> dict:
+    """The earliest phase with work, and exactly what to do in it."""
+    name = b["name"]
+    states = slot_states(b)
+    ids = lambda *names: [pid for _, _, pid, st, _ in states if st in names]
+    detail = {pid: why for _, _, pid, _, why in states if why}
+    counts = Counter(st for *_, st, _ in states)
+    unreserved = b["spec"]["count"] - len(b.get("slots") or [])
+    progress = {"slots": b["spec"]["count"], "unreserved": unreserved, **dict(counts)}
+    plan = lambda phase, todo, action, commands: {"batch": name, "phase": phase, "ids": todo, "action": action,
+                                                  "commands": commands, "detail": {i: detail[i] for i in todo if i in detail},
+                                                  "progress": progress}
+    if b.get("finished"):
+        return plan("complete", [], f"Batch finished {b['finished']}. Nothing left to do.", [])
+    if todo := ids("rejected", "to-reject", "changed"):
+        return plan("settle", todo, "Code settles these: a non-novel or rejected problem is archived with the "
+                    "reviewer's reason and its slot reopens; a problem changed after review moves to a new id "
+                    "with no reviews.", [f"ibee settle {name}"])
+    reopen = ids("archived")
+    if unreserved or reopen or ids("unwritten"):
+        n = unreserved + len(reopen)
+        todo = ids("unwritten")
+        action = []
+        if n:
+            action.append(f"Reserve {n} new id(s): run `ibee new --batch {name}` once per problem; it prints the id and a skeleton.")
+        action.append("Write problems/<id>.yaml for every reserved id that has no file yet"
+                      + (f" ({', '.join(todo)})" if todo else "") + ", following generate-integrals → Write. "
+                      "Then run `ibee next` again.")
+        return plan("write", todo, " ".join(action), [f"ibee new --batch {name}"] * n)
+    if todo := ids("needs-verify"):
+        return plan("verify", todo, "Run the machine checks.", [f"ibee verify {' '.join(todo)}", f"ibee lint {' '.join(todo)}"])
+    if todo := ids("needs-fix"):
+        return plan("fix", todo, "Fix each problem (generate-integrals → Fix), then `ibee next`. If one cannot be "
+                    f"fixed, reject it: `ibee feedback <id> --status rejected --by {b['author']} --comment \"<why>\"`.", [])
+    if todo := ids("review-1"):
+        return plan("review-1", todo, f"Spawn ONE fresh `novelty-reviewer` subagent. Its prompt holds only: "
+                    f"ids: {' '.join(todo)}; reviewer_id: claude-novelty-reviewer-{name}; block: novelty_review. "
+                    "Never mention a test, a selection or any verdict.", [])
+    if todo := ids("review-2"):
+        return plan("review-2", todo, f"Spawn ONE fresh `novelty-reviewer` subagent, never the author or the first "
+                    f"reviewer. Its prompt holds only: ids: {' '.join(todo)}; reviewer_id: claude-novelty-auditor-{name}; "
+                    "block: final_audit. Never mention the first reviewer's result, a test or a selection.", [])
+    return plan("finish", [], "Every slot is settled. Index the database and print the report.",
+                [f"ibee batch-finish {name}"])
+
+
+def _print_plan(plan: dict) -> None:
+    pr = plan["progress"]
+    done = ", ".join(f"{v} {k}" for k, v in pr.items() if k not in ("slots",) and v)
+    print(f"batch {plan['batch']}: {pr['slots']} slots ({done or 'nothing reserved yet'})")
+    print(f"next: {plan['phase']}" + (f" — {' '.join(plan['ids'])}" if plan["ids"] else ""))
+    print(f"  {plan['action']}")
+    for pid, why in plan["detail"].items():
+        print(f"  {pid}: {why}")
+    for c in dict.fromkeys(plan["commands"]):  # unique, in order
+        n = plan["commands"].count(c)
+        print(f"  $ .venv/bin/python harness/{c.replace('ibee ', 'ibee.py ', 1)}" + (f"   (x{n})" if n > 1 else ""))
+
+
+def cmd_batch_start(args):
+    if not BATCH_RE.match(args.name):
+        sys.exit("batch name: lowercase letters, digits and hyphens, at most 40 characters")
+    path = batch_path(args.name)
+    if path.exists():
+        sys.exit(f"batch {args.name} already exists; continue it with `ibee next {args.name}`")
+    if not 1 <= args.count <= 50:
+        sys.exit("--count must be 1-50")
+    spec = {"count": args.count, "audience": args.audience, "flavor": args.flavor, "format": args.format,
+            "min_diff": args.min_diff, "max_diff": args.max_diff, "min_shock": args.min_shock,
+            "techniques": args.technique or [], "notes": args.notes or ""}
+    b = {"name": args.name, "created": dt.datetime.now().isoformat(timespec="seconds"),
+         "author": f"claude-gen-{args.name}", "author_session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
+         "spec": spec, "max_attempts": args.max_attempts, "slots": [], "rejections": [], "finished": None}
+    BATCHES.mkdir(parents=True, exist_ok=True)
+    save(path, b)
+    print(f"started batch {args.name}: {args.count} x {args.audience}/{args.flavor}/{args.format or 'any format'}; "
+          f"next: `ibee next {args.name}`")
+
+
+def cmd_next(args):
+    if args.feedback:
+        return feedback_next(args)
+    if not args.batch:
+        open_batches = [b for b in all_batches() if not b.get("finished")]
+        for b in open_batches:
+            p = batch_plan(b)
+            print(f"{b['name']:20} next: {p['phase']}" + (f" ({len(p['ids'])} problems)" if p["ids"] else ""))
+        print(f"-- {len(open_batches)} open batch(es); `ibee next <batch>` for the step, `ibee next --feedback` for feedback")
+        return
+    plan = batch_plan(load_batch(args.batch))
+    if args.json:
+        print(json.dumps(plan, indent=1))
+    else:
+        _print_plan(plan)
+
+
+def batch_of(pid: str) -> dict | None:
+    """The unfinished batch whose slot currently holds pid, if any."""
+    return next((b for b in all_batches() if not b.get("finished")
+                 and any(slot and slot[-1] == pid for slot in b.get("slots") or [])), None)
+
+
+def supersede(pid: str, b: dict | None) -> tuple[str, str]:
+    """Move a problem whose statement or answer changed after review to a new id with no reviews.
+
+    The new id takes the old one's place in its batch slot; outside a batch it gets a one-slot
+    `revise-<id>` batch, so `ibee next` drives it through verify and both reviews again. The old id
+    is archived with `superseded_by`, which keeps the novelty check from matching the new id against it.
+    Returns (new id, batch name).
+    """
+    old_path = PROBLEMS / f"{pid}.yaml"
+    p = load(old_path)
+    today = dt.date.today().isoformat()
+    new = next_id_including_archive()
+    if b is None:
+        name = base = f"revise-{pid}"
+        k = 2
+        while batch_path(name).exists():
+            name, k = f"{base}-{k}", k + 1
+        m = p.get("meta") or {}
+        b = {"name": name, "created": dt.datetime.now().isoformat(timespec="seconds"),
+             "author": p.get("author") or "claude", "author_session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
+             "spec": {"count": 1, "audience": m.get("audience"), "flavor": (m.get("flavor") or [None])[0],
+                      "format": (m.get("format") or [None])[0], "min_diff": None, "max_diff": None,
+                      "min_shock": None, "techniques": [], "notes": f"revision of {pid}"},
+             "max_attempts": DEFAULT_MAX_ATTEMPTS, "slots": [[new]], "rejections": [], "finished": None}
+        BATCHES.mkdir(parents=True, exist_ok=True)
+    else:
+        next(slot for slot in b["slots"] if slot and slot[-1] == pid).append(new)
+    save(batch_path(b["name"]), b)  # reserve the id before writing its file
+    q = copy.deepcopy(p)
+    for k in ("checks", "used_in", "superseded_by"):
+        q.pop(k, None)
+    v = q.setdefault("verification", {})
+    for k in ("message", "checked", "input_hash"):
+        v.pop(k, None)
+    v["status"] = "unverified"
+    q.update(id=new, created=today, status="draft", batch=b["name"], supersedes=pid,
+             novelty_review={}, final_audit={}, feedback=[])
+    save(PROBLEMS / f"{new}.yaml", q)
+    p["status"] = "rejected"
+    p["superseded_by"] = new
+    p.setdefault("feedback", []).append({"date": today, "by": "harness",
+                                         "comment": f"superseded by {new}: statement or answer changed after review"})
+    save(old_path, p)
+    ARCHIVE.mkdir(exist_ok=True)
+    old_path.rename(ARCHIVE / old_path.name)
+    return new, b["name"]
+
+
+def cmd_supersede(args):
+    path = problem_path(args.id)
+    p = load(path)
+    if not any(_filled(p.get(k)) and _stale(p.get(k), p) for k in ("novelty_review", "final_audit")):
+        sys.exit(f"{args.id}: its reviews still match its statement and answer; nothing to supersede")
+    new, batch = supersede(args.id, batch_of(args.id))
+    print(f"{args.id} -> {new} (batch {batch}); {args.id} archived as superseded. Next: `ibee next {batch}`")
+
+
+def cmd_settle(args):
+    """Reject and archive every problem in the batch whose review was not novel or whose content changed."""
+    path = batch_path(args.batch)
+    b = load_batch(args.batch)
+    ARCHIVE.mkdir(exist_ok=True)
+    n = 0
+    for i, slot, pid, st, why in slot_states(b):
+        if st not in ("rejected", "to-reject", "changed"):
+            continue
+        ppath = PROBLEMS / f"{pid}.yaml"
+        p = load(ppath)
+        rec = {"id": pid, "slot": i + 1, "date": dt.date.today().isoformat()}
+        if st == "to-reject":
+            block = next(b_ for b_ in ("novelty_review", "final_audit")
+                         if _filled(p.get(b_)) and str(p[b_]["verdict"]).strip().lower() != "novel")
+            r = p[block]
+            reason = str(r.get("why_different") or r.get("reason") or "").strip()
+            rec.update(by=r.get("by"), verdict=r.get("verdict"), block=block,
+                       closest_known=r.get("closest_known"), reason=reason,
+                       from_memory="from memory" in str(r.get("closest_known") or "").lower())
+            comment = f"settle: {block} {r.get('verdict')}: {reason}"
+            by = r.get("by")
+        elif st == "changed":
+            new, _ = supersede(pid, b)
+            rec.update(by="harness", verdict="changed", reason=why, superseded_by=new)
+            b.setdefault("rejections", []).append(rec)
+            print(f"{pid}: {why}; moved to {new} in slot {i + 1}, which goes back through verify and both "
+                  f"reviews; {pid} archived as superseded")
+            n += 1
+            continue
+        else:
+            last = (p.get("feedback") or [{}])[-1]
+            rec.update(by=last.get("by"), verdict="rejected", reason=last.get("comment", ""))
+            comment = by = None
+        if comment:
+            p["status"] = "rejected"
+            p.setdefault("feedback", []).append({"date": rec["date"], "by": by, "comment": comment})
+            save(ppath, p)
+        ppath.rename(ARCHIVE / ppath.name)
+        b.setdefault("rejections", []).append(rec)
+        left = b["max_attempts"] - len(slot)
+        print(f"{pid}: rejected and archived ({rec['verdict']}); slot {i + 1} "
+              + (f"reopened ({left} attempt(s) left)" if left > 0 else "exhausted")
+              + ("  [cites a source from memory: the user may overrule]" if rec.get("from_memory") else ""))
+        n += 1
+    save(path, b)
+    print(f"settled {n} problem(s); next: `ibee next {args.batch}`")
+
+
+VERIFY_REWRITES = ("expression", "family")  # blocks that do not evaluate the printed integrand itself
+
+
+def cmd_batch_finish(args):
+    path = batch_path(args.batch)
+    b = load_batch(args.batch)
+    plan = batch_plan(b)
+    if plan["phase"] != "finish":
+        sys.exit(f"batch {args.batch} is not ready to finish: next step is {plan['phase']} (`ibee next {args.batch}`)")
+    cmd_index(None)
+    print(f"\n## Batch {b['name']} ({b['spec']['count']} x {b['spec']['audience']}/{b['spec']['flavor']}"
+          f"/{b['spec']['format'] or 'any'})\n")
+    print("| slot | id | status | statement | D | time | shock | novelty (review/audit) | techniques | answer check |")
+    print("|---|---|---|---|---|---|---|---|---|---|")
+    for i, slot, pid, st, why in slot_states(b):
+        if st == "exhausted":
+            print(f"| {i + 1} | — | exhausted | no attempts left ({len(slot)} used) | | | | | | |")
+            continue
+        p = load(PROBLEMS / f"{pid}.yaml")
+        m, v = p.get("meta") or {}, p.get("verification") or {}
+        method = v.get("method", "definite")
+        check = method + (" (does not evaluate the printed integrand)" if method in VERIFY_REWRITES else "")
+        stmt = " ".join(str(p.get("statement")).split())
+        print(f"| {i + 1} | {pid} | {p.get('status')}{' (awaiting user)' if st == 'awaiting-user' else ''} | `{stmt}` | "
+              f"{m.get('difficulty')} | {m.get('est_time_sec')}s | {m.get('shock_factor')} | "
+              f"{(p.get('novelty_review') or {}).get('novelty_score')}/{(p.get('final_audit') or {}).get('novelty_score')} | "
+              f"{', '.join(m.get('techniques') or [])} | {check} |")
+    for r in b.get("rejections") or []:
+        print(f"- rejected {r['id']} (slot {r['slot']}): {r.get('verdict')} by {r.get('by')}: {r.get('reason')}"
+              + ("  [cites a source from memory: the user may overrule]" if r.get("from_memory") else ""))
+    b["finished"] = dt.datetime.now().isoformat(timespec="seconds")
+    save(path, b)
+    print(f"\nbatch {b['name']} finished. Answers and solutions are not shown.")
+
+
+# -- test generation: `test-next` reads the database and tests_out/, and writes nothing
+def render_fingerprint(t: dict, ps: list[dict]) -> str:
+    """What a rendered PDF depends on; status changes such as mark-used are deliberately left out."""
+    keys = ("title", "subtitle", "style", "problems", "spares")
+    core = {"test": {k: t.get(k) for k in keys},
+            "problems": [{k: p.get(k) for k in ("id", "kind", "statement", "answer", "solution", "choices",
+                                                 "correct_choice", "meta")} for p in ps]}
+    return hashlib.sha256(json.dumps(core, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def cmd_test_next(args):
+    name = args.test
+    tpath = TESTS / f"{name}.yaml"
+
+    def say(phase: str, action: str, items=()) -> None:
+        print(f"test {name}\nnext: {phase}\n  {action}")
+        for x in items:
+            print(f"  {x}")
+
+    if not tpath.exists():
+        return say("spec", f"Spec the test and select problems (build-bee-test steps 1-2), then write "
+                   f"problems/tests/{name}.yaml with title, subtitle, style, audience, flavor, problems, spares, notes.")
+    t = load(tpath)
+    missing = [k for k in ("title", "style", "problems") if not t.get(k)]
+    if missing:
+        return say("spec", f"The test file lacks {', '.join(missing)}.")
+    ids, spares = list(t["problems"]), list(t.get("spares") or [])
+    dupes = sorted({i for i in ids + spares if (ids + spares).count(i) > 1})
+    absent = [i for i in ids + spares if not (PROBLEMS / f"{i}.yaml").exists()]
+    if dupes or absent:
+        return say("select", "Fix the problem list.", [f"listed twice: {i}" for i in dupes]
+                   + [f"not in the database: {i}" for i in absent])
+    ps = [load(PROBLEMS / f"{i}.yaml") for i in ids]
+    sps = [load(PROBLEMS / f"{i}.yaml") for i in spares]
+    blocked = [(p["id"], ready_reasons(p)) for p in ps + sps]
+    blocked = [(i, why) for i, why in blocked if why]
+    if blocked:
+        return say("select", "Replace these in the test file with ready problems (never repair a problem here).",
+                   [f"{i}: {'; '.join(why)}" for i, why in blocked])
+    notes = []
+    scores = [s for s in ((p.get("final_audit") or {}).get("novelty_score") for p in ps) if isinstance(s, int)]
+    mean = sum(scores) / max(len(scores), 1)
+    if mean < NOVELTY_TARGET:
+        notes.append(f"note: novelty mean {mean:.2f} is below the {NOVELTY_TARGET} target; prefer higher-scoring "
+                     "problems if the ramp allows, otherwise report the shortfall")
+    manifest = OUT / name / f"{name}.manifest.json"
+    fp = render_fingerprint(t, ps + (sps if t.get("style", "written") == "live" else []))  # as render does
+    rendered = manifest.exists() and json.loads(manifest.read_text()).get("fingerprint") == fp \
+        and (OUT / name / f"{name}.pdf").exists()
+    if not rendered:
+        return say("render", f"Run `ibee test-stats {name}`, then render (build-bee-test step 4).",
+                   [f"$ .venv/bin/python harness/ibee.py render {name}"] + notes)
+    if all(p.get("status") == "used" and name in (p.get("used_in") or []) for p in ps):
+        return say("complete", "Rendered and marked used. Nothing left to do.")
+    return say("inspect", f"Inspect tests_out/{name}/{name}.pdf page by page (pdftoppm -r 60) for overfull formulas, "
+               "then report to the user without answers. Only after the user confirms the test will run: "
+               f"`ibee render {name} --mark-used`.", notes)
+
+
+# -- feedback: `next --feedback` lists what the integral-feedback workflow still has to do
+def _observed_gap(entry: dict, m: dict) -> list[str]:
+    gaps = []
+    if entry.get("difficulty") is not None and m.get("difficulty") is not None \
+            and abs(float(entry["difficulty"]) - float(m["difficulty"])) >= 2:
+        gaps.append(f"difficulty {m['difficulty']} vs observed {entry['difficulty']}")
+    if entry.get("shock") is not None and m.get("shock_factor") is not None \
+            and abs(float(entry["shock"]) - float(m["shock_factor"])) >= 1:
+        gaps.append(f"shock {m['shock_factor']} vs observed {entry['shock']}")
+    if entry.get("time_sec") and m.get("est_time_sec") \
+            and abs(float(entry["time_sec"]) - float(m["est_time_sec"])) >= 0.5 * float(m["est_time_sec"]):
+        gaps.append(f"time {m['est_time_sec']}s vs observed {entry['time_sec']}s")
+    return gaps
+
+
+def feedback_next(args):
+    state = load(FEEDBACK_STATE) if FEEDBACK_STATE.exists() else {}
+    observed = lambda e: any(e.get(k) not in (None, "") for k in ("difficulty", "time_sec", "shock", "rating"))
+    every = all_problems() + [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]
+    total = sum(observed(e) for q in every for e in q.get("feedback") or [])  # ratings only, not harness notes
+    if args.calibrated:
+        save(FEEDBACK_STATE, {"last_calibration": dt.date.today().isoformat(), "entries_at_last_calibration": total})
+        print(f"calibration review recorded at {total} feedback entries")
+        return
+    items = []
+    for sheet in sorted(OUT.glob("*/*-feedback.yaml")):
+        d = load(sheet)
+        filled = any(any(e.get(k) not in (None, "") for k in ("time_sec", "difficulty", "shock", "rating", "status", "comment"))
+                     for e in d.get("problems") or [])
+        if filled and not d.get("imported"):
+            items.append(("import", f"filled rating sheet: `ibee feedback-import {sheet}`"))
+    ps = all_problems()
+    for p in ps:
+        if p.get("status") == "rejected":
+            items.append(("archive", f"{p['id']} is rejected but still in the database: `ibee archive`"))
+    for p in ps:
+        if p.get("status") != "rejected" and any(_filled(p.get(b)) and _stale(p.get(b), p)
+                                                  for b in ("novelty_review", "final_audit")):
+            items.append(("revise", f"{p['id']}: statement or answer changed after review: `ibee supersede {p['id']}` "
+                                    "moves it to a new id, then `ibee next <batch>` reviews it again."))
+    for p in ps:
+        fb = p.get("feedback") or []
+        if fb and (gaps := _observed_gap(fb[-1], p.get("meta") or {})):
+            items.append(("recalibrate", f"{p['id']}: {'; '.join(gaps)}. Update meta or keep it, then record "
+                                         "`ibee feedback <id> --by claude --comment \"recalibrated: ...\"` (or \"kept: ...\")."))
+    since = total - int(state.get("entries_at_last_calibration") or 0)
+    if since >= CALIBRATION_EVERY:
+        items.append(("calibrate", f"{since} feedback entries since the last calibration review: run integral-feedback "
+                                   "step 4, then `ibee next --feedback --calibrated`."))
+    if not items:
+        print("feedback: nothing to do")
+        return
+    print(f"feedback: {len(items)} item(s), in order")
+    for kind, text in items:
+        print(f"  [{kind}] {text}")
 
 
 # ---------------------------------------------------------------- render
@@ -1244,6 +1749,9 @@ def cmd_render(args):
               file=sys.stderr)
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
                  meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder, spares=sps)
+    if args.test and not args.tex_only and not failing:  # lets `test-next` tell a fresh PDF from a stale one
+        (OUT / folder / f"{stem}.manifest.json").write_text(json.dumps(
+            {"fingerprint": render_fingerprint(t, ps + sps), "rendered": dt.datetime.now().isoformat(timespec="seconds")}))
     if args.mark_used:  # main problems only: mark a backup used yourself if it was shown
         for i in ids:
             path = problem_path(i)
@@ -1260,7 +1768,46 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("new").set_defaults(fn=cmd_new)
+    s = sub.add_parser("new")
+    s.add_argument("--batch", help="reserve the id in this batch's next open slot")
+    s.set_defaults(fn=cmd_new)
+
+    s = sub.add_parser("batch-start")
+    s.add_argument("name")
+    s.add_argument("--count", type=int, required=True)
+    s.add_argument("--audience", choices=sorted(AUDIENCES), default="college")
+    s.add_argument("--flavor", default="college-generic")
+    s.add_argument("--format", choices=sorted(FORMATS))
+    s.add_argument("--min-diff", type=float)
+    s.add_argument("--max-diff", type=float)
+    s.add_argument("--min-shock", type=int)
+    s.add_argument("--technique", action="append")
+    s.add_argument("--notes")
+    s.add_argument("--max-attempts", type=int, default=DEFAULT_MAX_ATTEMPTS)
+    s.set_defaults(fn=cmd_batch_start)
+
+    s = sub.add_parser("next")
+    s.add_argument("batch", nargs="?")
+    s.add_argument("--feedback", action="store_true")
+    s.add_argument("--calibrated", action="store_true", help="with --feedback: record that a calibration review ran")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_next)
+
+    s = sub.add_parser("supersede")
+    s.add_argument("id")
+    s.set_defaults(fn=cmd_supersede)
+
+    s = sub.add_parser("settle")
+    s.add_argument("batch")
+    s.set_defaults(fn=cmd_settle)
+
+    s = sub.add_parser("batch-finish")
+    s.add_argument("batch")
+    s.set_defaults(fn=cmd_batch_finish)
+
+    s = sub.add_parser("test-next")
+    s.add_argument("test")
+    s.set_defaults(fn=cmd_test_next)
 
     s = sub.add_parser("verify")
     s.add_argument("ids", nargs="*")
@@ -1319,6 +1866,7 @@ def main(argv=None):
 
     s = sub.add_parser("feedback-import")
     s.add_argument("file", help="filled-in feedback YAML: a path, its file name, or just the test name (looked up in tests_out/<test>/)")
+    s.add_argument("--again", action="store_true", help="import a sheet that was already imported")
     s.set_defaults(fn=cmd_feedback_import)
 
     s = sub.add_parser("review-packet")

@@ -1,0 +1,86 @@
+"""Shared test support: run the real ibee CLI against a throwaway database.
+
+IBEE_DB, IBEE_ARCHIVE and IBEE_OUT point at a temporary directory for every test, so the private
+database (problems/) is never touched.
+"""
+from __future__ import annotations
+
+import copy
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+IBEE = ROOT / "harness" / "ibee.py"
+
+FIXTURE = {
+    "id": "ib-0001",
+    "created": "2026-12-11",
+    "status": "draft",
+    "kind": "definite",
+    "statement": r"\int_1^2\frac{x^3+5x}{7}\,dx",
+    "answer": r"\frac{45}{28}",
+    "solution": r"Integrate term by term: $\frac17\big(\frac{15}{4}+\frac{15}{2}\big)=\frac{45}{28}$.",
+    "verification": {"method": "definite", "var": "x", "integrand": "(x**3 + 5*x)/7",
+                     "lower": "1", "upper": "2", "answer": "45/28", "status": "unverified"},
+    "meta": {"audience": "college", "difficulty": 1, "est_time_sec": 20, "techniques": ["power-rule"],
+             "flavor": ["college-generic"], "format": ["practice"], "shock_factor": 1,
+             "answer_form": "rational", "tags": [], "inspiration": "test fixture"},
+    "novelty_note": "test fixture: a deliberately plain integral; any WARN is a shared value, not a match",
+    "author": "test-author",
+    "novelty_review": {}, "final_audit": {}, "feedback": [],
+}
+
+# Distinct plain integrals (statement, integrand, lower, upper, answer LaTeX, answer sympy), so fixtures
+# never block each other in the novelty check.
+VARIANTS = [
+    (r"\int_1^2\frac{x^3+5x}{7}\,dx", "(x**3 + 5*x)/7", "1", "2", r"\frac{45}{28}", "45/28"),
+    (r"\int_0^1\frac{6x^5+2x}{3}\,dx", "(6*x**5 + 2*x)/3", "0", "1", r"\frac23", "2/3"),
+    (r"\int_0^2\frac{x^2+3}{5}\,dx", "(x**2 + 3)/5", "0", "2", r"\frac{26}{15}", "26/15"),
+]
+
+
+def fixture(pid: str, variant: int = 0, **over) -> dict:
+    stmt, f, lo, hi, ans_tex, ans = VARIANTS[variant]
+    p = copy.deepcopy(FIXTURE)
+    p.update(id=pid, statement=stmt, answer=ans_tex)
+    p["verification"].update(integrand=f, lower=lo, upper=hi, answer=ans)
+    p.update(over)
+    return p
+
+
+class CliCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="ibee-test-"))
+        self.db = self.tmp / "db"
+        (self.db / "tests").mkdir(parents=True)
+        (self.tmp / "archive").mkdir()
+        (self.tmp / "out").mkdir()
+        self.env = {**os.environ, "IBEE_DB": str(self.db), "IBEE_ARCHIVE": str(self.tmp / "archive"),
+                    "IBEE_OUT": str(self.tmp / "out")}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def ibee(self, *args, ok=True):
+        r = subprocess.run([sys.executable, str(IBEE), *args], env=self.env, cwd=ROOT,
+                           capture_output=True, text=True, timeout=300)
+        if ok is not None:
+            self.assertEqual(r.returncode == 0, ok, f"ibee {' '.join(args)}\n{r.stdout}\n{r.stderr}")
+        return r
+
+    def write(self, p: dict, pid: str | None = None):
+        (self.db / f"{pid or p['id']}.yaml").write_text(yaml.safe_dump(p, sort_keys=False, allow_unicode=True))
+
+    def read(self, pid="ib-0001") -> dict:
+        return yaml.safe_load((self.db / f"{pid}.yaml").read_text())
+
+    def review(self, block, by, verdict="novel", ok=True, pid="ib-0001"):
+        return self.ibee("review-write", pid, "--block", block, "--by", by, "--verdict", verdict,
+                         "--closest", "none found", "--reason", "test", "--score", "3", "--math", "test", ok=ok)

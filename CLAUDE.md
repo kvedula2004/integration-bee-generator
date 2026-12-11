@@ -7,7 +7,7 @@ Claude Code harness for generating, collating, verifying, rendering and getting 
 - `harness/tests/` — gate tests that run the CLI against a throwaway database: `.venv/bin/python -m unittest discover -s harness/tests`. Run them after any harness change.
 - `harness/novelty.py` — elementary-answer and machine novelty checks; `harness/known_corpus.json` is the corpus of known integrals that `ibee.py corpus` builds from `research/` and the skills.
 - `harness/templates/` — LaTeX templates (`written.tex` numbered test, `live.tex` projector deck, `calibration.tex` blind rating sheet). Answers + solutions always render at the end of the document.
-- `problems/` — **private** database: `ib-NNNN.yaml` per problem, `tests/<name>.yaml` per assembled test, generated `INDEX.md`/`index.json`.
+- `problems/` — **private** database: `ib-NNNN.yaml` per problem, `tests/<name>.yaml` per assembled test, `batches/<name>.yaml` per question-creation batch (spec + which ids fill which slot), generated `INDEX.md`/`index.json`.
 - `problems_archive/` — **private** rejected (exact-match / flawed) problems moved out of the database by `ibee.py archive`; still used by the novelty check.
 - `tests_out/<test>/` — **private** rendered output, one folder per test (`<test>.pdf`, `.tex`, `<test>-feedback.yaml`). PDFs are built in a scratch dir, validated, then swapped in atomically.
 - `research/` — source research on real bees (MIT, UK, high school, US college, AoPS Kaizo, technique taxonomy).
@@ -22,8 +22,9 @@ Every skill and agent belongs to exactly one. Neither invokes the other, and eac
 | Workflow | `generate-integrals`, `integral-feedback` | `build-bee-test` |
 | Agents | `novelty-reviewer` | `test-builder` |
 | Reference skills | `integral-construction`, `integral-techniques`, `integral-difficulty`, `integral-shock-factor`, `integral-flavors` | `integral-audience-format`, `integral-timing` |
-| Harness | `new`, `verify`, `check`, `review-packet`, `review-write`, `corpus`, `archive`, `lint`, `stamp-legacy`, `index`, `feedback`, `feedback-import` | `query`, `stats`, `test-stats`, `render` |
-| Writes | `problems/ib-*.yaml`, `problems_archive/`, lessons | `problems/tests/`, `tests_out/` |
+| Step machine | `batch-start`, `next <batch>`, `next --feedback` | `test-next` |
+| Harness | `new`, `verify`, `check`, `settle`, `supersede`, `batch-finish`, `review-packet`, `review-write`, `corpus`, `archive`, `lint`, `stamp-legacy`, `index`, `feedback`, `feedback-import` | `query`, `stats`, `test-stats`, `render` |
+| Writes | `problems/ib-*.yaml`, `problems/batches/`, `problems_archive/`, lessons | `problems/tests/`, `tests_out/` |
 
 - Reference skills are read-only rubrics, so either framework may read them for labels and scales. Using a rubric is not a dependency; invoking the other framework's workflow or agent is.
 - Both novelty reviews happen once, when a problem is created, on every problem, and never because of a test. A problem without both stays `draft` and cannot be used.
@@ -39,6 +40,7 @@ Every skill and agent belongs to exactly one. Neither invokes the other, and eac
 - **Novel problems only, meaning no exact matches**: never a problem from `research/`, skill exemplars/anchors, real contests/textbooks, or the database, verbatim or with only a rename, rescale, reflection/inversion, or changed constant, year or bound. Similar ideas, shared tricks and simple one-idea problems are allowed. Reuse techniques, not integrands. `meta.inspiration` names the idea family, not a source problem.
 - **Average novelty stays high**: reviewers give every problem a `novelty_score` from 1 to 5 at creation, and a test's mean `final_audit` score targets ≥ 3.5. Selecting for that is test generation's job.
 - These rules are enforced by `ibee.py verify`/`check` (and `lint` for the statement shape): single-integral statement check, elementary check, machine novelty check against `harness/known_corpus.json` and the database, and two mandatory independent reviews — `novelty_review` and `final_audit`, by two different fresh `novelty-reviewer` subagents (neither the author), both with verdict `novel` and a `novelty_score`. Reviewers work offline, because problems are private and are never sent to external services, and they stay blind to each other and to the stored answer until they have solved the problem. Refresh the corpus with `ibee.py corpus` after editing research/skills.
+- **Code owns the step order.** Each workflow skill is a loop: ask the step machine (`ibee.py next <batch>`, `next --feedback`, `test-next <test>`) for the one next step, do it, ask again. The machine derives state from the database, so a session can stop and resume anywhere; never skip, reorder or merge steps. `settle` rejects and archives non-novel problems and reopens their slots (at most 3 attempts per slot); a problem whose statement or answer changed after review moves to a new id through `supersede`.
 - **Gates live in code, not prompts.** Each review stores a content hash of the statement and answer, so editing either voids both reviews (a changed problem gets a new id). `final_audit` can only follow a current `novel` `novelty_review`. `verified` is set only by `verify` and `used` only by `render --mark-used`; `feedback` can approve only a verified problem. `render` and `test-stats` accept only problems that pass `ready_reasons`. Reviews written on or before 2026-12-10 carry `legacy: true` (stamped once by `stamp-legacy`).
 - Use technique IDs from `integral-techniques` (controlled vocabulary) and the rubrics in `integral-difficulty` / `integral-timing` / `integral-shock-factor` for metadata.
 - When showing generated problems to the user, hide answers/solutions unless asked.
