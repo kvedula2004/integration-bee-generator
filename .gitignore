@@ -230,3 +230,4 @@ tests_out/
 *.synctex.gz
 problems_archive/
 submission/
+calibration/

@@ -11,6 +11,8 @@ Claude Code harness for generating, collating, verifying, rendering and getting 
 - `problems/` — **private** database: `ib-NNNN.yaml` per problem, `tests/<name>.yaml` per assembled test, `batches/<name>.yaml` per question-creation batch (spec + which ids fill which slot), `review-logs/` (each sealed review's event stream), generated `INDEX.md`/`index.json`.
 - `problems_archive/` — **private** rejected (exact-match / flawed) problems moved out of the database by `ibee.py archive`; still used by the novelty check.
 - `tests_out/<test>/` — **private** rendered output, one folder per test (`<test>.pdf`, `.tex`, `<test>-feedback.yaml`). PDFs are built in a scratch dir, validated, then swapped in atomically.
+- `harness/calib.py` — difficulty calibration data: which MIT Integration Bee players (2023–2026) solved each live integral within its limit, from the official round PDFs and the recordings' captions (`calib status` names the next step). Optional deps: `requirements-calib.txt`.
+- `calibration/` — **private** calibration data (PDFs, captions until `calib purge`, transcribed problems, anonymous outcomes). Player names are salted hashes; the name map lives in `calibration/names.yaml` only until `purge`.
 - `research/` — source research on real bees (MIT, UK, high school, US college, AoPS Kaizo, technique taxonomy).
 - `.claude/skills/` and `.claude/agents/` — split into the two frameworks below.
 
@@ -33,7 +35,7 @@ Every skill and agent belongs to exactly one. Neither invokes the other, and eac
 - Question creation has no notion of a test: no slots, selections or test-level quotas.
 
 ## Rules
-- NEVER commit or push anything under `problems/`, `problems_archive/` or `tests_out/` (gitignored; never `git add -f`). Check `git status` before committing.
+- NEVER commit or push anything under `problems/`, `problems_archive/`, `tests_out/` or `calibration/` (gitignored; never `git add -f`). Check `git status` before committing.
 - Every generated problem must pass `ibee.py verify` (answer check + single-integral statement + elementary + novelty + both reviews) before it is called done; never adjust an answer to match quadrature without re-deriving it.
 - **Unstable integrals are never checked numerically at their printed size**: huge exponents or rates, overflow, vanishing or spiking integrands, unconverged quadrature. `verify` returns UNSTABLE for these. Use `method: symbolic` or `family` with a general-n proof, and never shrink a domain or simplify an integrand to get a pass.
 - **Elementary answers only**: no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic or unevaluated sums in any answer/antiderivative, for every audience and flavor (π², √π, φ are fine).

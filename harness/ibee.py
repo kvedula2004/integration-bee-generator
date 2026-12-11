@@ -1589,7 +1589,8 @@ REVIEW_LOGS = PROBLEMS / "review-logs"
 MAX_REVIEW_FAILS = 2  # voided or invalid runs per block before a person must look
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 FORBIDDEN_IN_TOOLS = ("problems/", "problems_archive", "tests_out", "index.json", "index.md", "review-packet",
-                      "--reveal", "ibee.py", "review-logs", ".claude/projects", "/.claude/", "~/.claude")
+                      "--reveal", "ibee.py", "review-logs", ".claude/projects", "/.claude/", "~/.claude",
+                      "calibration/")
 FORBIDDEN_RE = re.compile(r"\bib-\d{4,}\.ya?ml")
 
 BLIND_SCHEMA = {"type": "object", "additionalProperties": False,

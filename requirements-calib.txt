@@ -1,0 +1,4 @@
+# Optional: only for the difficulty calibration pipeline (harness/calib.py)
+yt-dlp>=2025.1
+numpy>=1.26
+scipy>=1.11
