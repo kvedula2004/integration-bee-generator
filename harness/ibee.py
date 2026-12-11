@@ -5,8 +5,8 @@ The database is a directory of YAML files (problems/<id>.yaml, one per problem;
 problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
 
 Two independent frameworks use it. Question creation (batch-start, next, new, verify, check, settle,
-supersede, batch-finish, review-packet, review-write, corpus, archive, lint, stamp-legacy, index, feedback,
-feedback-import) puts reviewed problems into the database. Test generation (test-next, query, stats,
+supersede, batch-finish, review-run, review-packet, review-stats, corpus, archive, lint, stamp-legacy, index,
+feedback, feedback-import) puts reviewed problems into the database. Test generation (test-next, query, stats,
 test-stats, render) only reads them, except that render --mark-used marks a test's problems as used.
 The database is the only link between the two.
 
@@ -31,15 +31,18 @@ Commands
   feedback ID ...          append a feedback entry to a problem
   feedback-import FILE     import a filled-in calibration feedback YAML (from render --style calibration)
   render TEST|--ids ...    build a LaTeX/PDF test (answers + solutions at the end)
-  review-packet ID ...     what a reviewer may see: statement and closest matches; --reveal adds the answer
-  review-write ID ...      record one review block; reviewers write through this, never by editing files
+  review-run ID ...|--batch NAME --block B   sealed review: one fresh headless Claude Code session per
+                           problem (blind solve, then reveal); code audits it and writes the review block
+  review-packet ID ...     print exactly what review-run sends a reviewer (--reveal adds the reveal phase)
+  review-stats             provenance, blind-answer agreement, voided runs, reviewer score agreement
   stats                    distribution of the database by difficulty/technique/flavor
   test-stats TEST          read-only summary of an assembled test (time, novelty, technique spread)
   lint [ID ...]            check that problem files follow the schema
   stamp-legacy [ID ...]    one-time: give reviews written before content hashes existed today's hash
 
-Gates (code, not prompts): a review vouches for a content hash of the statement/answer, so editing
-either voids it; final_audit can only follow a current novel novelty_review; `verified` comes only
+Gates (code, not prompts): only review-run writes reviews, each from its own sealed session with a
+recorded blind answer (older reviews carry legacy: true); a review vouches for a content hash of the
+statement/answer, so editing either voids it; final_audit can only follow a current novel novelty_review; `verified` comes only
 from verify and `used` only from render --mark-used; render and test-stats accept only ready problems
 (ready_reasons).
 
@@ -60,6 +63,8 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
+import uuid
 from collections import Counter
 from pathlib import Path
 
@@ -134,20 +139,8 @@ meta:
   inspiration: ""        # technique/idea it draws on; must NOT be a copy or re-parametrization of a known problem
 novelty_note: ""         # required if the novelty check warns: why this is genuinely new
 author: ""               # who generated it (e.g. claude-gen-<batch>)
-novelty_review:          # filled by an INDEPENDENT reviewer (not the author) — required for `verified`
-  by: ""                 # reviewer id, e.g. claude-novelty-reviewer-<batch>
-  verdict: ""            # novel | duplicate (exact match, source named) | flawed (real mathematical flaw)
-  closest_known: ""      # closest known/database problem found (source + statement)
-  why_different: ""      # what differs, or the exact-match / flaw reason
-  novelty_score:         # 1-5, see the novelty-reviewer agent
-  math_check: ""         # how the reviewer checked the answer independently
-final_audit:             # SECOND independent reviewer (≠ author, ≠ novelty_review.by) — also required
-  by: ""
-  verdict: ""            # novel | duplicate | flawed
-  closest_known: ""
-  reason: ""
-  novelty_score:         # 1-5
-  math_check: ""
+novelty_review: {{}}       # written only by `ibee review-run` (sealed first reviewer); never edit
+final_audit: {{}}          # written only by `ibee review-run` (sealed adversarial auditor); never edit
 feedback: []
 """
 
@@ -631,12 +624,7 @@ def run_checks(p: dict) -> dict:
     parse = lambda t: _sym(t, loc)
     shape = multiple_integral_reasons(p.get("statement"))
     est, reasons = novelty.elementary_check(p, parse)
-    others = [q for q in all_problems() if q.get("id") != p.get("id")]
-    archived = [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]
-    earlier = {p.get("id")}  # earlier versions of this same problem (supersede), which it may match
-    while new := {a.get("id") for a in archived if a.get("superseded_by") in earlier} - earlier:
-        earlier |= new
-    others += [a for a in archived if a.get("id") not in earlier]  # never regenerate a rejected problem
+    others = comparison_pool(p)  # database + archive (never regenerate a rejected problem), minus its own earlier versions
     nov = novelty.novelty_check(p, others, parse, x)
     if nov["status"] == "warn" and str(p.get("novelty_note") or "").strip():
         nov["status"] = "warn-justified"
@@ -683,6 +671,18 @@ def review_ok(p: dict) -> tuple[bool, str]:
         return False, "final_audit.by must differ from both the author and the novelty_review reviewer"
     if not _valid_score(r) or not _valid_score(f):
         return False, "novelty_review and final_audit each need a novelty_score from 1 to 5"
+    for name, b in (("novelty_review", r), ("final_audit", f)):
+        if b.get("legacy"):
+            continue
+        run = b.get("runner") or {}
+        if not run:
+            return False, f"{name} was not written by the sealed runner (`ibee review-run`)"
+        if run.get("audit") != "clean" or not UUID_RE.match(str(run.get("session_id") or "")) \
+                or "blind" not in run or run.get("brief") != BRIEF_FOR[name]:
+            return False, f"{name} has an incomplete or unclean runner record"
+    sids = [b["runner"]["session_id"] for b in (r, f) if not b.get("legacy")]
+    if len(sids) != len(set(sids)) or (p.get("author_session") and p["author_session"] in sids):
+        return False, "the author and the two reviews need three different sessions"
     stale = [name for name, b in (("novelty_review", r), ("final_audit", f)) if _stale(b, p)]
     if stale:
         return False, (f"{' and '.join(stale)} vouch for a different statement/answer (content hash mismatch): "
@@ -979,43 +979,12 @@ def cmd_test_stats(args):
 
 
 def cmd_review_packet(args):
-    """Print a problem for review. Other reviews, scores and feedback are never shown."""
-    import novelty
+    """Print exactly what the sealed runner sends a reviewer: the blind packet, and with --reveal the reveal."""
     for pid in args.ids:
         p = load(problem_path(pid))
-        v = p.get("verification") or {}
-        x, loc = _locals(v.get("var", "x"))
-        print(f"=== {pid} ({p.get('kind')}, {(p.get('meta') or {}).get('audience')})\n{p.get('statement')}")
-        others = [q for q in all_problems() if q.get("id") != pid]
-        others += [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]
-        print("closest statements (digits masked, so changed constants still match):")
-        for score, src, raw in novelty.closest_candidates(p, others):
-            print(f"  {score:.2f}  {src}: {raw[:110]}")
+        print(blind_packet(p))
         if args.reveal:
-            for key in ("answer", "solution", "novelty_note"):
-                print(f"{key}: {p.get(key)}")
-            print(f"inspiration: {(p.get('meta') or {}).get('inspiration')}")
-            print("verification: " + json.dumps({k: w for k, w in v.items() if k not in ("status", "message", "checked")}, default=str))
-            print(f"printed-size numeric check is unsafe because: {instability_reasons(p) or 'no reason found'}")
-
-
-def cmd_review_write(args):
-    path = problem_path(args.id)
-    p = load(path)
-    other = p.get("final_audit" if args.block == "novelty_review" else "novelty_review") or {}
-    if args.by in (str(p.get("author") or ""), str(other.get("by") or "")):
-        sys.exit(f"{args.id}: {args.by} is the author or wrote the other review")
-    if str((p.get(args.block) or {}).get("verdict") or "").strip() and not args.replace:
-        sys.exit(f"{args.id}: {args.block} is already filled (--replace overrides)")
-    if args.block == "final_audit":  # order is code-enforced: the second review follows a novel first one
-        first = p.get("novelty_review") or {}
-        if str(first.get("verdict") or "").strip().lower() != "novel" or _stale(first, p):
-            sys.exit(f"{args.id}: final_audit needs a current novelty_review with verdict 'novel' first")
-    text = "why_different" if args.block == "novelty_review" else "reason"
-    p[args.block] = {"by": args.by, "verdict": args.verdict, "closest_known": args.closest, text: args.reason,
-                     "novelty_score": args.score, "math_check": args.math, "content_hash": content_hash(p)}
-    save(path, p)
-    print(f"{args.id}: {args.block} recorded ({args.verdict}, score {args.score})")
+            print("\n" + reveal_packet(p))
 
 
 def cmd_new(args):
@@ -1037,7 +1006,9 @@ def cmd_new(args):
         save(batch_path(args.batch), b)
         line = 'author: ""               # who generated it (e.g. claude-gen-<batch>)'
         assert skeleton.count(line) == 1
-        skeleton = skeleton.replace(line, f"author: {b['author']}\nbatch: {b['name']}")
+        sess = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+        skeleton = skeleton.replace(line, f"author: {b['author']}\n" + (f"author_session: {sess}\n" if sess else "")
+                                    + f"batch: {b['name']}")
         print(f"# reserved {pid} for batch {b['name']}, slot {slot + 1} (attempt {len(b['slots'][slot])})")
     print(skeleton)
 
@@ -1216,10 +1187,13 @@ def problem_state(pid: str) -> tuple[str, str]:
     machine = machine_reasons(p)
     if machine:
         return "needs-fix", " | ".join(machine)
-    if not _filled(r):
-        return "review-1", ""
-    if not _filled(f):
-        return "review-2", ""
+    for block, phase in (("novelty_review", "review-1"), ("final_audit", "review-2")):
+        if not _filled(p.get(block)):
+            if (n := _failed_runs(p, block)) >= MAX_REVIEW_FAILS:
+                return "review-stuck", (f"{block}: {n} sealed runs were voided or invalid (see review_attempts and "
+                                        f"problems/review-logs/); find out why, then `ibee review-run {pid} --block "
+                                        f"{block} --retry`")
+            return phase, ""
     ok, why = review_ok(p)
     if not ok:  # e.g. a hand-edited block: without this, `next` would ask for verify forever
         return "needs-fix", f"review gate: {why}; a fresh reviewer must redo that block"
@@ -1270,17 +1244,17 @@ def batch_plan(b: dict) -> dict:
         return plan("write", todo, " ".join(action), [f"ibee new --batch {name}"] * n)
     if todo := ids("needs-verify"):
         return plan("verify", todo, "Run the machine checks.", [f"ibee verify {' '.join(todo)}", f"ibee lint {' '.join(todo)}"])
-    if todo := ids("needs-fix"):
+    if todo := ids("needs-fix", "review-stuck"):
         return plan("fix", todo, "Fix each problem (generate-integrals → Fix), then `ibee next`. If one cannot be "
                     f"fixed, reject it: `ibee feedback <id> --status rejected --by {b['author']} --comment \"<why>\"`.", [])
+    run = ("Run the sealed reviewer: code starts one fresh headless Claude Code session per problem (blind solve, "
+           "then reveal), audits every tool call and writes the review itself. It takes minutes per problem, so run "
+           "it in the background and wait for it to finish. Never review a problem yourself.")
     if todo := ids("review-1"):
-        return plan("review-1", todo, f"Spawn ONE fresh `novelty-reviewer` subagent. Its prompt holds only: "
-                    f"ids: {' '.join(todo)}; reviewer_id: claude-novelty-reviewer-{name}; block: novelty_review. "
-                    "Never mention a test, a selection or any verdict.", [])
+        return plan("review-1", todo, run, [f"ibee review-run --batch {name} --block novelty_review"])
     if todo := ids("review-2"):
-        return plan("review-2", todo, f"Spawn ONE fresh `novelty-reviewer` subagent, never the author or the first "
-                    f"reviewer. Its prompt holds only: ids: {' '.join(todo)}; reviewer_id: claude-novelty-auditor-{name}; "
-                    "block: final_audit. Never mention the first reviewer's result, a test or a selection.", [])
+        return plan("review-2", todo, run.replace("sealed reviewer", "sealed adversarial auditor"),
+                    [f"ibee review-run --batch {name} --block final_audit"])
     return plan("finish", [], "Every slot is settled. Index the database and print the report.",
                 [f"ibee batch-finish {name}"])
 
@@ -1598,6 +1572,450 @@ def feedback_next(args):
         print(f"  [{kind}] {text}")
 
 
+# ---------------------------------------------------------------- sealed review runner
+# Every review is written by code from a fresh headless Claude Code session (`claude -p`, the user's own
+# login, no API key). The session runs in a scratch directory holding only research/, the reference
+# skills, the novelty corpus, other problems' statements and a sympy wrapper: never answers, reviews or
+# logs. Phase 1 is blind (code records the answer), phase 2 resumes the same session with the reveal.
+# Code audits every tool call and voids the review if one reached for the database ("detect and void").
+REVIEW_MODEL = "claude-opus-5-5"
+REVIEW_TOOLS = ("Read", "Grep", "Glob", "Bash")
+BRIEFS = ROOT / "harness" / "briefs"
+BRIEF_FOR = {"novelty_review": "reviewer", "final_audit": "auditor"}
+ROLE_FOR = {"novelty_review": "claude-novelty-reviewer", "final_audit": "claude-novelty-auditor"}
+REFERENCE_SKILLS = ("integral-construction", "integral-techniques", "integral-difficulty", "integral-shock-factor",
+                    "integral-flavors", "integral-audience-format", "integral-timing")
+REVIEW_LOGS = PROBLEMS / "review-logs"
+MAX_REVIEW_FAILS = 2  # voided or invalid runs per block before a person must look
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+FORBIDDEN_IN_TOOLS = ("problems/", "problems_archive", "tests_out", "index.json", "index.md", "review-packet",
+                      "--reveal", "ibee.py", "review-logs", ".claude/projects", "/.claude/", "~/.claude")
+FORBIDDEN_RE = re.compile(r"\bib-\d{4,}\.ya?ml")
+
+BLIND_SCHEMA = {"type": "object", "additionalProperties": False,
+                "properties": {"solved": {"type": "boolean"},
+                               "answer_latex": {"type": "string"},
+                               "answer_sympy": {"type": "string", "description": "sympy syntax in the problem's "
+                                                "variable; an antiderivative for an indefinite integral; empty if unsolved"},
+                               "method": {"type": "string"},
+                               "exact_match_search": {"type": "string"},
+                               "notation_issues": {"type": "string"}},
+                "required": ["solved", "answer_latex", "answer_sympy", "method", "exact_match_search", "notation_issues"]}
+VERDICT_SCHEMA = {"type": "object", "additionalProperties": False,
+                  "properties": {"verdict": {"type": "string", "enum": ["novel", "duplicate", "flawed"]},
+                                 "novelty_score": {"type": "integer", "minimum": 1, "maximum": 5},
+                                 "closest_known": {"type": "string"},
+                                 "closest_from_memory": {"type": "boolean"},
+                                 "reason": {"type": "string"},
+                                 "math_check": {"type": "string"},
+                                 "blind_vs_stored": {"type": "string"}},
+                  "required": ["verdict", "novelty_score", "closest_known", "closest_from_memory", "reason",
+                               "math_check", "blind_vs_stored"]}
+
+
+class ReviewStop(Exception):
+    """An infrastructure failure (CLI error, timeout, usage limit): stop the whole run."""
+
+
+def comparison_pool(p: dict) -> list[dict]:
+    """Every other problem in the database and archive, minus earlier versions of this one (supersede)."""
+    archived = [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]
+    earlier = {p.get("id")}
+    while new := {a.get("id") for a in archived if a.get("superseded_by") in earlier} - earlier:
+        earlier |= new
+    return [q for q in all_problems() if q.get("id") != p.get("id")] + [a for a in archived if a.get("id") not in earlier]
+
+
+def blind_packet(p: dict) -> str:
+    import novelty
+    v = p.get("verification") or {}
+    m = p.get("meta") or {}
+    lines = [f"Problem {p['id']}: phase 1 of 2 (blind).", "",
+             f"Statement ({p.get('kind')}; audience {m.get('audience')}; variable {v.get('var', 'x')}):",
+             str(p.get("statement")), "",
+             "Closest statements found by the machine novelty check (similarity with digits masked):"]
+    lines += [f"  {score:.2f}  {src}: {raw[:160]}" for score, src, raw in novelty.closest_candidates(p, comparison_pool(p))] \
+        or ["  (none)"]
+    unsafe = instability_reasons(p)
+    if unsafe:
+        lines += ["", f"Do not evaluate this integral numerically at its printed size: {'; '.join(unsafe)}."]
+    lines += ["", "In this phase: solve it yourself and record your answer"
+              + (" (an antiderivative, in answer_sympy)" if p.get("kind") == "indefinite" else "")
+              + ", and search for an exact match as your brief says. You see the stored answer only in phase 2, "
+              "after your answer is recorded. Reply with the JSON."]
+    return "\n".join(lines)
+
+
+AGREEMENT_TEXT = {"agree": "they agree.", "disagree": "they DISAGREE: find out why before anything else.",
+                  "unchecked": "code could not compare them, so compare them yourself.",
+                  "unsolved": "you recorded no answer."}
+
+
+def reveal_packet(p: dict, agreement: str = "") -> str:
+    v = p.get("verification") or {}
+    lines = [f"Problem {p['id']}: phase 2 of 2 (reveal). Your blind answer is recorded.", "",
+             f"Stored answer: {p.get('answer')}", "Stored solution:", str(p.get("solution")), "",
+             f"novelty_note: {p.get('novelty_note') or ''}",
+             f"inspiration: {(p.get('meta') or {}).get('inspiration') or ''}",
+             "verification block: " + json.dumps({k: w for k, w in v.items()
+                                                   if k not in ("status", "message", "checked", "input_hash")}, default=str)]
+    if v.get("method") in VERIFY_REWRITES:
+        lines.append("This verification block does not evaluate the printed integrand: check the printed form yourself.")
+    unsafe = instability_reasons(p)
+    if unsafe:
+        lines.append(f"A numeric check at the printed size is unsafe: {'; '.join(unsafe)}.")
+    if agreement:
+        lines += ["", f"Code compared your blind answer with the stored one: {AGREEMENT_TEXT[agreement]}"]
+    lines += ["", "Now check the math by your brief's table, read the stored solution critically, and give your "
+              "verdict and novelty_score. Reply with the JSON."]
+    return "\n".join(lines)
+
+
+class _TimeLimit:
+    def __init__(self, seconds: int):
+        self.seconds = seconds
+
+    def __enter__(self):
+        def expired(*_):
+            raise TimeoutError
+        self.old = signal.signal(signal.SIGALRM, expired)
+        signal.alarm(self.seconds)
+
+    def __exit__(self, *exc):
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, self.old)
+        return False
+
+
+def blind_agreement(p: dict, text: str) -> tuple[str, str]:
+    """Compare the reviewer's blind answer with the stored one: agree | disagree | unchecked | unsolved."""
+    import sympy as sp
+    if not str(text or "").strip():
+        return "unsolved", ""
+    v = p.get("verification") or {}
+    x, loc = _locals(v.get("var", "x"))
+    try:
+        if v.get("method") == "family":  # compare at the printed size, exactly
+            n = sp.Symbol(v["param"], integer=True, positive=True)
+            loc = {**loc, v["param"]: n}
+            at = lambda e: e.subs(n, int(v["target"])).doit()
+        else:
+            at = lambda e: e
+        anti = "antiderivative" in v or p.get("kind") == "indefinite"
+        stored = at(_sym(v.get("antiderivative") if "antiderivative" in v else v.get("answer"), loc))
+        gap = at(_sym(text, loc)) - stored
+        if anti:
+            gap = sp.diff(gap, x)  # antiderivatives agree up to a constant
+        try:
+            with _TimeLimit(SYMBOLIC_TIMEOUT):
+                if sp.simplify(gap) == 0:
+                    return "agree", "exact"
+        except TimeoutError:
+            pass
+        if anti:
+            lo, hi = (float(sp.N(_sym(t, loc))) for t in v.get("domain", [0.1, 0.9]))
+            f = _sym(v["integrand"], loc) if "integrand" in v else sp.diff(stored, x)
+            worst = 0.0
+            for k in (0.17, 0.41, 0.66, 0.89):
+                t = lo + (hi - lo) * k
+                worst = max(worst, abs(complex(sp.N(gap.subs(x, t), 30))) / max(1.0, abs(complex(sp.N(f.subs(x, t), 30)))))
+            return ("agree" if worst < 1e-9 else "disagree"), f"max relative |F'-G'| = {worst:.3g}"
+        err, ref = abs(complex(sp.N(gap, 30))), abs(complex(sp.N(stored, 30)))
+        return ("agree" if err <= 1e-12 * max(1.0, ref) else "disagree"), f"difference {err:.3g}"
+    except Exception as e:  # noqa: BLE001 - an unparseable blind answer is recorded, not fatal
+        return "unchecked", f"{type(e).__name__}: {str(e)[:120]}"
+
+
+def brief_text(block: str) -> str:
+    return (BRIEFS / "common.md").read_text() + "\n" + (BRIEFS / f"{BRIEF_FOR[block]}.md").read_text()
+
+
+def sandbox_dir() -> Path:
+    return Path(os.environ.get("IBEE_SANDBOX") or Path(tempfile.gettempdir()) / "ibee-review-sandbox")
+
+
+def build_sandbox(p: dict) -> Path:
+    """The reviewer's whole world: public reference material, other statements, and Python. No answers."""
+    box = sandbox_dir()
+    shutil.rmtree(box, ignore_errors=True)
+    box.mkdir(parents=True)
+    shutil.copytree(ROOT / "research", box / "research")
+    for s in REFERENCE_SKILLS:
+        shutil.copytree(ROOT / ".claude" / "skills" / s, box / "skills" / s)
+    shutil.copy(ROOT / "harness" / "known_corpus.json", box / "known_corpus.json")
+    rows = ["# Other problems (statements only)", ""]
+    for q in comparison_pool(p):
+        where = "archive" if (ARCHIVE / f"{q.get('id')}.yaml").exists() else "database"
+        rows.append(f"- {q.get('id')} ({where}): `{' '.join(str(q.get('statement')).split())}`")
+    (box / "statements.md").write_text("\n".join(rows) + "\n")
+    py = box / "py"
+    py.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    py.chmod(0o755)
+    return box
+
+
+def _child_env() -> dict:
+    """Claude Code login only: no API key, nothing tying the child to this session, no database paths."""
+    drop = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE")
+    return {k: w for k, w in os.environ.items()
+            if k not in drop and not k.startswith("CLAUDE_CODE_") and not k.startswith("IBEE_")}
+
+
+def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effort: str,
+                resume: bool, timeout_min: float) -> list[dict]:
+    cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", REVIEW_MODEL, "--effort", effort,
+           "--restricted", "--safe-mode", "--strict-mcp-config",
+           "--tools", ",".join(REVIEW_TOOLS), "--allowedTools", "Read", "Grep", "Glob", "Bash(./py *)",
+           "--permission-mode", "dontAsk", "--output-format", "stream-json", "--verbose",
+           "--json-schema", json.dumps(schema), "--append-system-prompt", brief,
+           *(["--resume", sid] if resume else ["--session-id", sid])]
+    try:
+        r = subprocess.run(cmd, input=prompt, cwd=box, env=_child_env(), capture_output=True, text=True,
+                           timeout=timeout_min * 60)
+    except FileNotFoundError:
+        raise ReviewStop("the `claude` CLI was not found on PATH")
+    except subprocess.TimeoutExpired:
+        raise ReviewStop(f"the review session took longer than {timeout_min} minutes")
+    events = []
+    for line in r.stdout.splitlines():
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    result = next((e for e in reversed(events) if e.get("type") == "result"), None)
+    if r.returncode != 0 or result is None or result.get("is_error"):
+        why = (result or {}).get("result") or (r.stderr or "").strip()[-300:] or f"exit {r.returncode}"
+        raise ReviewStop(f"claude -p failed: {why}")
+    return events
+
+
+def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
+    """Void reasons, and what the session was (model, CLI version, usage)."""
+    voids = []
+    init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
+    if init.get("apiKeySource") not in ("none", None):
+        raise ReviewStop(f"the session authenticated with {init.get('apiKeySource')}, not the Claude Code login")
+    if init.get("session_id") != sid:
+        voids.append(f"session id {init.get('session_id')} is not the one code assigned")
+    if init.get("model") != REVIEW_MODEL:
+        voids.append(f"model {init.get('model')} is not {REVIEW_MODEL}")
+    extra = set(init.get("tools") or []) - set(REVIEW_TOOLS) - {"StructuredOutput"}
+    if extra:
+        voids.append(f"tools beyond the sealed set: {sorted(extra)}")
+    marks = [m.lower() for m in (str(ROOT), str(PROBLEMS.resolve()), str(ARCHIVE.resolve()), str(OUT.resolve()))]
+    marks += list(FORBIDDEN_IN_TOOLS)
+    for e in events:
+        if e.get("type") != "assistant":
+            continue
+        for c in (e.get("message") or {}).get("content") or []:
+            if c.get("type") != "tool_use":
+                continue
+            if c.get("name") not in REVIEW_TOOLS + ("StructuredOutput",):
+                voids.append(f"used tool {c.get('name')}")
+            raw = json.dumps(c.get("input"), ensure_ascii=False).lower()
+            hit = [m for m in marks if m in raw] + FORBIDDEN_RE.findall(raw)
+            if hit:
+                voids.append(f"{c.get('name')} call reached for {hit[0]!r}: {raw[:160]}")
+    result = next(e for e in reversed(events) if e.get("type") == "result")
+    info = {"model": init.get("model"), "cli": init.get("claude_code_version"), "turns": result.get("num_turns"),
+            "cost_usd_estimate": result.get("total_cost_usd"),
+            "denied": [d.get("tool_name") for d in result.get("permission_denials") or []]}
+    return voids, info
+
+
+def _check_output(out, schema: dict) -> list[str]:
+    if not isinstance(out, dict):
+        return ["no structured output"]
+    errs = [f"missing {k}" for k in schema["required"] if k not in out]
+    for k, spec in schema["properties"].items():
+        if k not in out:
+            continue
+        want = {"string": str, "boolean": bool, "integer": int}[spec["type"]]
+        if not isinstance(out[k], want) or (want is int and isinstance(out[k], bool)):
+            errs.append(f"{k} is not a {spec['type']}")
+        elif "enum" in spec and out[k] not in spec["enum"]:
+            errs.append(f"{k} {out[k]!r} not in {spec['enum']}")
+        elif want is int and not spec["minimum"] <= out[k] <= spec["maximum"]:
+            errs.append(f"{k} out of range")
+    return errs
+
+
+def _failed_runs(p: dict, block: str) -> int:
+    h = content_hash(p)
+    return sum(1 for a in p.get("review_attempts") or []
+               if a.get("block") == block and a.get("content_hash") == h and a.get("outcome") in ("void", "invalid"))
+
+
+def review_one(pid: str, block: str, args) -> str:
+    """One sealed review. Returns the outcome: written | void | invalid | refused."""
+    path = PROBLEMS / f"{pid}.yaml"
+    if not path.exists():
+        print(f"{pid}: not in the database", file=sys.stderr)
+        return "refused"
+    st, why = problem_state(pid)
+    want = "review-1" if block == "novelty_review" else "review-2"
+    stuck = st == "review-stuck" and why.startswith(block)
+    if st != want and not (stuck and args.retry):
+        if block == "final_audit" and st in ("review-1", "to-reject"):
+            print(f"{pid}: final_audit needs a current novelty_review with verdict 'novel' first", file=sys.stderr)
+        elif stuck:
+            print(f"{pid}: {why}", file=sys.stderr)
+        else:
+            print(f"{pid}: not ready for {block} (state {st}{': ' + why if why else ''})", file=sys.stderr)
+        return "refused"
+    p = load(path)
+    h = content_hash(p)
+    sid = str(uuid.uuid4())
+    brief = brief_text(block)
+    start = time.monotonic()
+    attempt = {"block": block, "date": dt.datetime.now().isoformat(timespec="seconds"), "session_id": sid,
+               "content_hash": h}
+
+    def record(outcome: str, reasons: list[str] | None = None) -> str:
+        q = load(path)
+        q.setdefault("review_attempts", []).append({**attempt, "outcome": outcome, **({"reasons": reasons} if reasons else {})})
+        save(path, q)
+        if reasons:
+            print(f"{pid}: {block} {outcome.upper()}: {'; '.join(reasons)}", file=sys.stderr)
+        return outcome
+
+    box = build_sandbox(p)
+    logs = []
+    try:
+        ev1 = run_session(box, sid, blind_packet(p), BLIND_SCHEMA, brief, args.effort, False, args.timeout_min)
+        logs.append(ev1)
+        voids, info1 = audit_events(ev1, sid)
+        if voids:
+            return record("void", voids)
+        blind = next(e for e in reversed(ev1) if e.get("type") == "result").get("structured_output")
+        if errs := _check_output(blind, BLIND_SCHEMA):
+            return record("invalid", [f"blind phase: {e}" for e in errs])
+        agreement, note = blind_agreement(p, blind["answer_sympy"] if blind["solved"] else "")
+        ev2 = run_session(box, sid, reveal_packet(p, agreement), VERDICT_SCHEMA, brief, args.effort, True, args.timeout_min)
+        logs.append(ev2)
+        voids, info2 = audit_events(ev2, sid)
+        if voids:
+            return record("void", voids)
+        out = next(e for e in reversed(ev2) if e.get("type") == "result").get("structured_output")
+        if errs := _check_output(out, VERDICT_SCHEMA):
+            return record("invalid", [f"reveal phase: {e}" for e in errs])
+    except ReviewStop as e:
+        record("error", [str(e)])
+        raise
+    finally:
+        shutil.rmtree(box, ignore_errors=True)
+        if logs:
+            REVIEW_LOGS.mkdir(parents=True, exist_ok=True)
+            with open(REVIEW_LOGS / f"{pid}-{block}-{sid}.jsonl", "w") as f:
+                for phase, evs in enumerate(logs, 1):
+                    f.write(json.dumps({"phase": phase}) + "\n")
+                    f.writelines(json.dumps(e) + "\n" for e in evs)
+    p = load(path)
+    if content_hash(p) != h:
+        return record("void", ["the problem's statement or answer changed during the review"])
+    closest = out["closest_known"].strip()
+    if out["closest_from_memory"] and "from memory" not in closest.lower():
+        closest += " (from memory)"
+    text = "why_different" if block == "novelty_review" else "reason"
+    batch = p.get("batch") or "adhoc"
+    p[block] = {"by": f"{ROLE_FOR[block]}-{batch}", "verdict": out["verdict"], "closest_known": closest,
+                text: out["reason"], "novelty_score": out["novelty_score"], "math_check": out["math_check"],
+                "content_hash": h, "date": dt.date.today().isoformat(),
+                "runner": {"session_id": sid, "brief": BRIEF_FOR[block],
+                           "brief_hash": hashlib.sha256(brief.encode()).hexdigest()[:12],
+                           "model": info2["model"], "cli": info2["cli"], "effort": args.effort,
+                           "blind": {"solved": blind["solved"], "answer": blind["answer_latex"],
+                                     "answer_sympy": blind["answer_sympy"], "agreement": agreement,
+                                     "agreement_note": note, "method": blind["method"],
+                                     "exact_match_search": blind["exact_match_search"],
+                                     "notation_issues": blind["notation_issues"]},
+                           "blind_vs_stored": out["blind_vs_stored"], "audit": "clean",
+                           "denied_tools": info1["denied"] + info2["denied"],
+                           "turns": (info1["turns"] or 0) + (info2["turns"] or 0),
+                           "cost_usd_estimate": round((info1["cost_usd_estimate"] or 0) + (info2["cost_usd_estimate"] or 0), 4),
+                           "duration_sec": round(time.monotonic() - start)}}
+    p.setdefault("review_attempts", []).append({**attempt, "outcome": "written"})
+    save(path, p)
+    print(f"{pid}: {block} {out['verdict']} (score {out['novelty_score']}); blind answer {agreement}; "
+          f"session {sid[:8]}")
+    return "written"
+
+
+def _acquire_lock() -> Path:
+    lock = sandbox_dir().with_name(sandbox_dir().name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            return lock
+        except FileExistsError:
+            try:
+                os.kill(int(lock.read_text().strip() or 0), 0)
+                sys.exit(f"another review-run is active (pid {lock.read_text().strip()}); reviews run one at a time")
+            except (ProcessLookupError, ValueError):
+                lock.unlink(missing_ok=True)  # stale lock from a run that died
+    sys.exit("could not take the review lock")
+
+
+def cmd_review_run(args):
+    if args.batch:
+        b = load_batch(args.batch)
+        want = "review-1" if args.block == "novelty_review" else "review-2"
+        ids = [pid for _, _, pid, st, why in slot_states(b)
+               if st == want or (args.retry and st == "review-stuck" and why.startswith(args.block))]
+        if not ids:
+            sys.exit(f"batch {args.batch} has no problem waiting for {args.block}; see `ibee next {args.batch}`")
+    else:
+        ids = args.ids
+    lock = _acquire_lock()
+    outcomes = Counter()
+    try:
+        for pid in ids:  # one at a time: each problem gets its own fresh session
+            outcomes[review_one(pid, args.block, args)] += 1
+    except ReviewStop as e:
+        print(f"stopped: {e}. Problems already reviewed keep their reviews; run the same command again later.",
+              file=sys.stderr)
+        sys.exit(2)
+    finally:
+        lock.unlink(missing_ok=True)
+    print(f"-- {args.block}: " + ", ".join(f"{n} {k}" for k, n in outcomes.items()))
+    if set(outcomes) - {"written"}:
+        sys.exit(1)
+
+
+def cmd_review_stats(_args):
+    """How the sealed reviews are going: provenance, blind agreement, voids, reviewer agreement."""
+    ps = all_problems() + [load(a) for a in sorted(ARCHIVE.glob("ib-*.yaml"))]
+    kinds, agree, verdicts, attempts, pairs = Counter(), Counter(), Counter(), Counter(), []
+    for p in ps:
+        for block in ("novelty_review", "final_audit"):
+            b = p.get(block) or {}
+            if not _filled(b):
+                continue
+            kinds["legacy" if b.get("legacy") else "runner" if b.get("runner") else "other"] += 1
+            verdicts[f"{block} {b.get('verdict')}"] += 1
+            if b.get("runner"):
+                agree[(b["runner"].get("blind") or {}).get("agreement", "?")] += 1
+        for a in p.get("review_attempts") or []:
+            attempts[a.get("outcome")] += 1
+        r, f = p.get("novelty_review") or {}, p.get("final_audit") or {}
+        if _valid_score(r) and _valid_score(f):
+            pairs.append((r["novelty_score"], f["novelty_score"]))
+    print("reviews by provenance: " + (", ".join(f"{n} {k}" for k, n in kinds.items()) or "none"))
+    print("blind answer vs stored: " + (", ".join(f"{n} {k}" for k, n in agree.items()) or "no runner reviews yet"))
+    if agree:
+        checked = agree["agree"] + agree["disagree"]
+        print(f"  disagreement rate: {agree['disagree'] / checked:.0%} of {checked} compared" if checked else "")
+    print("verdicts: " + (", ".join(f"{n} {k}" for k, n in sorted(verdicts.items())) or "none"))
+    print("runner attempts: " + (", ".join(f"{n} {k}" for k, n in attempts.items()) or "none"))
+    if pairs:
+        same = sum(a == b for a, b in pairs)
+        print(f"reviewer scores: {same}/{len(pairs)} identical, mean |difference| "
+              f"{sum(abs(a - b) for a, b in pairs) / len(pairs):.2f}")
+
+
 # ---------------------------------------------------------------- render
 def _tex_escape(s: str) -> str:
     return s.replace("&", r"\&").replace("%", r"\%").replace("#", r"\#").replace("_", r"\_")
@@ -1874,17 +2292,17 @@ def main(argv=None):
     s.add_argument("--reveal", action="store_true", help="also print the answer, solution and verification block")
     s.set_defaults(fn=cmd_review_packet)
 
-    s = sub.add_parser("review-write")
-    s.add_argument("id")
+    s = sub.add_parser("review-run")
+    s.add_argument("ids", nargs="*")
+    s.add_argument("--batch", help="every problem in this batch that is waiting for the block")
     s.add_argument("--block", required=True, choices=["novelty_review", "final_audit"])
-    s.add_argument("--by", required=True)
-    s.add_argument("--verdict", required=True, choices=["novel", "duplicate", "flawed"])
-    s.add_argument("--closest", required=True, help="closest known problem: source + statement, or 'none found'")
-    s.add_argument("--reason", required=True)
-    s.add_argument("--score", required=True, type=int, choices=range(1, 6))
-    s.add_argument("--math", required=True, help="how the answer was checked independently")
-    s.add_argument("--replace", action="store_true", help="overwrite an existing review of this block")
-    s.set_defaults(fn=cmd_review_write)
+    s.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
+    s.add_argument("--timeout-min", type=float, default=30, help="per phase of one review")
+    s.add_argument("--retry", action="store_true", help="run a block whose sealed runs were voided twice")
+    s.set_defaults(fn=cmd_review_run)
+
+    s = sub.add_parser("review-stats")
+    s.set_defaults(fn=cmd_review_stats)
 
     s = sub.add_parser("test-stats")
     s.add_argument("test", help="test name in problems/tests/ or path to test YAML")
@@ -1904,6 +2322,8 @@ def main(argv=None):
     s.set_defaults(fn=cmd_render)
 
     args = ap.parse_args(argv)
+    if args.cmd == "review-run" and bool(args.ids) == bool(args.batch):
+        ap.error("review-run takes problem ids or --batch, not both")
     if args.cmd == "render" and not args.test and not args.ids:
         ap.error("render needs a test name or --ids")
     if args.cmd in ("verify", "check") and not args.all and not args.ids:

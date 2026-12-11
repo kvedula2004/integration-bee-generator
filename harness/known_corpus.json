@@ -3826,19 +3826,7 @@
 {
 "src": "research/known-chestnuts.md:72",
 "raw": "\\int_0^\\infty \\frac{\\ln(1+x^2)}{x^2(1+x^2)}\\,dx",
-"norm": "\\int_0^\\infty\\frac\\log(1+x^2)x^2(1+x^2)dx",
-"bounds": "0|inf",
-"fp": {
-"vals": [
-0.9709792926748169,
-0.7504533506570111,
-0.34657359027997264,
-0.06949256830284349,
-0.002216912876118952
-],
-"refl": null
-},
-"value": 0.9640065632861577
+"norm": "\\int_0^\\infty\\frac\\log(1+x^2)x^2(1+x^2)dx"
 },
 {
 "src": "research/known-chestnuts.md:73",
@@ -10429,68 +10417,68 @@
 "norm": "\\intf+\\intf\u207b\u00b9,aratiooftwointegrals)"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:64",
+"src": ".claude/skills/integral-construction/SKILL.md:65",
 "raw": "\u222bg(u)du, set u",
 "norm": "\\intg(u)du,setu",
 "bounds": "indef"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:64",
+"src": ".claude/skills/integral-construction/SKILL.md:65",
 "raw": "\u222bg(\u03c6)\u03c6\u2032. Pick \u03c6 so the limits stay natural. Two layers",
 "norm": "\\intg(\\phi)\\phi\u2032.Pick\\phisothelimitsstaynatural.Twolayers"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:68",
+"src": ".claude/skills/integral-construction/SKILL.md:69",
 "raw": "\u222b of a step function",
 "norm": "\\intofastepfunction"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:122",
+"src": ".claude/skills/integral-construction/SKILL.md:123",
 "raw": "\u222b\u222b symmetry, a Riemann double sum), print the single integral it reduces to, or",
 "norm": "\\int\\intsymmetry,aRiemanndoublesum),printthesingleintegralitreducesto,or"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:127",
+"src": ".claude/skills/integral-construction/SKILL.md:128",
 "raw": "\u222b_{\u22125}^{5} x\u2075 sec x \"",
 "norm": "\\int_-5^5x\u2075secx\""
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:128",
+"src": ".claude/skills/integral-construction/SKILL.md:129",
 "raw": "\u222b\u2080^\u03c0 dx/(tan x+1) (FAMAT 2021): non-integrable at 3\u03c0/4. Odd-function",
 "norm": "\\int_0^\\pidx/(tanx+1)(FAMAT2021):non-integrableat3\\pi/4.Odd-function"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:130",
+"src": ".claude/skills/integral-construction/SKILL.md:131",
 "raw": "\u222b\u2080^\u221e x e\u02e3 sin x (SMT 2025, meant e^{\u2212x}). MIT 2015 key \"1/3\" for a value",
 "norm": "\\int_0^\\inftyxe^xsinx(SMT2025,meante^-x).MIT2015key\"1/3\"foravalue"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:141",
+"src": ".claude/skills/integral-construction/SKILL.md:142",
 "raw": "\u222be^{x\u00b2}(2x\u00b2+1) makes it",
 "norm": "\\inte^x^2(2x^2+1)makesit"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:161",
+"src": ".claude/skills/integral-construction/SKILL.md:162",
 "raw": "\u222bln sin, Dirichlet, Gaussian, \u222b x/(e\u02e3\u22121), \u2026), JEE and",
 "norm": "\\intlnsin,Dirichlet,Gaussian,\\intx/(e^x-1),\u2026),JEEand"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:175",
+"src": ".claude/skills/integral-construction/SKILL.md:176",
 "raw": "\u222b\u2080\u00b9 g(\u230a1/x\u230b, \u23081/x\u2309) level-set sums that reweight \u03a3 1/(n(n+1)) (incl. alternating signs)",
 "norm": "\\int_0\u00b9g(\\lfloor1/x\\rfloor,\\lceil1/x\\rceil)level-setsumsthatreweight\u03a31/(n(n+1))(incl.alternatingsigns)"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:176",
+"src": ".claude/skills/integral-construction/SKILL.md:177",
 "raw": "\u222b\u2080^\u221e \u230ax\u230b c^{\u2212x}-type floors and their images under x",
 "norm": "\\int_0^\\infty\\lfloorx\\rfloorc^-x-typefloorsandtheirimagesunderx"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:184",
+"src": ".claude/skills/integral-construction/SKILL.md:185",
 "raw": "\u222b f\u207b\u00b9 for f",
 "norm": "\\intf\u207b\u00b9forf"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:265",
+"src": ".claude/skills/integral-construction/SKILL.md:266",
 "raw": "\u222b\u22ef\u222b, dx dy, dA, nested inner integral or integral-defined integrand",
 "norm": "\\int\u22ef\\int,dxdy,dA,nestedinnerintegralorintegral-definedintegrand"
 },

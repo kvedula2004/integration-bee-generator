@@ -42,10 +42,10 @@ class BatchTest(CliCase):
         self.ibee("verify", "ib-0001", "ib-0002", ok=False)  # exit 1: reviews still missing
         plan = self.next()
         self.assertEqual((plan["phase"], plan["ids"]), ("review-1", ["ib-0001", "ib-0002"]))
-        self.assertIn("reviewer_id: claude-novelty-reviewer-b1", plan["action"])
+        self.assertEqual(plan["commands"], ["ibee review-run --batch b1 --block novelty_review"])
 
-        self.review("novelty_review", "claude-novelty-reviewer-b1", pid="ib-0001")
-        self.review("novelty_review", "claude-novelty-reviewer-b1", verdict="duplicate", pid="ib-0002")
+        self.review("novelty_review", pid="ib-0001")
+        self.review("novelty_review", verdict="duplicate", pid="ib-0002")
         plan = self.next()
         self.assertEqual((plan["phase"], plan["ids"]), ("settle", ["ib-0002"]))
         out = self.ibee("settle", "b1").stdout
@@ -61,12 +61,12 @@ class BatchTest(CliCase):
         self.ibee("verify", "ib-0003", ok=False)
         # the replacement's first review comes before anyone's second review
         self.assertEqual((self.next()["phase"], self.next()["ids"]), ("review-1", ["ib-0003"]))
-        self.review("novelty_review", "claude-novelty-reviewer-b1", pid="ib-0003")
+        self.review("novelty_review", pid="ib-0003")
         plan = self.next()
         self.assertEqual((plan["phase"], plan["ids"]), ("review-2", ["ib-0001", "ib-0003"]))
-        self.assertIn("reviewer_id: claude-novelty-auditor-b1", plan["action"])
+        self.assertEqual(plan["commands"], ["ibee review-run --batch b1 --block final_audit"])
         for pid in ("ib-0001", "ib-0003"):
-            self.review("final_audit", "claude-novelty-auditor-b1", pid=pid)
+            self.review("final_audit", pid=pid)
         self.assertEqual(self.next()["phase"], "verify")  # promotion
         self.ibee("batch-finish", "b1", ok=False)  # not yet
         self.ibee("verify", "ib-0001", "ib-0003")
@@ -99,7 +99,7 @@ class BatchTest(CliCase):
         self.ibee("new", "--batch", "b3")
         self.write(fixture("ib-0001", 0, author="claude-gen-b3"))
         self.ibee("verify", "ib-0001", ok=False)
-        self.review("novelty_review", "claude-novelty-reviewer-b3")
+        self.review("novelty_review")
         p = self.read()
         p["answer"] = r"\frac{45}{28}\;"  # any change to the answer voids the review
         self.write(p)
@@ -125,10 +125,10 @@ class BatchTest(CliCase):
         self.ibee("new", "--batch", "b4")
         self.write(fixture("ib-0001", 0, author="claude-gen-b4"))
         self.ibee("verify", "ib-0001", ok=False)
-        self.review("novelty_review", "rev-a")
-        self.review("final_audit", "rev-b")
+        self.review("novelty_review")
+        self.review("final_audit")
         p = self.read()
-        p["final_audit"]["by"] = "rev-a"  # hand edit: the same reviewer twice
+        p["final_audit"]["by"] = p["novelty_review"]["by"]  # hand edit: the same reviewer twice
         self.write(p)
         self.ibee("verify", "ib-0001", ok=False)
         plan = self.next("b4")
@@ -139,8 +139,8 @@ class BatchTest(CliCase):
 class TestNextTest(CliCase):
     def ready(self, pid, variant):
         self.write(fixture(pid, variant))
-        self.review("novelty_review", "rev-a", pid=pid)
-        self.review("final_audit", "rev-b", pid=pid)
+        self.review("novelty_review", pid=pid)
+        self.review("final_audit", pid=pid)
         self.ibee("verify", pid)
 
     def test_test_next_walks_spec_select_render_inspect_complete(self):
@@ -153,8 +153,8 @@ class TestNextTest(CliCase):
         self.ready("ib-0002", 1)
         self.assertIn("next: select", out())  # ib-0001 is still a draft
         self.assertIn("ib-0001: status is 'draft'", out())
-        self.review("novelty_review", "rev-a")
-        self.review("final_audit", "rev-b")
+        self.review("novelty_review")
+        self.review("final_audit")
         self.ibee("verify", "ib-0001")
         if not shutil.which("latexmk"):
             self.skipTest("latexmk not installed")
@@ -173,8 +173,8 @@ class FeedbackNextTest(CliCase):
     def test_feedback_next_lists_work_in_order(self):
         self.assertIn("nothing to do", self.ibee("next", "--feedback").stdout)
         self.write(fixture("ib-0001", 0))
-        self.review("novelty_review", "rev-a")
-        self.review("final_audit", "rev-b")
+        self.review("novelty_review")
+        self.review("final_audit")
         self.ibee("verify", "ib-0001")
         self.write(fixture("ib-0002", 1, status="rejected"))
         sheet_dir = self.tmp / "out" / "t"

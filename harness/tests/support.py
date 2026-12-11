@@ -6,6 +6,7 @@ database (problems/) is never touched.
 from __future__ import annotations
 
 import copy
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 IBEE = ROOT / "harness" / "ibee.py"
+FAKE_CLAUDE = Path(__file__).resolve().parent / "fake_claude.py"
 
 FIXTURE = {
     "id": "ib-0001",
@@ -62,14 +64,19 @@ class CliCase(unittest.TestCase):
         (self.db / "tests").mkdir(parents=True)
         (self.tmp / "archive").mkdir()
         (self.tmp / "out").mkdir()
+        claude = self.tmp / "claude"  # the sealed runner calls this instead of the real CLI
+        claude.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_CLAUDE}" "$@"\n')
+        claude.chmod(0o755)
+        self.fake = self.tmp / "fake"
         self.env = {**os.environ, "IBEE_DB": str(self.db), "IBEE_ARCHIVE": str(self.tmp / "archive"),
-                    "IBEE_OUT": str(self.tmp / "out")}
+                    "IBEE_OUT": str(self.tmp / "out"), "IBEE_CLAUDE": str(claude),
+                    "IBEE_SANDBOX": str(self.tmp / "sandbox"), "FAKE_STATE": str(self.fake)}
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def ibee(self, *args, ok=True):
-        r = subprocess.run([sys.executable, str(IBEE), *args], env=self.env, cwd=ROOT,
+    def ibee(self, *args, ok=True, env=None):
+        r = subprocess.run([sys.executable, str(IBEE), *args], env={**self.env, **(env or {})}, cwd=ROOT,
                            capture_output=True, text=True, timeout=300)
         if ok is not None:
             self.assertEqual(r.returncode == 0, ok, f"ibee {' '.join(args)}\n{r.stdout}\n{r.stderr}")
@@ -81,6 +88,12 @@ class CliCase(unittest.TestCase):
     def read(self, pid="ib-0001") -> dict:
         return yaml.safe_load((self.db / f"{pid}.yaml").read_text())
 
-    def review(self, block, by, verdict="novel", ok=True, pid="ib-0001"):
-        return self.ibee("review-write", pid, "--block", block, "--by", by, "--verdict", verdict,
-                         "--closest", "none found", "--reason", "test", "--score", "3", "--math", "test", ok=ok)
+    def review(self, block, verdict="novel", ok=True, pid="ib-0001", **fake):
+        """A sealed review through `review-run` and the fake CLI; verify first, as the workflow does."""
+        self.ibee("verify", pid, ok=None)
+        env = {"FAKE_VERDICT": verdict, **{f"FAKE_{k.upper()}": str(w) for k, w in fake.items()}}
+        return self.ibee("review-run", pid, "--block", block, ok=ok, env=env)
+
+    def calls(self) -> list[dict]:
+        path = self.fake / "calls.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []

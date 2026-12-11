@@ -5,7 +5,7 @@ description: Assemble an integration bee test or live-round set from problems al
 
 # Build an integration bee test
 
-**Framework: test generation.** This workflow only reads the database. It never writes, edits, reviews or re-scores a problem, and never invokes `generate-integrals`, the `novelty-reviewer` agent or `ibee.py verify`/`check`. Treat each problem's status, metadata and stored `novelty_score` as settled. See `CLAUDE.md` → Two independent frameworks.
+**Framework: test generation.** This workflow only reads the database. It never writes, edits, reviews or re-scores a problem, and never invokes `generate-integrals`, `ibee.py review-run` or `ibee.py verify`/`check`. Treat each problem's status, metadata and stored `novelty_score` as settled. See `CLAUDE.md` → Two independent frameworks.
 
 For a request to run in its own context, use the `test-builder` agent.
 

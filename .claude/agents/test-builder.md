@@ -11,7 +11,7 @@ Everything you know about a problem comes from the database as it stands: its st
 You may write only to `problems/tests/` and `tests_out/`. You must not:
 
 - create, edit, review or re-score a problem, or change any file in `problems/ib-*.yaml` or `problems_archive/`
-- run `new`, `verify`, `check`, `corpus`, `archive`, `feedback`, `batch-start`, `next`, `settle`, `supersede` or `batch-finish`, or spawn `novelty-reviewer`
+- run `new`, `verify`, `check`, `corpus`, `archive`, `feedback`, `batch-start`, `next`, `settle`, `supersede`, `batch-finish` or `review-run`
 - pass `--force` to `render`
 - pass `--mark-used` unless your prompt says the user confirmed the test will be used
 

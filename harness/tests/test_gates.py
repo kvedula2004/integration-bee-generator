@@ -17,8 +17,8 @@ from support import FIXTURE, CliCase
 class GateTest(CliCase):
     def verified_fixture(self):
         self.write(dict(FIXTURE))
-        self.review("novelty_review", "rev-a")
-        self.review("final_audit", "rev-b")
+        self.review("novelty_review")
+        self.review("final_audit")
         self.ibee("verify", "ib-0001")
         self.assertEqual(self.read()["status"], "verified")
 
@@ -50,10 +50,10 @@ class GateTest(CliCase):
 
     def test_final_audit_requires_novel_first_review(self):
         self.write(dict(FIXTURE))
-        r = self.review("final_audit", "rev-b", ok=False)
+        r = self.review("final_audit", ok=False)
         self.assertIn("needs a current novelty_review", r.stderr)
-        self.review("novelty_review", "rev-a", verdict="duplicate")
-        self.review("final_audit", "rev-b", ok=False)
+        self.review("novelty_review", verdict="duplicate")
+        self.review("final_audit", ok=False)
 
     def test_feedback_cannot_skip_gates(self):
         self.write(dict(FIXTURE))
@@ -90,8 +90,8 @@ class GateTest(CliCase):
         self.assertIn("status is 'draft'", r.stderr)
         r = self.ibee("test-stats", "t")
         self.assertIn("not ready  ib-0001", r.stdout)
-        self.review("novelty_review", "rev-a")
-        self.review("final_audit", "rev-b")
+        self.review("novelty_review")
+        self.review("final_audit")
         self.ibee("verify", "ib-0001")
         self.ibee("render", "t", "--tex-only")
         self.assertIn("not ready  none", self.ibee("test-stats", "t").stdout)
@@ -122,7 +122,7 @@ class GateTest(CliCase):
         self.write(dict(FIXTURE))
         path = self.db / "ib-0001.yaml"
         path.chmod(0o640)
-        self.review("novelty_review", "rev-a")
+        self.review("novelty_review")
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o640)
         self.assertEqual([f.name for f in self.db.iterdir() if f.name.endswith(".tmp")], [])
 
