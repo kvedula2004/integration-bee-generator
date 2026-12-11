@@ -22,9 +22,9 @@ Part of the **question-creation framework**. Feedback changes problems and how t
 It prints label→observed deltas per problem; then do steps 2–4 for the whole set.
 
 ## 2. Act on it
-- **Approve**: user likes it → `--status approved`.
+- **Approve**: user likes it → `--status approved`. Only a verified problem can be approved (a problem whose answer is checked manually needs `--by user`). `feedback` never sets `verified` or `used`: those come only from `verify` and `render --mark-used`.
 - **Recalibrate**: if perceived difficulty/time/shock differs from `meta` by ≥ 2 (difficulty), ≥ 50% (time) or ≥ 1 (shock), update `meta` in the YAML and note `recalibrated from X` in the feedback comment.
-- **Revise**: metadata-only fixes stay on the problem, with a feedback entry `--by claude --comment "revised: ..."`. A change to the statement or answer voids both reviews, so create a new id, send it through `generate-integrals` from step 4, and reject the old one so history stays honest.
+- **Revise**: metadata-only fixes stay on the problem, with a feedback entry `--by claude --comment "revised: ..."`. A change to the statement or answer voids both reviews (each review stores a content hash, so `verify` demotes the problem), so create a new id, send it through `generate-integrals` from step 4, and reject the old one so history stays honest.
 - **Reject**: `--status rejected` with the reason, then `ibee.py archive` to move rejected problems out of the database into `problems_archive/` (gitignored). Never delete problem files: the archive keeps history and the novelty check compares new problems against it so rejected ideas are not regenerated.
 
 ## 3. Distill lessons

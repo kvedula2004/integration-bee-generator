@@ -5,9 +5,9 @@ The database is a directory of YAML files (problems/<id>.yaml, one per problem;
 problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
 
 Two independent frameworks use it. Question creation (new, verify, check, review-packet,
-review-write, corpus, archive, lint, index, feedback, feedback-import) puts reviewed problems into
-the database. Test generation (query, stats, test-stats, render) only reads them, except that
-render --mark-used marks a test's problems as used. The database is the only link between the two.
+review-write, corpus, archive, lint, stamp-legacy, index, feedback, feedback-import) puts reviewed
+problems into the database. Test generation (query, stats, test-stats, render) only reads them, except
+that render --mark-used marks a test's problems as used. The database is the only link between the two.
 
 Commands
   new                      print the next free id and a YAML skeleton
@@ -26,6 +26,12 @@ Commands
   stats                    distribution of the database by difficulty/technique/flavor
   test-stats TEST          read-only summary of an assembled test (time, novelty, technique spread)
   lint [ID ...]            check that problem files follow the schema
+  stamp-legacy [ID ...]    one-time: give reviews written before content hashes existed today's hash
+
+Gates (code, not prompts): a review vouches for a content hash of the statement/answer, so editing
+either voids it; final_audit can only follow a current novel novelty_review; `verified` comes only
+from verify and `used` only from render --mark-used; render and test-stats accept only ready problems
+(ready_reasons).
 
 Run with the project venv:  .venv/bin/python harness/ibee.py <command> ...
 """
@@ -33,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import random
@@ -41,6 +48,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -60,6 +68,11 @@ ID_RE = re.compile(r"^ib-(\d{4,})$")
 AUDIENCES = {"high-school", "college", "open"}
 FORMATS = {"written-qualifier", "live-early", "live-middle", "live-final", "tiebreaker", "practice"}
 STATUSES = {"draft", "verified", "approved", "rejected", "used"}
+READY_STATUSES = ("verified", "approved", "used")  # the only statuses a test may use
+# What a review vouches for: changing any of these voids both reviews (see content_hash).
+CONTENT_FIELDS = ("kind", "statement", "answer", "choices", "correct_choice")
+# Reviews written before content hashes existed may be stamped once with `stamp-legacy`.
+LEGACY_CUTOFF = "2026-12-10"
 NOVELTY_TARGET = 3.5  # test-level mean of final_audit.novelty_score
 # A problem that crosses any of these must not be checked in floating point at its printed size.
 LARGE_EXPONENT = 100
@@ -156,8 +169,16 @@ def _prep(obj):
 
 
 def save(path: Path, data: dict) -> None:
-    with open(path, "w") as f:
-        yaml.safe_dump(_prep(data), f, sort_keys=False, allow_unicode=True, width=1000)
+    """Write atomically: a crash or a concurrent reader never sees a half-written file."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            yaml.safe_dump(_prep(data), f, sort_keys=False, allow_unicode=True, width=1000)
+        os.chmod(tmp, path.stat().st_mode & 0o777 if path.exists() else 0o644)  # mkstemp makes 0600
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def problem_files() -> list[Path]:
@@ -618,9 +639,21 @@ def run_checks(p: dict) -> dict:
 REVIEW_FIELDS = ("by", "verdict", "closest_known", "why_different")
 
 
+def content_hash(p: dict) -> str:
+    """Fingerprint of what a review vouches for. Metadata, solution text and the verification block
+    are left out: fixing those does not change the problem a reviewer judged."""
+    core = {k: str(p.get(k) or "").strip() if not isinstance(p.get(k), list) else [str(c).strip() for c in p[k]]
+            for k in CONTENT_FIELDS}
+    return hashlib.sha256(json.dumps(core, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
 def _valid_score(block: dict) -> bool:
     s = block.get("novelty_score")
     return isinstance(s, int) and not isinstance(s, bool) and 1 <= s <= 5
+
+
+def _stale(block: dict, p: dict) -> bool:
+    return block.get("content_hash") != content_hash(p)
 
 
 def review_ok(p: dict) -> tuple[bool, str]:
@@ -640,7 +673,33 @@ def review_ok(p: dict) -> tuple[bool, str]:
         return False, "final_audit.by must differ from both the author and the novelty_review reviewer"
     if not _valid_score(r) or not _valid_score(f):
         return False, "novelty_review and final_audit each need a novelty_score from 1 to 5"
+    stale = [name for name, b in (("novelty_review", r), ("final_audit", f)) if _stale(b, p)]
+    if stale:
+        return False, (f"{' and '.join(stale)} vouch for a different statement/answer (content hash mismatch): "
+                       "a changed problem needs a new id and new reviews")
     return True, "ok"
+
+
+def ready_reasons(p: dict) -> list[str]:
+    """Why a test may not use this problem (empty when it may). One rule for render, test-stats and next."""
+    reasons = []
+    status = p.get("status")
+    vstatus = (p.get("verification") or {}).get("status")
+    if status not in READY_STATUSES:
+        reasons.append(f"status is {status!r}, not one of {', '.join(READY_STATUSES)}")
+    if vstatus != "pass" and not (vstatus == "manual" and status == "approved"):
+        reasons.append(f"answer check is {vstatus!r}, not pass (a manual check needs user approval)")
+    c = p.get("checks") or {}
+    if multiple_integral_reasons(p.get("statement")):
+        reasons.append("statement is not a single integral")
+    if (c.get("elementary") or {}).get("status") != "pass":
+        reasons.append("elementary check has not passed")
+    if (c.get("novelty") or {}).get("status") not in ("pass", "warn-justified"):
+        reasons.append("novelty check has not passed")
+    ok, why = review_ok(p)
+    if not ok:
+        reasons.append(why)
+    return reasons
 
 
 def checks_ok(p: dict) -> bool:
@@ -675,16 +734,20 @@ def cmd_verify(args):
         p["verification"]["message"] = msg
         p["verification"]["checked"] = dt.date.today().isoformat()
         c = run_checks(p)
-        ok = status in ("pass",) and checks_ok(p)
-        if ok and p.get("status") == "draft":
+        manual_ok = status == "manual" and p.get("status") == "approved"  # the user vouched for it
+        ok = (status == "pass" or manual_ok) and checks_ok(p)
+        before = p.get("status")
+        if ok and before == "draft":
             p["status"] = "verified"
-        if not ok and p.get("status") == "verified":
+        if not ok and before in ("verified", "approved"):
             p["status"] = "draft"
         if not args.dry_run:
             save(path, p)
         bad += not ok and status != "manual"
         print(f"{p.get('id', path.stem):10} NUMERIC    {status.upper():7} {msg}")
         _print_checks(p.get("id", path.stem), c)
+        if p.get("status") != before:
+            print(f"{'':10} STATUS     {before} -> {p['status']}" + (" (dry run, not saved)" if args.dry_run else ""))
     sys.exit(1 if bad else 0)
 
 
@@ -741,7 +804,35 @@ def lint_problem(p: dict) -> list[str]:
     if p.get("status") not in STATUSES:
         errs.append(f"status not in {sorted(STATUSES)}")
     errs += [f"statement must be a single integral: {r}" for r in multiple_integral_reasons(p.get("statement"))]
+    for block in ("novelty_review", "final_audit"):
+        b = p.get(block) or {}
+        if str(b.get("verdict") or "").strip() and not b.get("content_hash"):
+            errs.append(f"{block} has no content_hash (reviews written on or before {LEGACY_CUTOFF}: run `stamp-legacy`)")
     return errs
+
+
+def cmd_stamp_legacy(args):
+    """One-time migration: give reviews written before content hashes existed today's hash, marked legacy."""
+    paths = [problem_path(i) for i in args.ids] if args.ids else problem_files()
+    stamped = []
+    for path in paths:
+        p = load(path)
+        todo = [b for b in ("novelty_review", "final_audit")
+                if str((p.get(b) or {}).get("verdict") or "").strip() and not (p.get(b) or {}).get("content_hash")]
+        if not todo:
+            continue
+        if str(p.get("created") or "9999") > LEGACY_CUTOFF:
+            print(f"{p.get('id')}: created after {LEGACY_CUTOFF}; its reviews must be redone, not stamped")
+            continue
+        h = content_hash(p)
+        for b in todo:
+            p[b]["content_hash"] = h
+            p[b]["legacy"] = True
+        if not args.dry_run:
+            save(path, p)
+        stamped.append(f"{p.get('id')} ({', '.join(todo)})")
+    verb = "would stamp" if args.dry_run else "stamped"
+    print(f"{verb} {len(stamped)} problem(s) as legacy: {'; '.join(stamped) or 'none'}")
 
 
 def cmd_lint(args):
@@ -867,9 +958,11 @@ def cmd_test_stats(args):
         s_scores = [s for s in ((p.get("final_audit") or {}).get("novelty_score") for p in sps) if isinstance(s, int)]
         print(f"  spares     {len(sps)} ({sum((p.get('meta') or {}).get('est_time_sec') or 0 for p in sps)}s, "
               f"novelty mean {sum(s_scores) / max(len(s_scores), 1):.2f} over {len(s_scores)} scored)")
-    bad = [p.get("id") for p in ps + sps
-           if not checks_ok(p) or p.get("status") not in ("verified", "approved", "used")]
-    print(f"  not ready  {', '.join(bad) if bad else 'none'}  (problems and spares)")
+    bad = [(p.get("id"), ready_reasons(p)) for p in ps + sps]
+    bad = [(pid, why) for pid, why in bad if why]
+    print(f"  not ready  {', '.join(pid for pid, _ in bad) if bad else 'none'}  (problems and spares)")
+    for pid, why in bad:
+        print(f"    {pid}: {'; '.join(why)}")
 
 
 def cmd_review_packet(args):
@@ -901,9 +994,13 @@ def cmd_review_write(args):
         sys.exit(f"{args.id}: {args.by} is the author or wrote the other review")
     if str((p.get(args.block) or {}).get("verdict") or "").strip() and not args.replace:
         sys.exit(f"{args.id}: {args.block} is already filled (--replace overrides)")
+    if args.block == "final_audit":  # order is code-enforced: the second review follows a novel first one
+        first = p.get("novelty_review") or {}
+        if str(first.get("verdict") or "").strip().lower() != "novel" or _stale(first, p):
+            sys.exit(f"{args.id}: final_audit needs a current novelty_review with verdict 'novel' first")
     text = "why_different" if args.block == "novelty_review" else "reason"
     p[args.block] = {"by": args.by, "verdict": args.verdict, "closest_known": args.closest, text: args.reason,
-                     "novelty_score": args.score, "math_check": args.math}
+                     "novelty_score": args.score, "math_check": args.math, "content_hash": content_hash(p)}
     save(path, p)
     print(f"{args.id}: {args.block} recorded ({args.verdict}, score {args.score})")
 
@@ -913,9 +1010,30 @@ def cmd_new(_args):
     print(SKELETON.format(id=pid, date=dt.date.today().isoformat()))
 
 
+def status_change_error(p: dict, new: str, by: str) -> str | None:
+    """Why feedback may not set this status (None when it may). `verified` comes only from `verify`
+    and `used` only from `render --mark-used`, so feedback can never skip a gate."""
+    if new in ("verified", "used"):
+        return f"status {new!r} is set only by {'`verify`' if new == 'verified' else '`render --mark-used`'}"
+    if new == "approved":
+        vstatus = (p.get("verification") or {}).get("status")
+        if vstatus == "manual":
+            if by != "user":
+                return "only the user (--by user) can approve a problem whose answer is checked manually"
+            if not checks_ok(p):
+                return "the statement, elementary, novelty and review checks must pass before approval"
+        elif p.get("status") not in ("verified", "approved"):
+            return f"only a verified problem can be approved (this one is {p.get('status')!r}; run `verify` first)"
+        elif not checks_ok(p) or vstatus != "pass":
+            return "its checks no longer pass; run `verify` first"
+    return None
+
+
 def cmd_feedback(args):
     path = problem_path(args.id)
     p = load(path)
+    if args.status and (err := status_change_error(p, args.status, args.by)):
+        sys.exit(f"{args.id}: {err}")
     entry = {"date": dt.date.today().isoformat(), "by": args.by}
     for k in ("rating", "difficulty", "shock", "time_sec"):
         val = getattr(args, k)
@@ -940,6 +1058,15 @@ def cmd_feedback_import(args):
         path = hits[0]
     data = load(path)
     by = data.get("by", "user")
+    refused = []
+    for e in data.get("problems") or []:  # check every status first, so a bad file changes nothing
+        if e.get("status"):
+            if e["status"] not in STATUSES:
+                refused.append(f"{e.get('id')}: unknown status {e['status']!r}")
+            elif err := status_change_error(load(problem_path(e["id"])), e["status"], by):
+                refused.append(f"{e['id']}: {err}")
+    if refused:
+        sys.exit("nothing imported; fix these statuses first:\n  " + "\n  ".join(refused))
     n = 0
     for e in data.get("problems") or []:
         fields = {k: e.get(k) for k in ("time_sec", "difficulty", "shock", "rating")}
@@ -1107,13 +1234,14 @@ def cmd_render(args):
         spare_ids = []
     ps = [load(problem_path(i)) for i in ids]
     sps = [load(problem_path(i)) for i in spare_ids]
-    unverified = [p["id"] for p in ps + sps if (p.get("verification") or {}).get("status") != "pass"]
-    if unverified:
-        print(f"warning: not numerically verified: {', '.join(unverified)}", file=sys.stderr)
-    failing = [p["id"] for p in ps + sps if not checks_ok(p)]
+    failing = [(p["id"], ready_reasons(p)) for p in ps + sps]
+    failing = [(pid, why) for pid, why in failing if why]
     if failing and not args.force:
-        sys.exit(f"refusing to render: {', '.join(failing)} have not cleared question creation "
-                 f"(single-integral statement, elementary, novelty and both reviews; see generate-integrals)")
+        sys.exit("refusing to render; these have not cleared question creation (see generate-integrals):\n  "
+                 + "\n  ".join(f"{pid}: {'; '.join(why)}" for pid, why in failing))
+    if failing:
+        print(f"warning: --force renders problems that are not ready: {', '.join(pid for pid, _ in failing)}",
+              file=sys.stderr)
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
                  meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder, spares=sps)
     if args.mark_used:  # main problems only: mark a backup used yourself if it was shown
@@ -1155,6 +1283,11 @@ def main(argv=None):
     s = sub.add_parser("lint")
     s.add_argument("ids", nargs="*")
     s.set_defaults(fn=cmd_lint)
+
+    s = sub.add_parser("stamp-legacy")
+    s.add_argument("ids", nargs="*")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(fn=cmd_stamp_legacy)
 
     sub.add_parser("index").set_defaults(fn=cmd_index)
     sub.add_parser("stats").set_defaults(fn=cmd_stats)
