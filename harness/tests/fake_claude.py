@@ -5,7 +5,8 @@ resume the session phase 1 created, records what each call saw, and prints strea
 Controlled by environment variables: FAKE_STATE (directory for sessions and calls.jsonl), FAKE_BLIND
 (blind answer), FAKE_VERDICT, FAKE_SCORE, FAKE_RATE_T / FAKE_RATE_D / FAKE_RECOGNIZED
 (the difficulty rater's time, D and recognized source), FAKE_TOOL_1 / FAKE_TOOL_2 (a Bash command to report in that
-phase), FAKE_API_KEY_SOURCE, FAKE_FAIL (phase number that errors) and FAKE_SECRET (a string that must
+phase; {saved} and {sid} expand to the announced saved-output path and the session id), FAKE_PERSIST_1 /
+FAKE_PERSIST_2 (a file name: announce an oversized tool output saved under the session's own folder), FAKE_API_KEY_SOURCE, FAKE_FAIL (phase number that errors) and FAKE_SECRET (a string that must
 not appear anywhere in the sandbox).
 """
 import json
@@ -62,9 +63,14 @@ with open(state / "calls.jsonl", "a") as f:
 events = [{"type": "system", "subtype": "init", "session_id": sid, "model": "claude-opus-5-5",
            "tools": ["Bash", "Glob", "Grep", "Read", "StructuredOutput"],
            "apiKeySource": os.environ.get("FAKE_API_KEY_SOURCE", "none"), "claude_code_version": "fake"}]
+saved = f"/Users/x/.claude/projects/-private-tmp-ibee-review-sandbox/{sid}/tool-results/{os.environ.get('FAKE_PERSIST_' + str(phase), '')}"
+if os.environ.get(f"FAKE_PERSIST_{phase}"):  # Claude Code saved an oversized tool output in the session's own folder
+    events.append({"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "t0", "content":
+            f"<persisted-output>\nOutput too large (29.7KB). Full output saved to: {saved}\n\nPreview (first 2KB):\n..."}]}})
 if tool := os.environ.get(f"FAKE_TOOL_{phase}"):
     events.append({"type": "assistant", "message": {"content": [
-        {"type": "tool_use", "name": "Bash", "input": {"command": tool}}]}})
+        {"type": "tool_use", "name": "Bash", "input": {"command": tool.replace("{saved}", saved).replace("{sid}", sid)}}]}})
 rating = "est_time_sec" in json.loads(flag("--json-schema"))["properties"]  # the difficulty rater's schema
 rate = {"est_time_sec": int(os.environ.get("FAKE_RATE_T", "60")), "difficulty": float(os.environ.get("FAKE_RATE_D", "3")),
         "shock_factor": 2, "techniques": "power-rule, linearity", "recognized_source": os.environ.get("FAKE_RECOGNIZED", ""),

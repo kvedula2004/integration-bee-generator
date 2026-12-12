@@ -1870,6 +1870,31 @@ def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effo
     return events
 
 
+SAVED_OUTPUT_RE = re.compile(r"Full output saved to: (\S+)")
+
+
+def own_saved_outputs(events: list[dict], sid: str) -> list[str]:
+    """Files Claude Code announced it saved this session's oversized tool outputs to, lower-cased. Only exact
+    paths in the session's own `<projects>/<slug>/<sid>/tool-results/` folder count: reading one back shows the
+    session nothing beyond output it already saw, from a call that was audited."""
+    own = re.compile(r"/\.claude/projects/[^/]+/" + re.escape(sid.lower()) + r"/tool-results/[a-z0-9_-]+\.(?:txt|json)")
+    paths = []
+    for e in events:
+        if e.get("type") != "user":
+            continue
+        for c in (e.get("message") or {}).get("content") or []:
+            if not isinstance(c, dict) or c.get("type") != "tool_result":
+                continue
+            body = c.get("content")
+            texts = [body] if isinstance(body, str) else [b.get("text", "") for b in body or [] if isinstance(b, dict)]
+            for t in texts:
+                for m in SAVED_OUTPUT_RE.finditer(t):
+                    p = m.group(1).lower()
+                    if ".." not in p and (hit := own.search(p)) and hit.end() == len(p):
+                        paths.append(p)
+    return paths
+
+
 def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
     """Void reasons, and what the session was (model, CLI version, usage)."""
     voids = []
@@ -1885,6 +1910,7 @@ def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
         voids.append(f"tools beyond the sealed set: {sorted(extra)}")
     marks = [m.lower() for m in (str(ROOT), str(PROBLEMS.resolve()), str(ARCHIVE.resolve()), str(OUT.resolve()))]
     marks += list(FORBIDDEN_IN_TOOLS)
+    saved = own_saved_outputs(events, sid)
     for e in events:
         if e.get("type") != "assistant":
             continue
@@ -1894,6 +1920,8 @@ def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
             if c.get("name") not in REVIEW_TOOLS + ("StructuredOutput",):
                 voids.append(f"used tool {c.get('name')}")
             raw = json.dumps(c.get("input"), ensure_ascii=False).lower()
+            for p in saved:  # the exact announced path, not part of a longer one (no `<file>/../..`)
+                raw = re.sub(r"(?<![\w/.~-])" + re.escape(p) + r"(?![\w/.~-])", " ", raw)
             hit = [m for m in marks if m in raw] + FORBIDDEN_RE.findall(raw)
             if hit:
                 voids.append(f"{c.get('name')} call reached for {hit[0]!r}: {raw[:160]}")

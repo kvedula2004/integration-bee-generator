@@ -67,6 +67,24 @@ class RunnerTest(CliCase):
         self.ibee("review-run", "ib-0001", "--block", "novelty_review", "--retry")
         self.assertEqual(self.read()["novelty_review"]["verdict"], "novel")
 
+    def test_reading_back_its_own_saved_output_is_allowed(self):
+        """Claude Code saves an oversized tool output under the session's own folder and tells the model where;
+        reading exactly that file back is fine. Anything else under .claude/ still voids."""
+        ok = self.review("novelty_review", persist_1="b1x.txt", tool_1="sed -n 1,400p {saved} | tail -n +5")
+        self.assertIn("ib-0001: novelty_review", ok.stdout)
+        self.assertEqual(self.read()["review_attempts"][-1]["outcome"], "written")
+        for i, tool in enumerate(("cat {saved}/../../../other-session.jsonl",  # walks out of the file
+                                  "cat /Users/x/.claude/projects/-private-tmp-ibee-review-sandbox/{sid}/tool-results/other.txt",
+                                  "cat /Users/x/.claude/projects/-private-tmp-ibee-review-sandbox/0000/tool-results/b1x.txt",
+                                  "cat /tmp{saved}")):
+            p = self.read()
+            p["final_audit"] = {}
+            p["review_attempts"] = []
+            self.write(p)
+            r = self.review("final_audit", ok=False, persist_1="b1x.txt", tool_1=tool)
+            self.assertIn("VOID", r.stderr, tool)
+            self.assertIn(".claude", r.stderr, tool)
+
     def test_a_session_on_an_api_key_stops_the_run(self):
         r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False,
                       env={"FAKE_API_KEY_SOURCE": "ANTHROPIC_API_KEY"})
