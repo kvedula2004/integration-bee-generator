@@ -397,8 +397,53 @@ class SpotCheck(CalibCase):
         self.assertFalse(c.spotcheck_passed())
         c.main(["spotcheck", "--confirm", items[0]["key"]])
         self.assertTrue(c.spotcheck_passed())
+        # a wrong item passes only once a correction for that integral is recorded, and the data then reflects it
+        it = items[1]
+        c.main(["spotcheck", "--wrong", it["key"]])
+        self.assertFalse(c.spotcheck_passed())
+        name = "Player %d" % next(k for k in range(16) if c.solver_id(f"Player {k}") == it["players"][0]["solver"])
+        flip = "incorrect" if it["players"][0]["result"] == "correct" else "correct"
+        c.main(["correct", it["video"], it["problem"], "--player", name, "--result", flip, "--by", "user",
+                "--note", "board read on video"])
+        self.assertTrue(c.spotcheck_passed())
+        got = [i for d in c.all_outcomes() for i in d["integrals"]
+               if i["problem"] == it["problem"] and abs(i["start_sec"] - it["start_sec"]) < 5][0]
+        self.assertEqual(got["players"][0]["result"], flip)
+        self.assertTrue(got["corrected"])
+        self.assertEqual(c.load(c.OUTCOMES / "rs.yaml")["integrals"][0]["players"][0]["result"],
+                         ints[0]["players"][0]["result"])  # the extracted file itself is untouched
+        # names reach free text in many spellings; purge keeps none of them, and the data itself is unchanged
+        c.remember_names({c.solver_id(f"Player {k}"): f"Player {k}" for k in range(16)} |
+                         {c.solver_id("Zed Quorra"): "Zed Quorra"})
+        data = c.load(c.OUTCOMES / "rs.yaml")
+        data["integrals"][0]["notes"] = "Captions say 'Zeddo' for Zed Quorra; Quorra was right, Zedd Qora not"
+        data["notes"] = "garbled: Quora / Zedqora"
+        data["matches"] = [{"chapter": "QF1", "players": [], "winner": "x", "final_score": "2-1; Zed won the tiebreak"}]
+        c.save(c.OUTCOMES / "rs.yaml", data)
+        c.save(c.CORRECTIONS, [dict(c.load(c.CORRECTIONS)[0], note="Zed Quorra's board was right")])
+        c.save(c.VIDEOS, [{"id": "rs", "year": 2025, "round": "regular_season", "title": "2025 RS"}])
+        before = c.observations()
+        self.assertEqual(len(before), 80)
+        self.assertTrue(any(r["solved"] for r in before) and not all(r["solved"] for r in before))
+        c.save(c.VIDEOS, [{"id": "rs", "year": 2025, "round": "regular_season", "title": "with zed quorra"}])
+        with self.assertRaises(SystemExit):
+            c.main(["purge"])  # a name outside the free text: refuse, delete nothing
+        self.assertTrue(c.MEDIA.exists() and c.NAMES.exists())
+        c.save(c.VIDEOS, [{"id": "rs", "year": 2025, "round": "regular_season", "title": "2025 RS"}])
         c.main(["purge"])
         self.assertFalse(c.MEDIA.exists())
+        self.assertFalse(c.NAMES.exists())
+        out = c.load(c.OUTCOMES / "rs.yaml")
+        self.assertEqual((out["integrals"][0]["notes"], out["notes"], out["matches"][0]["final_score"]), ("", "", "2-1"))
+        for f in c.NAMED_FILES():
+            if f.exists():
+                for word in ("Zed", "Quorra", "Zeddo", "Qora", "Quora", "Player"):
+                    self.assertNotIn(word, f.read_text(), f"{word} in {f.name}")
+        self.assertEqual(c.observations(), before)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            c.main(["status"])
+        self.assertIn("captions purged", buf.getvalue())  # gone on purpose, not missing
 
 
 if __name__ == "__main__":
