@@ -59,7 +59,7 @@ The research files each used their own 1–10 scale. Do not copy their numbers d
 - `\int_0^\infty\frac{\arctan(2022x)-\arctan x}{x}\,dx` · UF 2022 #25 · `\tfrac{\pi}{2}\ln 2022` · **D5** · visible Frullani form.
 
 ## D6: solid college
-- `\int_0^{7/2}\sqrt{x+\frac{1}{\sqrt{x+\frac{1}{\sqrt{x+\cdots}}}}}\,dx` · MIT 2025 Regular Season 17 · `\tfrac{14}{3}+\ln2` · **D6** · fixed point + inverse-function integration (MIT notes: D5, 2 min).
+- `\int_0^{7/2}\sqrt{x+\frac{1}{\sqrt{x+\frac{1}{\sqrt{x+\cdots}}}}}\,dx` · MIT 2025 Regular Season 17 · `\tfrac{14}{3}+\ln2` · **D6** · fixed point + inverse-function integration (MIT notes: D5, 2 min). Live: 1 of 4 qualifiers solved it in 120 s.
 
 - `\int_0^1\frac{\sqrt x-\sqrt[4]x}{\ln x}\,dx` · UF 2025 #14 · `\ln\tfrac65` · **D6** · famous Feynman family (xᵃ−xᵇ)/ln x; must know or derive.
 - `\int_0^{3/2}\sqrt{1+x\sqrt{1+x\sqrt{1+\cdots}}}\,dx` · SMT Bee 2025 #10 · `\tfrac32+\ln2` · **D6** · fixed point y² = 1 + xy, then integrate via x(y).
@@ -76,7 +76,7 @@ The research files each used their own 1–10 scale. Do not copy their numbers d
 - `\int_0^\infty\big(e^{-e^{-e^{e-x}}}-e^{-e^{-e^{-x}}}\big)dx` · Kaizo I QF11 · `e-1` · **D7** · shift-Frullani; one rare idea, instant once seen.
 
 ## D8: elite (named constants, specialized machinery)
-- `\int_0^1\frac{\ln(1+x^2+x^3+x^4+x^5+x^6+x^7+x^9)}{x}\,dx` · MIT 2024 QF2P2 · `\tfrac{13\pi^2}{144}` · **D8** · cyclotomic factoring into ∏(1−xᵃ)^{±1}, then ∫ln(1−xᵏ)/x = −π²/(6k).
+- `\int_0^1\frac{\ln(1+x^2+x^3+x^4+x^5+x^6+x^7+x^9)}{x}\,dx` · MIT 2024 QF2P2 · `\tfrac{13\pi^2}{144}` · **D8** · cyclotomic factoring into ∏(1−xᵃ)^{±1}, then ∫ln(1−xᵏ)/x = −π²/(6k). Live: neither quarterfinalist solved it in 180 s.
 
 - `\int_0^1\{1/x\}\,dx` · standard (techniques notes) · `1-\gamma` · **D8** · floor split → harmonic-type sum → γ.
 - `\int_0^1\ln x\,\ln(1-x)\,dx` · HMMT Feb 2008 Calc #10 · `2-\tfrac{\pi^2}{6}` · **D8** · series expansion + term integration + telescoping into ζ(2).
@@ -85,9 +85,8 @@ The research files each used their own 1–10 scale. Do not copy their numbers d
 - `\int_0^\pi e^{\cos(\cos x)\cosh(\sin x)}\cos[\sin(\cos x)\sinh(\sin x)]\,dx` · Kaizo I QF15 · `\pi e` · **D8** · recognize Re e^{cos(e^{ix})}, then mean-value/Fourier constant term.
 
 ## D9: Kaizo (MIT-final top, barely live)
-- `\int_{-\infty}^{\infty}\Big(\big(\tfrac{1}{x-2}+\tfrac{3}{x-4}+\tfrac{5}{x-6}\big)^{-2}+1\Big)^{-1}dx` · MIT 2026 Final P5 · `9\pi` · **D9** · Boole's level-set theorem, then a standard rational integral.
 
-- `\int_0^\infty\frac{dx}{(x+1+\lfloor2\sqrt x\rfloor)^2}` · MIT 2025 Finals P2 · `\tfrac{2\pi^2}{3}-\tfrac{73}{12}` · **D9** · non-square skip map + series to ζ(2) + bookkeeping. (techniques notes misprint the integrand as √x+1+…; this form was re-verified.)
+- `\int_0^\infty\frac{dx}{(x+1+\lfloor2\sqrt x\rfloor)^2}` · MIT 2025 Finals P2 · `\tfrac{2\pi^2}{3}-\tfrac{73}{12}` · **D9** · non-square skip map + series to ζ(2) + bookkeeping. (techniques notes misprint the integrand as √x+1+…; this form was re-verified.) Live: 1 of 2 finalists solved it in 300 s.
 - `\int_0^1\frac{(\tan^{-1}x)^2}{x}\,dx` · UK Bee 2021 R1 #36 · `\tfrac{\pi G}{2}-\tfrac78\zeta(3)` · **D9** · IBP + log-sine/Catalan machinery; ~12 min written.
 - `\int_0^\infty e^{-x}\sin x\ln x\,dx` · Caltech Math Meet 2025 Final (Hard) #10 · `\tfrac{\pi}{8}-\tfrac{\ln2}{4}-\tfrac{\gamma}{2}` · **D9** · complex exponential + Γ′ at a complex argument.
 - `\int_{-\infty}^{\infty}\sinh(\operatorname{sech}x)\cos(\tanh x)\,dx` · Kaizo I F1 · `\pi\sin1` · **D9** · tanh + i sech on the unit circle, then complexify and contour/Glasser.

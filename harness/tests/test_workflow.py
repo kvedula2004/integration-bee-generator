@@ -67,6 +67,11 @@ class BatchTest(CliCase):
         self.assertEqual(plan["commands"], ["ibee review-run --batch b1 --block final_audit"])
         for pid in ("ib-0001", "ib-0003"):
             self.review("final_audit", pid=pid)
+        plan = self.next()
+        self.assertEqual((plan["phase"], plan["ids"]), ("rate", ["ib-0001", "ib-0003"]))
+        self.assertEqual(plan["commands"], ["ibee review-run --batch b1 --block difficulty_review"])
+        self.ibee("review-run", "--batch", "b1", "--block", "difficulty_review",
+                  env={"FAKE_RATE_T": "20", "FAKE_RATE_D": "1"})
         self.assertEqual(self.next()["phase"], "verify")  # promotion
         self.ibee("batch-finish", "b1", ok=False)  # not yet
         self.ibee("verify", "ib-0001", "ib-0003")
@@ -141,6 +146,7 @@ class TestNextTest(CliCase):
         self.write(fixture(pid, variant))
         self.review("novelty_review", pid=pid)
         self.review("final_audit", pid=pid)
+        self.rate(pid)
         self.ibee("verify", pid)
 
     def test_test_next_walks_spec_select_render_inspect_complete(self):
@@ -155,6 +161,7 @@ class TestNextTest(CliCase):
         self.assertIn("ib-0001: status is 'draft'", out())
         self.review("novelty_review")
         self.review("final_audit")
+        self.rate()
         self.ibee("verify", "ib-0001")
         if not shutil.which("latexmk"):
             self.skipTest("latexmk not installed")
@@ -175,6 +182,7 @@ class FeedbackNextTest(CliCase):
         self.write(fixture("ib-0001", 0))
         self.review("novelty_review")
         self.review("final_audit")
+        self.rate()
         self.ibee("verify", "ib-0001")
         self.write(fixture("ib-0002", 1, status="rejected"))
         sheet_dir = self.tmp / "out" / "t"

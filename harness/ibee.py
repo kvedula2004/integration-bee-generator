@@ -631,7 +631,7 @@ def run_checks(p: dict) -> dict:
         nov["status"] = "warn-justified"
     p["checks"] = {"statement": {"status": "fail" if shape else "pass", "reasons": shape},
                    "elementary": {"status": est, "reasons": reasons}, "novelty": nov,
-                   "review": review_ok(p)[1], "checked": dt.date.today().isoformat()}
+                   "review": review_ok(p)[1], "rating": rating_ok(p)[1], "checked": dt.date.today().isoformat()}
     return p["checks"]
 
 
@@ -710,7 +710,22 @@ def ready_reasons(p: dict) -> list[str]:
     ok, why = review_ok(p)
     if not ok:
         reasons.append(why)
+    else:
+        reasons += rating_gate(p)
     return reasons
+
+
+def rating_gate(p: dict) -> list[str]:
+    """Why the difficulty rating holds a problem back (empty when it does not): no current clean rating from its
+    own session, or a disagreement with the metadata that meta.calibration_note does not explain."""
+    ok, why = rating_ok(p)
+    if not ok:
+        return [why]
+    dis = rating_disagreement(p)
+    if dis and not str((p.get("meta") or {}).get("calibration_note") or "").strip():
+        return ["the sealed rater disagrees with the metadata (" + "; ".join(dis) + "): fix meta.est_time_sec / "
+                "meta.difficulty, or say in meta.calibration_note why the metadata stands"]
+    return []
 
 
 def checks_ok(p: dict) -> bool:
@@ -718,7 +733,7 @@ def checks_ok(p: dict) -> bool:
     return (not multiple_integral_reasons(p.get("statement"))  # recomputed: a stored pass can go stale
             and (c.get("elementary") or {}).get("status") == "pass"
             and (c.get("novelty") or {}).get("status") in ("pass", "warn-justified")
-            and review_ok(p)[0])
+            and review_ok(p)[0] and rating_ok(p)[0])
 
 
 def _print_checks(pid: str, c: dict) -> None:
@@ -728,6 +743,8 @@ def _print_checks(pid: str, c: dict) -> None:
     print(f"{pid:10} NOVELTY    {n['status'].upper()}")
     rv = c.get("review", "")
     print(f"{pid:10} REVIEW     {'PASS' if rv == 'ok' else 'MISSING/FAIL  ' + rv}")
+    rt = c.get("rating", "")
+    print(f"{pid:10} RATING     {'PASS' if rt == 'ok' else 'MISSING/FAIL  ' + rt}")
     for b in n["blocks"]:
         print(f"{'':10}   block: {b}")
     for w in n["warns"]:
@@ -967,6 +984,12 @@ def cmd_test_stats(args):
     print(f"  shock >= 4 {sum((m.get('shock_factor') or 0) >= 4 for m in metas)}")
     print(f"  kinds      {dict(Counter(p.get('kind') for p in ps))}")
     print(f"  primary    {', '.join(f'{k}:{v}' for k, v in primary.most_common())}")
+    rated = [p for p in ps if rating_ok(p)[0]]
+    if rated:
+        times = [calibrated_time(p["difficulty_review"]["est_time_sec"]) for p in rated]
+        print(f"  rater      {len(rated)} of {n} rated: {sum(t for t, _ in times):.0f}s by the sealed rater"
+              f" ({'calibrated' if times[0][1] else 'raw, uncalibrated'}) vs "
+              f"{sum((p.get('meta') or {}).get('est_time_sec') or 0 for p in rated)}s in their metadata")
     sps = [load(problem_path(i)) for i in t.get("spares") or []]
     if sps:
         s_scores = [s for s in ((p.get("final_audit") or {}).get("novelty_score") for p in sps) if isinstance(s, int)]
@@ -1181,7 +1204,11 @@ def problem_state(pid: str) -> tuple[str, str]:
         return "to-reject", f"{name} by {b.get('by')}: {b.get('verdict')}"
     if p.get("status") in READY_STATUSES:
         why = ready_reasons(p)
-        return ("done", "") if not why else ("needs-verify", "; ".join(why))
+        if not why:
+            return "done", ""
+        if review_ok(p)[0] and (step := _rating_step(p, pid)):  # e.g. verified before the rating gate
+            return step
+        return "needs-verify", "; ".join(why)
     v = p.get("verification") or {}
     if v.get("input_hash") != input_hash(p) or not p.get("checks"):
         return "needs-verify", "not verified since its last edit"
@@ -1198,9 +1225,25 @@ def problem_state(pid: str) -> tuple[str, str]:
     ok, why = review_ok(p)
     if not ok:  # e.g. a hand-edited block: without this, `next` would ask for verify forever
         return "needs-fix", f"review gate: {why}; a fresh reviewer must redo that block"
+    if step := _rating_step(p, pid):
+        return step
     if v.get("status") == "manual":
         return "awaiting-user", "manual answer check: only the user can approve it (`feedback --status approved --by user`)"
-    return "needs-verify", "both reviews are in: verify promotes it"
+    return "needs-verify", "both reviews and the rating are in: verify promotes it"
+
+
+def _rating_step(p: dict, pid: str) -> tuple[str, str] | None:
+    """What a reviewed problem still needs from the difficulty rating, or None when the rating is settled."""
+    d = p.get("difficulty_review") or {}
+    if not d or _stale(d, p):
+        if _failed_runs(p, "difficulty_review") >= MAX_REVIEW_FAILS:
+            return "review-stuck", (f"difficulty_review: {MAX_REVIEW_FAILS} sealed runs were voided or invalid (see "
+                                    f"review_attempts and problems/review-logs/); find out why, then `ibee review-run "
+                                    f"{pid} --block difficulty_review --retry`")
+        return "rate", ""
+    if gate := rating_gate(p):
+        return "needs-fix", "rating gate: " + "; ".join(gate)
+    return None
 
 
 def slot_states(b: dict) -> list[tuple[int, list, str, str, str]]:
@@ -1256,6 +1299,12 @@ def batch_plan(b: dict) -> dict:
     if todo := ids("review-2"):
         return plan("review-2", todo, run.replace("sealed reviewer", "sealed adversarial auditor"),
                     [f"ibee review-run --batch {name} --block final_audit"])
+    if todo := ids("rate"):
+        return plan("rate", todo, "Run the sealed difficulty rater: code starts one fresh headless Claude Code "
+                    "session per problem (blind solve and rating from the rubric skills alone, then reveal), audits "
+                    "every tool call and writes the rating itself. It takes minutes per problem, so run it in the "
+                    "background and wait for it to finish. Never rate a problem yourself.",
+                    [f"ibee review-run --batch {name} --block difficulty_review"])
     return plan("finish", [], "Every slot is settled. Index the database and print the report.",
                 [f"ibee batch-finish {name}"])
 
@@ -1639,8 +1688,9 @@ RATE_FINAL_SCHEMA = {"type": "object", "additionalProperties": False,
                      "properties": {**_RATING, "revision_reason": {"type": "string",
                                                                     "description": "what changed after the reveal and why; empty if nothing"}},
                      "required": [*_RATING, "revision_reason"]}
-RATING_TIME_OFF = 1.4   # calibrated time vs meta.est_time_sec: beyond this factor either way is a disagreement
-RATING_D_OFF = 2        # |rater D - meta.difficulty| at or above this is a disagreement
+RATING_TIME_OFF = 1.4   # raw rater time vs meta.est_time_sec, used only until a correction is fitted
+RATING_BAND_Z = 1.2816  # with a correction: flag a meta time outside the rater's own 80% band (user, 2026-12-12)
+RATING_D_OFF = 2        # |corrected rater D - meta.difficulty| at or above this is a disagreement
 
 
 class ReviewStop(Exception):
@@ -1821,6 +1871,31 @@ def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effo
     return events
 
 
+SAVED_OUTPUT_RE = re.compile(r"Full output saved to: (\S+)")
+
+
+def own_saved_outputs(events: list[dict], sid: str) -> list[str]:
+    """Files Claude Code announced it saved this session's oversized tool outputs to, lower-cased. Only exact
+    paths in the session's own `<projects>/<slug>/<sid>/tool-results/` folder count: reading one back shows the
+    session nothing beyond output it already saw, from a call that was audited."""
+    own = re.compile(r"/\.claude/projects/[^/]+/" + re.escape(sid.lower()) + r"/tool-results/[a-z0-9_-]+\.(?:txt|json)")
+    paths = []
+    for e in events:
+        if e.get("type") != "user":
+            continue
+        for c in (e.get("message") or {}).get("content") or []:
+            if not isinstance(c, dict) or c.get("type") != "tool_result":
+                continue
+            body = c.get("content")
+            texts = [body] if isinstance(body, str) else [b.get("text", "") for b in body or [] if isinstance(b, dict)]
+            for t in texts:
+                for m in SAVED_OUTPUT_RE.finditer(t):
+                    p = m.group(1).lower()
+                    if ".." not in p and (hit := own.search(p)) and hit.end() == len(p):
+                        paths.append(p)
+    return paths
+
+
 def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
     """Void reasons, and what the session was (model, CLI version, usage)."""
     voids = []
@@ -1836,6 +1911,7 @@ def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
         voids.append(f"tools beyond the sealed set: {sorted(extra)}")
     marks = [m.lower() for m in (str(ROOT), str(PROBLEMS.resolve()), str(ARCHIVE.resolve()), str(OUT.resolve()))]
     marks += list(FORBIDDEN_IN_TOOLS)
+    saved = own_saved_outputs(events, sid)
     for e in events:
         if e.get("type") != "assistant":
             continue
@@ -1845,6 +1921,8 @@ def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
             if c.get("name") not in REVIEW_TOOLS + ("StructuredOutput",):
                 voids.append(f"used tool {c.get('name')}")
             raw = json.dumps(c.get("input"), ensure_ascii=False).lower()
+            for p in saved:  # the exact announced path, not part of a longer one (no `<file>/../..`)
+                raw = re.sub(r"(?<![\w/.~-])" + re.escape(p) + r"(?![\w/.~-])", " ", raw)
             hit = [m for m in marks if m in raw] + FORBIDDEN_RE.findall(raw)
             if hit:
                 voids.append(f"{c.get('name')} call reached for {hit[0]!r}: {raw[:160]}")
@@ -1981,7 +2059,8 @@ def review_one(pid: str, block: str, args) -> str:
 # A third sealed session rates difficulty, time, shock and techniques from the statement alone (blind), then
 # sees the stored answer only (reveal). It never sees the author's metadata or solution, so the same code rates
 # database problems and the calibration benchmark (`calib rate`) under identical conditions.
-CALIBRATION_FILE = ROOT / "harness" / "calibration.json"  # fitted correction for the rater's raw times (Part 4)
+CALIBRATION_FILE = Path(os.environ.get("IBEE_CALIBRATION")  # fitted correction for the rater's raw times
+                        or ROOT / "harness" / "calibration.json")
 
 
 def build_rater_sandbox() -> Path:
@@ -2121,12 +2200,32 @@ def rating_ok(p: dict) -> tuple[bool, str]:
     return True, "ok"
 
 
+def _calibration() -> dict:
+    return json.loads(CALIBRATION_FILE.read_text()) if CALIBRATION_FILE.exists() else {}
+
+
 def calibrated_time(raw: float) -> tuple[float, bool]:
     """(time, calibrated?) for a rater's raw est_time_sec: the fitted correction if there is one, else raw."""
-    if not CALIBRATION_FILE.exists():
+    c = _calibration()
+    if "alpha" not in c:
         return float(raw), False
-    c = json.loads(CALIBRATION_FILE.read_text())
     return float(math.exp(c["alpha"]) * float(raw) ** c["beta"]), True
+
+
+def time_band() -> float:
+    """The factor beyond which a meta time disagrees with the rater's calibrated time: the edge of the rater's own
+    80% band (its typical error, from the fitted correction), or RATING_TIME_OFF before there is one."""
+    f = _calibration().get("rater_error_factor")
+    return f ** RATING_BAND_Z if f else RATING_TIME_OFF
+
+
+def calibrated_d(raw: float) -> tuple[float, bool]:
+    """(D, corrected?) for a rater's raw difficulty: the fitted shift onto the research bank's scale if there is one
+    (the rater runs low at the top of the scale), else raw."""
+    m = _calibration().get("d_map")
+    if not m:
+        return float(raw), False
+    return float(m["a"] + m["b"] * float(raw)), True
 
 
 def rating_disagreement(p: dict) -> list[str]:
@@ -2136,12 +2235,17 @@ def rating_disagreement(p: dict) -> list[str]:
         return []
     out = []
     t, cal = calibrated_time(d["est_time_sec"])
+    w = time_band()
     est = m.get("est_time_sec")
-    if isinstance(est, (int, float)) and est > 0 and not 1 / RATING_TIME_OFF <= t / est <= RATING_TIME_OFF:
-        out.append(f"time: rater {t:.0f}s{' (calibrated)' if cal else ' (raw, uncalibrated)'} vs meta {est}s")
+    if isinstance(est, (int, float)) and est > 0 and not 1 / w <= t / est <= w:
+        how = (f"calibrated, 80% band {t / w:.0f}-{t * w:.0f}s" if w != RATING_TIME_OFF else "calibrated") if cal \
+            else "raw, uncalibrated"
+        out.append(f"time: rater {t:.0f}s ({how}) vs meta {est}s")
+    dc, corr = calibrated_d(d["difficulty"])
     dm = m.get("difficulty")
-    if isinstance(dm, (int, float)) and abs(d["difficulty"] - dm) >= RATING_D_OFF:
-        out.append(f"difficulty: rater D{d['difficulty']:g} vs meta D{dm:g}")
+    if isinstance(dm, (int, float)) and abs(dc - dm) >= RATING_D_OFF:
+        out.append(f"difficulty: rater D{d['difficulty']:g}" + (f" (corrected D{dc:.1f})" if corr else "")
+                   + f" vs meta D{dm:g}")
     return out
 
 
@@ -2272,12 +2376,12 @@ def cmd_review_stats(_args):
     if rated:
         ok = sum(rating_ok(p)[0] for p in rated)
         rb = Counter(((p["difficulty_review"]["runner"].get("blind") or {}).get("agreement", "?")) for p in rated)
-        flagged = [(p["id"], rating_disagreement(p)) for p in rated]
-        flagged = [(pid, f) for pid, f in flagged if f]
+        flagged = [(p["id"], rating_disagreement(p), bool((p.get("meta") or {}).get("calibration_note"))) for p in rated]
+        flagged = [(pid, f, noted) for pid, f, noted in flagged if f]
         logs = [math.log(calibrated_time(p["difficulty_review"]["est_time_sec"])[0] / p["meta"]["est_time_sec"])
                 for p in rated if isinstance((p.get("meta") or {}).get("est_time_sec"), (int, float))
                 and p["meta"]["est_time_sec"] > 0]
-        dd = [p["difficulty_review"]["difficulty"] - p["meta"]["difficulty"] for p in rated
+        dd = [calibrated_d(p["difficulty_review"]["difficulty"])[0] - p["meta"]["difficulty"] for p in rated
               if isinstance((p.get("meta") or {}).get("difficulty"), (int, float))]
         print(f"difficulty ratings: {len(rated)} ({ok} current and clean); blind answer "
               + ", ".join(f"{n} {k}" for k, n in rb.items())
@@ -2286,10 +2390,19 @@ def cmd_review_stats(_args):
             print(f"  rater time / meta time: median factor {math.exp(sorted(logs)[len(logs) // 2]):.2f}"
                   + (" (raw: no calibration fitted yet)" if not CALIBRATION_FILE.exists() else ""))
         if dd:
-            print(f"  rater D - meta D: mean {sum(dd) / len(dd):+.2f}, |diff| >= {RATING_D_OFF}: "
+            print(f"  rater D{' (corrected)' if 'd_map' in _calibration() else ''} - meta D: mean "
+                  f"{sum(dd) / len(dd):+.2f}, |diff| >= {RATING_D_OFF}: "
                   f"{sum(abs(x) >= RATING_D_OFF for x in dd)}")
-        for pid, f in flagged:
-            print(f"  disagrees: {pid}: {'; '.join(f)}")
+        for pid, f, noted in flagged:
+            print(f"  disagrees: {pid}{' (explained in meta.calibration_note)' if noted else ''}: {'; '.join(f)}")
+        if CALIBRATION_FILE.exists():
+            fitted = json.loads(CALIBRATION_FILE.read_text()).get("rubric")
+            now = rater_sandbox_hash()
+            other = sum(p["difficulty_review"]["runner"].get("rubric_hash") != fitted for p in rated)
+            if fitted != now or other:
+                print(f"  the time correction was fitted under rubric {fitted}; the rubric is now {now}, and {other} "
+                      f"rating(s) used another one. After editing the rubric skills, refit: `calib rate --split "
+                      f"train`, then `calib calibrate`.")
 
 
 # ---------------------------------------------------------------- render

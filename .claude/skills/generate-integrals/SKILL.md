@@ -7,7 +7,7 @@ description: Create new, original integration bee problems, put each one through
 
 **Framework: question creation.** This workflow ends when reviewed problems are in the database. It has no notion of a test: never take slots, selections or test quotas as input, and never invoke `build-bee-test`, the `test-builder` agent or `ibee.py render`. See `CLAUDE.md` → Two independent frameworks.
 
-Goal: every saved problem is **novel**, prints a **single integral**, has an **elementary answer**, is correct (numerically verified), has passed two independent reviews, and is labeled consistently enough that the database can be queried like a catalog.
+Goal: every saved problem is **novel**, prints a **single integral**, has an **elementary answer**, is correct (numerically verified), has passed two independent reviews and a sealed difficulty rating, and is labeled consistently enough that the database can be queried like a catalog.
 
 ## Non-negotiable house rules
 1. **Elementary answers only** — rationals, π, e, radicals, φ, exp/log/trig/inverse-trig/hyperbolic values.
@@ -25,8 +25,15 @@ Goal: every saved problem is **novel**, prints a **single integral**, has an **e
 4. A problem counts as done only when `ibee.py verify` reports NUMERIC PASS + STATEMENT PASS + ELEMENTARY PASS +
    NOVELTY PASS (or WARN with a justified `novelty_note`) + REVIEW PASS. REVIEW PASS requires
    `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, from two
-   different reviewers, neither the author. The harness enforces this: without both a problem cannot
-   reach `verified` and `render` refuses it. Full detail: `integral-construction` → House rules.
+   different reviewers, neither the author. It also needs RATING PASS: a `difficulty_review` from the
+   sealed difficulty rater, a fourth session. The harness enforces this: without all three a problem
+   cannot reach `verified` and `render` refuses it. Full detail: `integral-construction` → House rules.
+5. **The metadata agrees with the rater, or says why not.** When `meta.est_time_sec` falls outside
+   the rater's 80% band around its calibrated time (about ×/÷ 2.8: the rater's times are typically
+   off by about 2.3×), or `meta.difficulty` is 2 or more from the rater's corrected D, `next` sends
+   the problem to `fix`, and tests cannot use it until the metadata changes or
+   `meta.calibration_note` explains why it stands. Both corrections live in
+   `harness/calibration.json`.
 
 ## How the workflow runs
 Code owns the order of steps. You start a batch, then loop: run `ibee next <batch>`, do exactly the one step it names, and run it again. Never skip ahead, reorder steps or do two phases at once; `next` derives each problem's state from the database, so it always knows what is left. If a session ends mid-batch, `ibee next` with no argument lists the open batches, and the loop resumes where it stopped.
@@ -76,10 +83,15 @@ Run the commands `next` prints (`verify` and `lint`). Review fails at this stage
 - NOVELTY BLOCK → read the match. If it is a real match, discard the integrand and design a new one.
 - NOVELTY WARN → read each listed match; if none is an exact match, add a one-line `novelty_note:`; otherwise redesign.
 - review gate → a review block is invalid (usually hand-edited, or not written by `review-run`). Clear the block (`{}`) and let `next` run the sealed review again.
-- review-stuck → see review-1, review-2 above.
+- rating gate with an invalid `difficulty_review` (hand-edited, not from `review-run`, or from a session that also wrote or reviewed the problem) → clear the block (`{}`) and let `next` rate it again.
+- rating gate with a disagreement → the sealed rater disputes your metadata; `next` shows both numbers. Read the rater's reasoning in `difficulty_review` (`techniques`, `revision_reason`, and the blind `route` under `runner.blind`) and re-time your own solution with `integral-timing`:
+  - If the rater is right (it found a shorter route, or priced steps you skipped), update `meta.est_time_sec` / `meta.difficulty` toward it. For time, use the calibrated figure `next` prints, not the raw `est_time_sec` stored in the block.
+  - If your numbers stand (it missed the trick, misread the statement, or failed the blind solve), keep them and write `meta.calibration_note:` with one line saying why.
+  - Metadata is not part of the content hash, so neither edit voids a review or the rating. Never edit the `difficulty_review` block itself.
+- review-stuck → see review-1, review-2 and rate below.
 - `method: manual` only when numeric checking is impossible (say why in `verification.message`). These problems end the batch as `awaiting user`, because only the user can approve them.
 
-If a problem cannot be fixed, reject it with the command `next` prints; `settle` then reopens its slot. Fix problems only before review. Editing a statement or answer after a review voids that review. `settle` then moves the problem to a new id with no reviews, which costs the slot an attempt.
+If a problem cannot be fixed, reject it with the command `next` prints; `settle` then reopens its slot. Fix statements and answers only before review (metadata fixes are fine at any point). Editing a statement or answer after a review voids that review. `settle` then moves the problem to a new id with no reviews, which costs the slot an attempt.
 
 ### review-1, review-2
 Run the command `next` prints (`ibee review-run --batch <name> --block novelty_review`, then `--block final_audit` in the next phase). Run it in the background and wait for it to finish, because each problem takes minutes. You never review a problem, and you never spawn a reviewer. Code does the rest:
@@ -95,6 +107,9 @@ Outcomes:
 - **Stuck**: after two voided or invalid runs, the problem goes to `fix` so a person can read `problems/review-logs/` before `--retry`.
 - **Stopped (exit 2)**: the CLI failed, a session timed out, or the usage limit was hit. Reviews already written stay. Run the same command again later.
 - **Not on the login**: if a session authenticated with anything but the Claude Code login, the run refuses to continue.
+
+### rate
+Run the command `next` prints (`ibee review-run --batch <name> --block difficulty_review`), in the background, and wait for it. You never rate a problem, and you never spawn a rater. Code starts one fresh sealed session per problem that sees only the statement and audience (never your metadata or solution), solves and rates it blind from the rubric skills, then sees the answer and gives final ratings. It records D, `est_time_sec`, shock, techniques, its route and whether it recognized the source. `next` then either asks for `verify` or, on a disagreement, sends the problem to `fix` (rating gate). VOID, stuck and stopped runs work as in review-1/review-2.
 
 ### settle
 Run `ibee settle <name>`. Code does the rest:

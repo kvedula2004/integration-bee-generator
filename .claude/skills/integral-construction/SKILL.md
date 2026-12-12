@@ -32,8 +32,12 @@ description: How to build new, original integration bee problems and save them s
 >    (STATEMENT; `lint` flags it too), the elementary-answer check, the machine novelty check against
 >    `harness/known_corpus.json` and the database, **and** two independent reviews at creation,
 >    `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, by two
->    different reviewers, neither the `author`. A problem that fails any of them cannot reach
->    `verified` and `render` refuses it. The reviewers' briefs are in `harness/briefs/`.
+>    different reviewers, neither the `author`, plus a `difficulty_review` from the sealed difficulty
+>    rater. A problem that fails any of them cannot reach `verified` and `render` refuses it. A test
+>    also refuses a problem whose metadata the rater disputes (time outside the rater's 80% band,
+>    or D 2 or more from its corrected D) until the metadata is fixed or `meta.calibration_note`
+>    says why it stands. The briefs are
+>    in `harness/briefs/`.
 
 You **build** problems backwards. Choose the answer and the key idea first, then disguise them.
 Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`
@@ -95,9 +99,9 @@ Difficulty and time are separate axes (`integral-difficulty` skill for the rubri
   one-insight problem can be D7/T1.
 - Ladders: qualifier = 1 idea, visible. QF = 1 idea, hidden. SF = 2 ideas. Final = 2–3 ideas,
   or one non-standard idea.
-- Budgets: MIT qualifier ≈ 60 s, live RS 2 min, QF 2–3 min, finals 4–5 min, HS live 90 s
-  (finals 180 s). If a strong solver needs > 5 min, use `format: [written-qualifier]` or
-  `[practice]` only.
+- Round limits: MIT qualifier ≈ 60 s per problem, live RS 2 min, QF 2–3 min, finals 4–5 min,
+  HS live 90 s (finals 180 s). If `est_time_sec` is above 630 s (`integral-timing`, real seconds),
+  use `format: [written-qualifier]` or `[practice]` only.
 - HS: AP-BC plus at most **one** bee-culture trick, with an elementary answer. Never contour,
   polylog, Catalan, or non-integer Γ.
 
@@ -266,6 +270,6 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] The statement is a single integral (house rule 3) — no ∬/∭/∫⋯∫, dx dy, dA, nested inner integral or integral-defined integrand
 - [ ] Novel (house rule 2): not an exact match of a known or database problem; designed from scratch; any novelty WARN justified in `novelty_note`
 - [ ] The notation is unambiguous ((ln x)², arcsin, parenthesized towers)
-- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW stays failing, and status stays `draft`, until both reviews are in
+- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW and RATING stay failing, and status stays `draft`, until both reviews and the rating are in
 - [ ] `verification.answer` matches the LaTeX `answer`
 - [ ] A huge exponent or parameter uses `symbolic` or `family`, and `solution` proves the general case

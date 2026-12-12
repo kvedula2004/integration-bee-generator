@@ -3826,7 +3826,19 @@
 {
 "src": "research/known-chestnuts.md:72",
 "raw": "\\int_0^\\infty \\frac{\\ln(1+x^2)}{x^2(1+x^2)}\\,dx",
-"norm": "\\int_0^\\infty\\frac\\log(1+x^2)x^2(1+x^2)dx"
+"norm": "\\int_0^\\infty\\frac\\log(1+x^2)x^2(1+x^2)dx",
+"bounds": "0|inf",
+"fp": {
+"vals": [
+0.9709792926748169,
+0.7504533506570111,
+0.34657359027997264,
+0.06949256830284349,
+0.002216912876118952
+],
+"refl": null
+},
+"value": 0.9640065632861577
 },
 {
 "src": "research/known-chestnuts.md:73",
@@ -9804,7 +9816,7 @@
 "norm": "\\intln(a+bcos\\theta)formula."
 },
 {
-"src": ".claude/skills/integral-difficulty/references/anchors.md:97",
+"src": ".claude/skills/integral-difficulty/references/anchors.md:96",
 "raw": "\\int_0^1\\frac{\\ln^2(1+x)}{x}\\,dx",
 "norm": "\\int_0^1\\frac\\log^2(1+x)xdx",
 "bounds": "0|1",
@@ -10009,17 +10021,17 @@
 "norm": "\\lfloor\\log_10\\int\\cdots\\rfloor"
 },
 {
-"src": ".claude/skills/integral-flavors/references/mit.md:70",
+"src": ".claude/skills/integral-flavors/references/mit.md:71",
 "raw": "\u222b\u222b \u2026 dx dy, \u222b\u2080\u00b9(\u222b\u2080\u02e3\u2026)dx, or f defined by an",
 "norm": "\\int\\int\u2026dxdy,\\int_0\u00b9(\\int_0^x\u2026)dx,orfdefinedbyan"
 },
 {
-"src": ".claude/skills/integral-flavors/references/mit.md:85",
+"src": ".claude/skills/integral-flavors/references/mit.md:86",
 "raw": "\\int_{-1}^{1}\\lvert x+\\lvert x+\\cdots+\\lvert x+\\lvert x\\rvert\\rvert\\cdots\\rvert\\rvert\\,dx",
 "norm": "\\int_-1^1\\lvertx+\\lvertx+\\cdots+\\lvertx+\\lvertx\\rvert\\rvert\\cdots\\rvert\\rvertdx"
 },
 {
-"src": ".claude/skills/integral-flavors/references/mit.md:90",
+"src": ".claude/skills/integral-flavors/references/mit.md:91",
 "raw": "\\lim_{n\\to\\infty}\\int_{-2}^{2}\\big((\\cdots((x^2-2)^2-2)^2\\cdots-2)\\big)^4dx",
 "norm": "\\lim_n\\to\\infty\\int_-2^2((\\cdots((x^2-2)^2-2)^2\\cdots-2))^4dx"
 },
@@ -10135,17 +10147,17 @@
 "value": 1.5707963267948966
 },
 {
-"src": ".claude/skills/integral-shock-factor/references/anchors.md:43",
+"src": ".claude/skills/integral-shock-factor/references/anchors.md:42",
 "raw": "\\int_{-1}^{1}|x+|x+\\cdots+|x+|x||\\cdots||\\,dx",
 "norm": "\\int_-1^1|x+|x+\\cdots+|x+|x||\\cdots||dx"
 },
 {
-"src": ".claude/skills/integral-shock-factor/references/anchors.md:53",
+"src": ".claude/skills/integral-shock-factor/references/anchors.md:52",
 "raw": "\\int_0^{2026}\\frac{dx}{1+x+x^2+\\cdots}",
 "norm": "\\int_0^2026\\fracdx1+x+x^2+\\cdots"
 },
 {
-"src": ".claude/skills/integral-shock-factor/references/anchors.md:56",
+"src": ".claude/skills/integral-shock-factor/references/anchors.md:55",
 "raw": "\\int_0^{\\pi/4}\\frac{\\tan^2x}{1+x^2}\\,dx",
 "norm": "\\int_0^\\pi/4\\frac\\tan^2x1+x^2dx",
 "bounds": "0|0.7853981634",
@@ -10285,20 +10297,20 @@
 },
 {
 "src": ".claude/skills/integral-techniques/references/catalog.md:330",
-"raw": "\u222b\u2080^\u221e x\u00b3/(e\u02e3+1) dx",
-"norm": "\\int_0^\\inftyx^3/(e^x+1)dx",
+"raw": "\u222b\u2080^\u221e x/(e\u02e3+1) dx",
+"norm": "\\int_0^\\inftyx/(e^x+1)dx",
 "bounds": "0|inf",
 "fp": {
 "vals": [
-0.0012967854427156549,
-0.037210463086738824,
+0.06543961564357723,
+0.17743970541846263,
 0.2689414213699951,
-1.0180603392107708,
-0.44324677862849576
+0.22774167613986793,
+0.010945021119371994
 ],
 "refl": null
 },
-"value": 5.682196976983476
+"value": 0.8224670334241132
 },
 {
 "src": ".claude/skills/integral-techniques/references/catalog.md:339",
@@ -10341,27 +10353,27 @@
 "norm": "\\int_0\u00b9\\int_0\u00b9max(x,y)dxdy"
 },
 {
-"src": ".claude/skills/integral-timing/references/anchors.md:21",
-"raw": "\u222b y dx by parts / y-limits 40",
-"norm": "\\intydxbyparts/y-limits40"
+"src": ".claude/skills/integral-timing/references/anchors.md:24",
+"raw": "\u222b y dx by parts / y-limits 85",
+"norm": "\\intydxbyparts/y-limits85"
 },
 {
-"src": ".claude/skills/integral-timing/references/anchors.md:34",
+"src": ".claude/skills/integral-timing/references/anchors.md:37",
 "raw": "\\int_0^1\\sqrt{x^2+x+\\sqrt{x^2+x+\\cdots}}\\,dx",
 "norm": "\\int_0^1\\sqrtx^2+x+\\sqrtx^2+x+\\cdotsdx"
 },
 {
-"src": ".claude/skills/integral-timing/references/anchors.md:74",
+"src": ".claude/skills/integral-timing/references/anchors.md:75",
 "raw": "\u222b\u2080^{\u03c0/2} 1/(1+tan^{\u221a2}x) vs \u222b\u2080\u00b9 1/(1+x\u00b3)",
 "norm": "\\int_0^\\pi/21/(1+tan^\\sqrt2x)vs\\int_0\u00b91/(1+x^3)"
 },
 {
-"src": ".claude/skills/integral-timing/references/anchors.md:75",
+"src": ".claude/skills/integral-timing/references/anchors.md:76",
 "raw": "\u222b \u221atan x",
 "norm": "\\int\\sqrttanx"
 },
 {
-"src": ".claude/skills/integral-timing/references/anchors.md:76",
+"src": ".claude/skills/integral-timing/references/anchors.md:77",
 "raw": "\u222b x\u00b3e\u02e3",
 "norm": "\\intx^3e^x",
 "bounds": "indef",
@@ -10417,73 +10429,73 @@
 "norm": "\\intf+\\intf\u207b\u00b9,aratiooftwointegrals)"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:65",
+"src": ".claude/skills/integral-construction/SKILL.md:69",
 "raw": "\u222bg(u)du, set u",
 "norm": "\\intg(u)du,setu",
 "bounds": "indef"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:65",
+"src": ".claude/skills/integral-construction/SKILL.md:69",
 "raw": "\u222bg(\u03c6)\u03c6\u2032. Pick \u03c6 so the limits stay natural. Two layers",
 "norm": "\\intg(\\phi)\\phi\u2032.Pick\\phisothelimitsstaynatural.Twolayers"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:69",
+"src": ".claude/skills/integral-construction/SKILL.md:73",
 "raw": "\u222b of a step function",
 "norm": "\\intofastepfunction"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:123",
+"src": ".claude/skills/integral-construction/SKILL.md:127",
 "raw": "\u222b\u222b symmetry, a Riemann double sum), print the single integral it reduces to, or",
 "norm": "\\int\\intsymmetry,aRiemanndoublesum),printthesingleintegralitreducesto,or"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:128",
+"src": ".claude/skills/integral-construction/SKILL.md:132",
 "raw": "\u222b_{\u22125}^{5} x\u2075 sec x \"",
 "norm": "\\int_-5^5x\u2075secx\""
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:129",
+"src": ".claude/skills/integral-construction/SKILL.md:133",
 "raw": "\u222b\u2080^\u03c0 dx/(tan x+1) (FAMAT 2021): non-integrable at 3\u03c0/4. Odd-function",
 "norm": "\\int_0^\\pidx/(tanx+1)(FAMAT2021):non-integrableat3\\pi/4.Odd-function"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:131",
+"src": ".claude/skills/integral-construction/SKILL.md:135",
 "raw": "\u222b\u2080^\u221e x e\u02e3 sin x (SMT 2025, meant e^{\u2212x}). MIT 2015 key \"1/3\" for a value",
 "norm": "\\int_0^\\inftyxe^xsinx(SMT2025,meante^-x).MIT2015key\"1/3\"foravalue"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:142",
+"src": ".claude/skills/integral-construction/SKILL.md:146",
 "raw": "\u222be^{x\u00b2}(2x\u00b2+1) makes it",
 "norm": "\\inte^x^2(2x^2+1)makesit"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:162",
+"src": ".claude/skills/integral-construction/SKILL.md:166",
 "raw": "\u222bln sin, Dirichlet, Gaussian, \u222b x/(e\u02e3\u22121), \u2026), JEE and",
 "norm": "\\intlnsin,Dirichlet,Gaussian,\\intx/(e^x-1),\u2026),JEEand"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:176",
+"src": ".claude/skills/integral-construction/SKILL.md:180",
 "raw": "\u222b\u2080\u00b9 g(\u230a1/x\u230b, \u23081/x\u2309) level-set sums that reweight \u03a3 1/(n(n+1)) (incl. alternating signs)",
 "norm": "\\int_0\u00b9g(\\lfloor1/x\\rfloor,\\lceil1/x\\rceil)level-setsumsthatreweight\u03a31/(n(n+1))(incl.alternatingsigns)"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:177",
+"src": ".claude/skills/integral-construction/SKILL.md:181",
 "raw": "\u222b\u2080^\u221e \u230ax\u230b c^{\u2212x}-type floors and their images under x",
 "norm": "\\int_0^\\infty\\lfloorx\\rfloorc^-x-typefloorsandtheirimagesunderx"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:185",
+"src": ".claude/skills/integral-construction/SKILL.md:189",
 "raw": "\u222b f\u207b\u00b9 for f",
 "norm": "\\intf\u207b\u00b9forf"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:266",
+"src": ".claude/skills/integral-construction/SKILL.md:270",
 "raw": "\u222b\u22ef\u222b, dx dy, dA, nested inner integral or integral-defined integrand",
 "norm": "\\int\u22ef\\int,dxdy,dA,nestedinnerintegralorintegral-definedintegrand"
 },
 {
-"src": ".claude/skills/integral-difficulty/SKILL.md:77",
+"src": ".claude/skills/integral-difficulty/SKILL.md:92",
 "raw": "\u222b\u2080^{\u03c0/2} 1/(1+tan^{\u221a2}x), (x\u1d43\u22121)/ln x): \u22121.",
 "norm": "\\int_0^\\pi/21/(1+tan^\\sqrt2x),(x\u1d43-1)/lnx):-1."
 },
@@ -10584,18 +10596,18 @@
 "norm": "\\intf(x)dn),integrandconstantinthevariable"
 },
 {
-"src": ".claude/skills/integral-timing/SKILL.md:26",
-"raw": "\u222b\u2080\u00b9 dx/(1+x\u00b3) is D3 but 2\u20133 min (partial fractions + arctan + logs).",
-"norm": "\\int_0\u00b9dx/(1+x^3)isD3but2\u20133min(partialfractions+arctan+logs)."
+"src": ".claude/skills/integral-timing/SKILL.md:31",
+"raw": "\u222b\u2080\u00b9 dx/(1+x\u00b3) is D3 but 4\u20136.5 min (partial fractions + arctan + logs).",
+"norm": "\\int_0\u00b9dx/(1+x^3)isD3but4\u20136.5min(partialfractions+arctan+logs)."
 },
 {
-"src": ".claude/skills/integral-timing/SKILL.md:27",
-"raw": "\u222b x\u00b3e\u02e3 dx is D2 but 45\u201360 s of tabular writing.",
-"norm": "\\intx^3e^xdxisD2but45\u201360softabularwriting."
+"src": ".claude/skills/integral-timing/SKILL.md:32",
+"raw": "\u222b x\u00b3e\u02e3 dx is D2 but 95\u2013125 s of tabular writing.",
+"norm": "\\intx^3e^xdxisD2but95\u2013125softabularwriting."
 },
 {
-"src": ".claude/skills/integral-timing/SKILL.md:28",
-"raw": "\u222b\u2080^{\u03c0/2} dx/(1+tan^{\u221a2}x) is D4\u20135 but 15\u201320 s once seen.",
-"norm": "\\int_0^\\pi/2dx/(1+tan^\\sqrt2x)isD4\u20135but15\u201320sonceseen."
+"src": ".claude/skills/integral-timing/SKILL.md:33",
+"raw": "\u222b\u2080^{\u03c0/2} dx/(1+tan^{\u221a2}x) is D4\u20135 but about 50 s once seen.",
+"norm": "\\int_0^\\pi/2dx/(1+tan^\\sqrt2x)isD4\u20135butabout50sonceseen."
 }
 ]

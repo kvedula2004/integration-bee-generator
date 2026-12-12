@@ -46,7 +46,8 @@ Source: `research/mit-integration-bee.md` (16 qualifiers 2010–2026, live decks
 
 ## Difficulty (unified scale)
 Qualifier 2–6 (median 4; Q1 trivial, last few 5–6). RS 4–7. QF 6–7. SF 7–8. Final 7–9 (one D6
-callback fine). Times: qualifier items 10–60 s; RS ≤ 2 min; finals 3–5 min.
+callback fine). Times (est, `integral-timing`): qualifier items 20–125 s; RS ≈ the 2-min limit
+(closers up to ~4 min); finals 6.5–10.5 min.
 
 ## Shock habits
 High. Qualifiers carry 2–4 "gimmick" items per year (nested abs ×2026, floor soup, six trig
@@ -102,4 +103,5 @@ functions → 1). Live favourites: deceptive bulk that cancels exactly (2026 RS1
 3. **Finals structure (D7–9).** Start from a named structural fact: Glasser/Boole (measure of
    {|Σaₖ/(x−bₖ)| > t} = Σaₖ·2/t), fixed point + inverse-function area, or Laplace's method. Wrap it in a
    self-similar or limit statement with year-number constants, so that recognising the structure is
-   most of the work and execution fits in 5 min. Apply the shortcut audit: no brute-force route under 2 min.
+   most of the work and est stays in the finals band (≤ ~2 L, `integral-timing` → Round fit). Apply the
+   shortcut audit: no brute-force route under ~4 min.

@@ -48,6 +48,7 @@ class RunnerTest(CliCase):
         audit = self.calls()[-1]
         self.assertNotEqual(audit["sid"], blind["sid"])
         self.assertIn("adversarial auditor", audit["brief"])
+        self.rate()
         self.ibee("verify", "ib-0001")
         self.assertEqual(self.read()["status"], "verified")
 
@@ -65,6 +66,24 @@ class RunnerTest(CliCase):
         self.assertIn("2 sealed runs were voided or invalid", r.stderr)  # a person must look first
         self.ibee("review-run", "ib-0001", "--block", "novelty_review", "--retry")
         self.assertEqual(self.read()["novelty_review"]["verdict"], "novel")
+
+    def test_reading_back_its_own_saved_output_is_allowed(self):
+        """Claude Code saves an oversized tool output under the session's own folder and tells the model where;
+        reading exactly that file back is fine. Anything else under .claude/ still voids."""
+        ok = self.review("novelty_review", persist_1="b1x.txt", tool_1="sed -n 1,400p {saved} | tail -n +5")
+        self.assertIn("ib-0001: novelty_review", ok.stdout)
+        self.assertEqual(self.read()["review_attempts"][-1]["outcome"], "written")
+        for i, tool in enumerate(("cat {saved}/../../../other-session.jsonl",  # walks out of the file
+                                  "cat /Users/x/.claude/projects/-private-tmp-ibee-review-sandbox/{sid}/tool-results/other.txt",
+                                  "cat /Users/x/.claude/projects/-private-tmp-ibee-review-sandbox/0000/tool-results/b1x.txt",
+                                  "cat /tmp{saved}")):
+            p = self.read()
+            p["final_audit"] = {}
+            p["review_attempts"] = []
+            self.write(p)
+            r = self.review("final_audit", ok=False, persist_1="b1x.txt", tool_1=tool)
+            self.assertIn("VOID", r.stderr, tool)
+            self.assertIn(".claude", r.stderr, tool)
 
     def test_a_session_on_an_api_key_stops_the_run(self):
         r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False,
@@ -103,6 +122,7 @@ class RunnerTest(CliCase):
     def test_only_runner_reviews_pass_the_gate(self):
         self.review("novelty_review")
         self.review("final_audit")
+        self.rate()
         self.ibee("verify", "ib-0001")
         p = self.read()
         del p["final_audit"]["runner"]  # as if written by hand
@@ -127,8 +147,9 @@ class RunnerTest(CliCase):
         r = self.ibee("review-run", "--batch", "b", "--block", "novelty_review")
         self.assertIn("-- novelty_review: 2 written", r.stdout)
         self.assertIn("ib-0002: final_audit", self.ibee("review-run", "--batch", "b", "--block", "final_audit").stdout)
+        self.ibee("review-run", "--batch", "b", "--block", "difficulty_review", env={"FAKE_RATE_T": "20", "FAKE_RATE_D": "1"})
         self.ibee("verify", "ib-0001", "ib-0002")
-        self.assertEqual(len({c["sid"] for c in self.calls()}), 4)  # four reviews, four sessions
+        self.assertEqual(len({c["sid"] for c in self.calls()}), 6)  # four reviews and two ratings, six sessions
         out = self.ibee("review-stats").stdout
         self.assertIn("4 runner", out)
         self.assertIn("2 agree, 2 disagree", out)  # the fake always answers 45/28; ib-0002's answer is 2/3

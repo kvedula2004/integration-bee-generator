@@ -19,6 +19,9 @@ class GateTest(CliCase):
         self.write(dict(FIXTURE))
         self.review("novelty_review")
         self.review("final_audit")
+        self.ibee("verify", "ib-0001", ok=False)  # the rating is still missing
+        self.assertEqual(self.read()["status"], "draft")
+        self.rate()
         self.ibee("verify", "ib-0001")
         self.assertEqual(self.read()["status"], "verified")
 
@@ -92,6 +95,7 @@ class GateTest(CliCase):
         self.assertIn("not ready  ib-0001", r.stdout)
         self.review("novelty_review")
         self.review("final_audit")
+        self.rate()
         self.ibee("verify", "ib-0001")
         self.ibee("render", "t", "--tex-only")
         self.assertIn("not ready  none", self.ibee("test-stats", "t").stdout)
@@ -114,6 +118,7 @@ class GateTest(CliCase):
         self.assertIn("ib-0002: created after", r.stdout)
         p = self.read()
         self.assertTrue(p["novelty_review"]["legacy"] and p["final_audit"]["legacy"])
+        self.rate()  # legacy reviews still need a rating
         self.ibee("verify", "ib-0001")
         self.assertEqual(self.read()["status"], "verified")
         self.assertNotIn("legacy", self.read("ib-0002")["novelty_review"])

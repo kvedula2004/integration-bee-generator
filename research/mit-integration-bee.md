@@ -223,7 +223,7 @@ Answer types:
 
 ## 7. Representative problem bank (60 problems)
 
-Columns: **D** = difficulty 1–10; **T** = estimated time for a strong competitor.
+Columns: **D** = difficulty 1–10; **T** = estimated time for a strong competitor (pre-calibration: MIT 2023–2025 live results put real times at about 2.1× T; the skills use the calibrated scale, `integral-timing` → Calibration and recalibration).
 
 Verification marks: ✔ = numerically or symbolically verified by me; ○ = official answer, checked by reasoning only.
 
