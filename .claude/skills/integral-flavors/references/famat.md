@@ -47,7 +47,7 @@ finals decks; FAMAT Calculus Standards; MAΘ National Mu Integration 2023/2025).
 
 ## Difficulty (unified scale)
 Qualifier 1–5 (median 3; last 2–3 may reach 6). Live elims 1–5 (~50% ≤ 3). Final 3–6.
-MAΘ hard items 6–7, 8 with a hint. HS ceiling: 7 (8 hinted). Times: 10 s–3 min.
+MAΘ hard items 6–7, 8 with a hint. HS ceiling: 7 (8 hinted). Times (est, `integral-timing`): 20 s–6.5 min.
 
 ## Shock habits
 Moderate and playful: year-themed one-liners (2023x^{118} → 17), wrong-variable gotchas,
@@ -58,7 +58,7 @@ Moderate and playful: year-themed one-liners (2023x^{118} → 17), wrong-variabl
 - Use nice symmetric limits: 0..π/2, 0..π, −a..a, 1/a..a, 0..∞.
 - Plant year numbers (2022–2026) in bounds/exponents/coefficients, with arithmetic that comes out
   clean (2023 = 7·17²).
-- Live: a 5-second "aha", then ≤ 60 s of clean algebra; answer short enough for a yes/no check.
+- Live: a quick "aha", then est ≤ 125 s of clean algebra; answer short enough for a yes/no check.
 - Alternate easy and hard when ordering a live deck; keep +C in every indefinite answer.
 - Put the needed fact in the statement as a hint if it is beyond BC (Γ reflection, ζ(3)).
 - For MC versions, make distractors realistic near-misses (π/4 vs π/8, sign, factor 2, missing |·|).

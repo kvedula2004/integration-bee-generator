@@ -55,7 +55,7 @@ R3 2024 with mark schemes and solutions).
 | `multiple-integral` (probability E[max]) | ~2% | ~0% |
 
 ## Difficulty (unified scale)
-R1: Q1–10 D1–4, Q10–20 D4–6, Q20–30 D6–9. Hardest R1 items take a strong individual 5–15 min (team
+R1: Q1–10 D1–4, Q10–20 D4–6, Q20–30 D6–9. Hardest R1 items take a strong individual 10.5–31.5 min by `integral-timing`'s calibrated scale (team
 has ~12 min of person-time per problem). R2 relay 3–9 (18–20 near the top). R3 B1–B2 D3–6,
 B3–B4 D5–8 at 2.5–4 min.
 

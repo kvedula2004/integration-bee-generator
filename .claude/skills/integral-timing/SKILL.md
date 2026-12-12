@@ -18,15 +18,20 @@ first sight to a boxed correct answer, **under live conditions** (whiteboard, cl
 no scratch-paper luxury, no CAS). "Strong" = would reach the final rounds of a typical bee for
 that audience (top-16 MIT qualifier, top-10 FAMAT Mu, UK R3 team member).
 
+These are **real seconds**, calibrated against MIT 2023–2025 live results: an integral whose est
+equals the round limit is solved in time by about half of the top-16 qualifiers. The step costs and
+anchors already include live friction (slips, re-checks, board writing); estimates made before the
+calibration ran about 2.1× short. Details: "Calibration and recalibration" at the end.
+
 Real limits and timed anchors: `references/anchors.md`.
 
 ## Time ≠ difficulty
 
 Two independent axes; set them separately (difficulty: `integral-difficulty`).
-- **Tedious but easy**: ∫₀¹ dx/(1+x³) is D3 but 2–3 min (partial fractions + arctan + logs).
-  ∫ x³eˣ dx is D2 but 45–60 s of tabular writing.
-- **Short but insightful**: ∫₀^{π/2} dx/(1+tan^{√2}x) is D4–5 but 15–20 s once seen.
-  Kaizo I QF11 (shift-Frullani, D7) is ~2 min, almost all of it the search for the idea.
+- **Tedious but easy**: ∫₀¹ dx/(1+x³) is D3 but 4–6.5 min (partial fractions + arctan + logs).
+  ∫ x³eˣ dx is D2 but 95–125 s of tabular writing.
+- **Short but insightful**: ∫₀^{π/2} dx/(1+tan^{√2}x) is D4–5 but about 50 s once seen.
+  Kaizo I QF11 (shift-Frullani, D7) is ~4 min, almost all of it the search for the idea.
 - Time comes mostly from **mechanical burden + recognition search**, difficulty from **insight**.
   The search time is the overlap: a deeply hidden trick costs both.
 - Construction lever: tedium raises time without raising difficulty. Use it sparingly; the
@@ -36,51 +41,52 @@ Two independent axes; set them separately (difficulty: `integral-difficulty`).
 
 1. Write the intended solution as a list of steps (the fastest route a strong solver would take;
    if the shortcut audit found a faster route, time that one).
-2. Price each step with the table below for a **strong college** solver.
+2. Price each step with the table below for a **strong college** solver (live costs, calibrated).
 3. Add the fixed overheads (read + write answer + one sanity check).
-4. Apply the audience factor, then round: nearest 5 s below 60 s, nearest 15 s above.
+4. Apply the audience factor, then round: nearest 5 s below 120 s, nearest 15 s above.
 5. Cross-check against two anchors with similar structure in `references/anchors.md`.
 6. Check it fits the intended round (see "Round fit"). If not, change the round or the problem.
 
-| Step | Cost (strong college solver) |
+| Step | Live cost (strong college solver) |
 |---|---|
-| Read & parse a short integrand | 3–5 s |
-| Read & parse a long / nested / multi-line statement | 10–25 s |
-| Recognize an obvious move (u-sub, odd function, identity) | 0–5 s |
-| Recognize a named bee trick with visible cue (King, pairing, x ↦ 1/x) | 5–20 s |
-| Find a disguised trick / choose among routes | 30–90 s |
-| Search for a non-standard idea (finals, Kaizo) | 1–3 min |
-| Simple substitution or table antiderivative | 5–15 s |
-| One IBP | 15–30 s; tabular +5–10 s per row |
-| Partial fractions | 15 s setup + ~15 s per term |
-| Trig/Weierstrass substitution carried through | 45–90 s |
-| Fixed-point / inverse-function setup | 20–40 s |
-| Floor/piecewise: find breakpoints and sum | 20–60 s (+ sum recognition 15–45 s) |
-| Series swap + identify the sum (ζ(2), ln 2, G) | 30–60 s |
-| Feynman: set parameter, differentiate, integrate, fix constant | 60–120 s |
-| Evaluate bounds and simplify (clean) | 5–15 s |
-| Evaluate bounds with surds/logs/arctan to simplify | 20–45 s |
-| Write & box answer (short / long antiderivative) | 5 s / 15–30 s |
-| Sanity check (sign, factor 2, absolute value) | 5–15 s |
+| Read & parse a short integrand | 5–10 s |
+| Read & parse a long / nested / multi-line statement | 20–55 s |
+| Recognize an obvious move (u-sub, odd function, identity) | 0–10 s |
+| Recognize a named bee trick with visible cue (King, pairing, x ↦ 1/x) | 10–40 s |
+| Find a disguised trick / choose among routes | 65–190 s |
+| Search for a non-standard idea (finals, Kaizo) | 2–6.5 min |
+| Simple substitution or table antiderivative | 10–30 s |
+| One IBP | 30–65 s; tabular +10–20 s per row |
+| Partial fractions | 30 s setup + ~30 s per term |
+| Trig/Weierstrass substitution carried through | 95–190 s |
+| Fixed-point / inverse-function setup | 40–85 s |
+| Floor/piecewise: find breakpoints and sum | 40–125 s (+ sum recognition 30–95 s) |
+| Series swap + identify the sum (ζ(2), ln 2, G) | 65–125 s |
+| Feynman: set parameter, differentiate, integrate, fix constant | 125–250 s |
+| Evaluate bounds and simplify (clean) | 10–30 s |
+| Evaluate bounds with surds/logs/arctan to simplify | 40–95 s |
+| Write & box answer (short / long antiderivative) | 10 s / 30–65 s |
+| Sanity check (sign, factor 2, absolute value) | 10–30 s |
 
 Audience factor (same problem, strong solver of that audience):
 - `college`: ×1.0 (baseline).
 - `high-school`: ×1.2 for routine steps, ×1.5 for anything beyond AP-BC (Γ, series swaps, Feynman).
 - `open`: ×0.9 (olympiad/Putnam-level solvers, Kaizo participants).
 
-Floor: nothing below 5 s (even a troll needs reading). Anything > 300 s is not a live problem;
-mark `format: [written-qualifier]` or `practice`, never `live-*`.
+Floor: nothing below 10 s (even a troll needs reading). Anything above 630 s is not a live
+problem: fewer than ~10% of strong players would finish even a 5-minute final (see "Round fit").
+Mark it `format: [written-qualifier]` or `practice`, never `live-*`.
 
 ## Live vs written conditions
 
 The stored value is live. Convert when assembling written tests:
-- **Written, individual** (MIT qualifier, FAMAT qualifier): ≈ 0.85 × live for problems ≤ 90 s
-  (no board writing, no audience pressure), ≈ 1.0 × live above 90 s (no instant feedback,
+- **Written, individual** (MIT qualifier, FAMAT qualifier): ≈ 0.85 × live for problems ≤ 190 s
+  (no board writing, no audience pressure), ≈ 1.0 × live above 190 s (no instant feedback,
   more checking). Add 10% test-wide for reading, skipping and transcribing answers.
 - **Written, team** (UK R1/R2): per-problem *team* wall-clock ≈ live time / 2 for easy items
-  (parallel work), but the hard tail is long: UK R1 Q25–30 take one strong member 5–15 min.
-- **Live cascade / buzzer** (Pitt 2 min → 1 min → 30 s, Lightning rounds 1 min): only problems
-  with est ≤ 50% of the *shortest* window are safe.
+  (parallel work), but the hard tail is long: UK R1 Q25–30 take one strong member 10.5–31.5 min.
+- **Live cascade / buzzer** (Pitt 2 min → 1 min → 30 s, Lightning rounds 1 min): keep est ≤ 1.05 ×
+  the *shortest* window (about half of strong players finish in it).
 - **Multiple choice** (FAMAT/MAΘ topic tests): ≈ 0.8 × written, since elimination and
   plug-in checks often shortcut the integral.
 
@@ -88,12 +94,12 @@ The stored value is live. Convert when assembling written tests:
 
 | Format | Count / time | Avg per problem | Typical problem est (strong) |
 |---|---|---|---|
-| MIT qualifier (2014–) | 20 / 20 min (2010–13: 25 / 20) | 60 s | 10–90 s; cutoff ≈ 14/20 |
-| FAMAT SD Bee qualifier | 20 / 30 min | 90 s | 10–120 s |
-| UK Bee R1 | 30 / 2 h, teams of 3 | 4 min wall-clock | 10 s – 15 min individual |
-| UK R2 relay / group | 20 / 45 min; 10 / 60 min | ~2.25 / 6 min team | 1–6 min |
-| UF qualifier | 25–30 / 90 min | 3–3.6 min | 30 s – 5 min |
-| UW prelim | 50 / 60 min | 72 s | 10 s – 4 min |
+| MIT qualifier (2014–) | 20 / 20 min (2010–13: 25 / 20) | 60 s | 20–190 s; cutoff ≈ 14/20 |
+| FAMAT SD Bee qualifier | 20 / 30 min | 90 s | 20–250 s |
+| UK Bee R1 | 30 / 2 h, teams of 3 | 4 min wall-clock | 20 s – 31.5 min individual |
+| UK R2 relay / group | 20 / 45 min; 10 / 60 min | ~2.25 / 6 min team | 2–12.5 min |
+| UF qualifier | 25–30 / 90 min | 3–3.6 min | 65 s – 10.5 min |
+| UW prelim | 50 / 60 min | 72 s | 20 s – 8.5 min |
 | UIUC / UConn / Oxford quals | 15 / 45; 8 / 20; 30-min test | 3 / 2.5 min | |
 | SMT / BMT calculus (HS) | 10 / 50; 10 / 60 min | 5–6 min | mixed integrals + limits/series |
 | FAMAT / MAΘ Mu tests (MC) | 30 / 60 min | 2 min | |
@@ -114,23 +120,33 @@ Live round limits:
 
 ## Round fit (live)
 
-Let L be the round limit.
-- Elimination / early rounds: est ≤ 0.5 L. Strong players should usually finish; ties go to speed.
-- Middle rounds: est 0.4–0.7 L.
-- Finals: est 0.6–0.9 L allowed; MIT calibrates finals so 2–3 of 5 get solved, so one problem
-  near L is fine. Never est > L: a problem nobody can finish is dead air.
+Let L be the round limit. est is a strong player's median time, so est / L sets the share who
+finish in time (MIT 2023–2025 fit; est = L means about half finish):
+
+| est / L | 0.5 | 0.75 | 1 | 1.5 | 2 | 2.5 |
+|---|---|---|---|---|---|---|
+| Strong players who finish | ~90% | ~70% | ~50% | ~25% | ~10% | ~5% |
+
+The shares away from est = L are rough: the spread of solve times behind them is uncertain.
+What MIT's top-16 qualifiers actually solved in 2023–2025: regular season ≈ 50% of integrals,
+quarterfinals ≈ 55%, semifinals ≈ 35%, finals ≈ 25%.
+
+- Elimination / early rounds: est ≤ 1.05 L (MIT regular season sits near est ≈ L); ties go to speed.
+- Middle rounds: est 0.85–1.5 L.
+- Finals: est 1.25–1.9 L; MIT finalists each solve about 1 in 4, so one problem near 2 L is fine.
+  Never est > 2.1 L: fewer than ~10% would finish, which is dead air.
 - Crowd-pleasers (high shock, `integral-shock-factor`) can be far under L; that is the point.
-- Cascades/lightning: est ≤ 0.5 × shortest window.
+- Cascades/lightning: est ≤ 1.05 × shortest window.
 
 ## Totalling a test's time budget
 
 1. For each problem take est_time_sec; convert to the test's conditions (written factor above).
 2. Sum → T_strong. Add 10% overhead for written tests.
 3. Compare to limit L_test:
-   - **Qualifier meant to cut to the top ~16** (MIT/FAMAT style): T_strong ≈ 1.0–1.3 × L_test,
+   - **Qualifier meant to cut to the top ~16** (MIT/FAMAT style): T_strong ≈ 2.1–2.7 × L_test,
      so strong solvers must skip/triage, and ≈ 70% solved separates qualifiers (MIT cutoff 14/20).
-   - **Written test meant to be finished by the best** (school bee, practice): T_strong ≈ 0.7–0.9 × L.
-   - **UK-style depth paper**: T_strong (one solver) ≈ 2–3 × L; the team splits work.
+   - **Written test meant to be finished by the best** (school bee, practice): T_strong ≈ 1.5–1.9 × L.
+   - **UK-style depth paper**: T_strong (one solver) ≈ 4–6.5 × L; the team splits work.
 4. Check shape, not just total: easy items first by default (MIT's 2010–12 sheets were deliberately unordered), no more than
    ~20% of the budget in any single problem, and the last third holding ~40–50% of T_strong.
 5. Live decks: check every problem against its round's L (Round fit) and keep 20–30% spares
@@ -138,7 +154,17 @@ Let L be the round limit.
 6. Snippet: `.venv/bin/python harness/ibee.py query --json ...` and sum `meta.est_time_sec`;
    filter by round with `--max-time`.
 
-## Recalibration
+## Calibration and recalibration
+
+Calibrated 2026-12 against MIT 2023–2025 live rounds: which of the top-16 qualifiers solved each
+integral within its limit (`harness/calib.py`; the data is private). Solve times are never
+announced, so the scale comes from a model: each qualifier's time to a correct answer is log-normal
+around est, and a wrong answer counts as not finishing. On the research bank's timed anchors,
+the pre-calibration estimates were 2.1× too short (80% interval 1.7–3.5×), the same in every
+round, so every step cost, anchor and threshold here was multiplied by 2.1. MIT anchors with live
+results show the model's estimate for that integral instead. Non-MIT numbers got the same factor;
+that is an extrapolation from MIT's college field. `calib report` and `calib skilldata` re-check
+the scale when new MIT results arrive.
 
 `ibee feedback ID --time-sec N` records observed times. If observed medians for strong solvers
 differ from est by > 40% on several problems of one technique, fix the step-cost table, not

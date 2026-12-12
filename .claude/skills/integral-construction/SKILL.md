@@ -95,9 +95,9 @@ Difficulty and time are separate axes (`integral-difficulty` skill for the rubri
   one-insight problem can be D7/T1.
 - Ladders: qualifier = 1 idea, visible. QF = 1 idea, hidden. SF = 2 ideas. Final = 2–3 ideas,
   or one non-standard idea.
-- Budgets: MIT qualifier ≈ 60 s, live RS 2 min, QF 2–3 min, finals 4–5 min, HS live 90 s
-  (finals 180 s). If a strong solver needs > 5 min, use `format: [written-qualifier]` or
-  `[practice]` only.
+- Round limits: MIT qualifier ≈ 60 s per problem, live RS 2 min, QF 2–3 min, finals 4–5 min,
+  HS live 90 s (finals 180 s). If `est_time_sec` is above 630 s (`integral-timing`, real seconds),
+  use `format: [written-qualifier]` or `[practice]` only.
 - HS: AP-BC plus at most **one** bee-culture trick, with an elementary answer. Never contour,
   polylog, Catalan, or non-integer Γ.
 

@@ -39,7 +39,6 @@ S is for a strong solver of that bee's audience. D is unified (`integral-difficu
 
 - `\int_0^{2\pi}\sin x\cos x\tan x\cot x\sec x\csc x\,dx` · MIT 2025 Q6 · `2\pi` · **S5** (collapse) · D4 · wall of trig = 1.
 - `\int_0^\pi\max(|2\sin x|,|2\cos2x-1|)^2\min(|\sin2x|,|\cos3x|)^2\,dx` · MIT 2025 F4 · `\pi` · **S5** (collapse) · D6 · max·min = product; designed "one step less obvious".
-- `\int_0^1\frac{1+((2026+2x-x^2)^2-2)(2026+4x-4x^2)^2}{(2025+2x-x^2)(2027+2x-x^2)(2025+4x-4x^2)(2027+4x-4x^2)}\,dx` · MIT 2026 RS19 · `1` · **S5** (collapse + year) · D6 · integrand = 1 + two cancelling corrections.
 - `\int_{-1}^{1}|x+|x+\cdots+|x+|x||\cdots||\,dx` (2026 x's) · MIT 2026 Q4 · `1013` · **S5** (year + infinite) · D3 · equals 2026x on [0,1], 0 on [−1,0].
 - `\int_{-\infty}^{\infty}\big(e^{-e^{-2x}}-e^{-e^{-x}}\big)dx` · Kaizo II SF12 · `\tfrac{\gamma}{2}` · **S5** (constant) · D7 · Gumbel CDF Frullani produces γ.
 - `\int_0^\pi\tan^{-1}(1+\cos x)\,dx` · Cambridge bee (via MSE) · `\pi\cot^{-1}\sqrt\varphi` · **S5** (deep) · D8 · golden ratio from a one-line integrand.

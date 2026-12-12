@@ -16,6 +16,7 @@ Steps (each one is resumable; `status` says what is next):
   accept      record a person's reading of the PDF where the two transcriptions disagree
   link        a person confirms that a name heard in the captions is a player known under a full name
   correct     a person corrects one player's extracted result (spot-check findings); kept across re-extraction
+  skilldata   the numbers the skill edits use: 2023-2025 with the dev integrals' results removed
   outcomes    read each video's captions in a headless session: which problem, who played, who was right
   check       consistency gates over problems and outcomes (counts, bracket, rosters, limits)
   spotcheck   random integrals with timestamped links, for a person to confirm by listening
@@ -1607,6 +1608,123 @@ def cmd_bench(args) -> None:
     print(text + f"(saved to {out.relative_to(ROOT)})")
 
 
+# ---------------------------------------------------------------- numbers for the skills (Part 4)
+SKILLDATA = CALIB / "skilldata.md"
+ROUND_FIT_RATIOS = (0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0)
+
+
+def skill_rows() -> list[dict]:
+    """Results the skill edits may use: 2023-2025 only, and none from a dev integral."""
+    dev = set((load(SPLITS) or {}).get("dev") or [])
+    return [r for r in observations() if r["year"] in TRAIN_YEARS and r["problem"] not in dev]
+
+
+def skill_data(draws: int | None = None) -> tuple[str, dict]:
+    """The numbers the skill edits use: 2023-2025 with every dev integral's results removed (2026 never loaded),
+    so the dev benchmark stays a fair check of the edited skills. Returns (markdown, numbers)."""
+    import calib_fit as cf
+    from scipy.special import ndtr
+
+    sp = load(SPLITS)
+    if not sp:
+        sys.exit("run `calib splits` first")
+    dev = set(sp["dev"])
+    kw = {"draws": draws} if draws else {}
+    rows = skill_rows()
+    probs = {p["id"]: p for y in TRAIN_YEARS for r in ROUNDS for p in round_problems(y, r)}
+    used = sorted({r["problem"] for r in rows})
+    base = cf.fit(rows, **kw)
+    out, L = {"dev_removed": len(dev)}, []
+    w = L.append
+    w(f"# Numbers for the skill edits\n\n2023–2025 results with the {len(dev)} dev integrals removed: "
+      f"{len(rows)} results on {len(used)} integrals. 2026 is not loaded.\n")
+
+    w("## Solve rates by round (pooled)\n\n| Round | Rate | Field rate (median integral) |\n|---|---|---|")
+    for code in ("RS", "QF", "SF", "F"):
+        sel = [r for r in rows if r["round"] == code]
+        k, n = sum(r["solved"] for r in sel), len(sel)
+        fr = sorted(base["problems"][pid]["p_field"] for pid in {r["problem"] for r in sel})
+        lo, hi = cf.rate_interval(k, n)
+        out.setdefault("rounds", {})[code] = {"k": k, "n": n, "field_median": fr[len(fr) // 2]}
+        w(f"| {code} | {100 * k / n:.0f}% ({k}/{n}) [{100 * lo:.0f}, {100 * hi:.0f}] | {100 * fr[len(fr) // 2]:.0f}% |")
+
+    anc = {}
+    for a in anchors():
+        if a["source"] == "research" and a["id"] in base["problems"]:
+            anc.setdefault(a["id"], a)
+    tim = {pid: a for pid, a in anc.items() if a["T"] is not None}
+    w(f"\n## Time link (research-bank T, {len(tim)} anchors)\n")
+    if len(tim) < 8:
+        sys.exit(f"only {len(tim)} timed anchors outside the dev split: too few to fit the time link")
+    xs = {pid: math.log(probs[pid]["limit_sec"] / a["T"]) for pid, a in tim.items()}
+    feats = {pid: ([1.0, xs[pid], 0.0] if pid in tim else [0.0, 0.0, 1.0]) for pid in used}
+    lf = cf.fit(rows, feats, {pid: (1 if pid in tim else 0) for pid in used}, **kw)
+    tl = cf.time_link(lf, 0, 1, group=1)
+    out.update(bias=tl["bias_factor"], sigma=tl["sigma"], residual=tl["residual_factor"],
+               slope_positive=tl["slope_positive"], n_time=len(tim))
+    w(f"- P(longer T means lower solve rate) = {100 * tl['slope_positive']:.0f}%.")
+    w(f"- Bias factor (real median time to a correct answer ÷ T): {_fmt(tl['bias_factor'])}.")
+    w(f"- sigma (log-sd of one qualifier's time across qualifiers): {_fmt(tl['sigma'])}.")
+    w(f"- Residual factor (typical per-anchor error beyond noise): {_fmt(tl['residual_factor'])}.")
+    w(f"- Max R-hat {max(lf['rhat'].values()):.3f}.\n")
+    w("| Band | Anchors | Time factor (real ÷ T) |\n|---|---|---|")
+    for band, codes in (("RS", ("RS",)), ("QF", ("QF",)), ("SF+F", ("SF", "F"))):
+        mem = [pid for pid in tim if probs[pid]["round"] in codes]
+        if len(mem) >= 3:
+            bf, _ = cf.band_factor(lf, mem, xs)
+            out.setdefault("bands", {})[band] = bf
+            w(f"| {band} | {len(mem)} | {_fmt(bf)} |")
+    sig = tl["sigma"]["median"]
+    w("\nIf est is the real median time for an average top-16 qualifier, the chance they finish in L is "
+      f"Phi(ln(L/est)/sigma) with sigma = {sig:.2f}:\n\n| est / L | " +
+      " | ".join(f"{r:g}" for r in ROUND_FIT_RATIOS) + " |\n|---|" + "---|" * len(ROUND_FIT_RATIOS))
+    pr = {r: float(ndtr(math.log(1 / r) / sig)) for r in ROUND_FIT_RATIOS}
+    out["p_by_ratio"] = pr
+    w("| P(finish) | " + " | ".join(f"{100 * p:.0f}%" for p in pr.values()) + " |")
+
+    w(f"\n## Difficulty (research-bank D) vs solve rate\n")
+    dd = {pid: a for pid, a in anc.items() if a["D"] is not None}
+    if len(dd) >= 5:
+        rho = cf.spearman([dd[p]["D"] for p in dd], [base["problems"][p]["median"] for p in dd])
+        out["spearman_D"] = rho
+        w(f"Spearman(D, solvability) over {len(dd)} anchors = {rho:.2f}.\n")
+    w("| D | Anchors | Results | Observed rate | Mean field rate |\n|---|---|---|---|---|")
+    for d in sorted({a["D"] for a in dd.values()}):
+        ids = [p for p in dd if dd[p]["D"] == d]
+        k = sum(base["problems"][p]["solved"] for p in ids)
+        n = sum(base["problems"][p]["n"] for p in ids)
+        fr = sum(base["problems"][p]["p_field"] for p in ids) / len(ids)
+        out.setdefault("by_D", {})[d] = {"anchors": len(ids), "k": k, "n": n, "field": fr}
+        w(f"| {d:g} | {len(ids)} | {n} | {100 * k / n:.0f}% | {100 * fr:.0f}% |")
+
+    vis = [pid for pid in sp.get("excluded_in_skills", []) if int(pid.split("-")[1]) in TRAIN_YEARS
+           and pid in base["problems"]]
+    w("\n## Integrals the skills already name (2023–2025; outside every split)\n\n"
+      "Implied time = the average qualifier's median time to a correct answer, from the time-link fit (only for "
+      "integrals with a research-bank T, which the link needs).\n\n"
+      "| Integral | Limit | Solved | Field rate | Research T | Implied time |\n|---|---|---|---|---|---|")
+    for pid in sorted(vis):
+        q = dict(base["problems"][pid])
+        if pid in tim:
+            q["implied_time"] = cf.implied_time(lf, pid, probs[pid]["limit_sec"])
+        out.setdefault("visible", {})[pid] = q
+        it = q.get("implied_time")
+        t_cell = f"{it['median']:.0f} s [{it['lo80']:.0f}, {it['hi80']:.0f}]" if it else "—"
+        T_cell = f"{tim[pid]['T']:g} s" if pid in tim else "—"
+        w(f"| {pid} | {probs[pid]['limit_sec']} s | {q['solved']}/{q['n']} | {100 * q['p_field']:.0f}% | "
+          f"{T_cell} | {t_cell} |")
+    return "\n".join(L) + "\n", out
+
+
+def cmd_skilldata(args) -> None:
+    if check_report()[0] or not spotcheck_passed():
+        sys.exit("`calib check` must pass and the spot-check must be done first")
+    text, _ = skill_data(args.draws)
+    SKILLDATA.write_text(text)
+    print(text)
+    print(f"(saved to {SKILLDATA.relative_to(ROOT)})")
+
+
 def cmd_status(_args):
     videos = load(VIDEOS, []) or []
     pdfs = sum((PDFS / f"{y}_{r}.pdf").exists() for y in YEARS for r in ROUNDS)
@@ -1712,6 +1830,9 @@ def main(argv=None):
     s = sub.add_parser("report")
     s.add_argument("--draws", type=int, help="posterior draws per chain (default 3000)")
     s.set_defaults(fn=cmd_report)
+    s = sub.add_parser("skilldata")
+    s.add_argument("--draws", type=int, help="posterior draws per chain (default 3000)")
+    s.set_defaults(fn=cmd_skilldata)
     s = sub.add_parser("spotcheck")
     s.add_argument("--again", action="store_true", help="draw a new sample")
     s.add_argument("--seed", type=int, default=2026)

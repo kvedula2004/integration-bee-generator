@@ -43,7 +43,7 @@ UF 2021–2025, plus format notes for Texas A&M, UConn, Pitt, Columbia, UIUC, US
 ## Difficulty (unified scale)
 Typical school bee: qualifier D1–3, middle rounds D2–4, final D3–5 ("a school final ≈ an MIT
 qualifier's middle"). Strong school bee (UF, CMM Hard, CMU-Q finals): D2–8, finals D5–7.
-Times: 30 s–4 min.
+Times (est, `integral-timing`): 65 s–8.5 min.
 
 ## Shock habits
 Low to moderate. Mostly honest drills (shock 1–2) with a few jokes and one or two "looks bad, is
@@ -80,7 +80,7 @@ easy" items per event (infinite radical √(x√(x…)) = x, sec⁶ − tan⁶ =
 ## Recipes for an original college-generic problem
 1. **Calc II drill with a year (D2–3).** Pick a standard form (u = a + sec x, conjugate, shift sub
    u = x + c), choose bounds that make the arithmetic close (√3, π/3, ln√3), and optionally hide the
-   year as a coefficient sum. One technique, visible cue, ≤ 90 s.
+   year as a coefficient sum. One technique, visible cue, est ≤ 190 s.
 2. **Final-round grind (D3–5).** Indefinite integral needing two routine steps (rationalising sub then
    long division; log rule then IBP; split numerator then two u-subs with x^{N}). Answer ≤ 3 terms;
    verify the antiderivative by differentiation.

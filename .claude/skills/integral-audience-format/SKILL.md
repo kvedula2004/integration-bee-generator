@@ -70,7 +70,7 @@ ranges are on the unified scale, per audience.
 - Unique closed-form answer (record accepted equivalents in the solution: "Accepted: …").
 - **Ordering / ramp:** easy→hard (UK, FAMAT, HS tests strictly; MIT roughly, with 2–3 hard items
   scattered). Q1 is a trivial or trap opener.
-- Budget: Σ `est_time_sec` ≈ 60–80% of the allotted time for the median strong entrant.
+- Budget: Σ `est_time_sec` ≈ 1.25–1.7 × the allotted time for the median strong entrant (real seconds, `integral-timing`).
 - Mix: ~45% indefinite (MIT) / 10–20% (UK) / ~30% (HS); no technique primary on > 20% of items;
   ≤ 2–4 high-shock gimmicks.
 
@@ -79,8 +79,8 @@ ranges are on the unified scale, per audience.
   tokens; at most one short defining line, e.g. "f(x)=…" or "2026 x's"). No fine print, no
   multi-part questions.
 - **Single clean answer** a host can check in ~10 s (short closed form; indefinite ≤ 3 terms).
-- **Time-limit fit:** `est_time_sec` ≤ ~70% of the round limit for the intended solver; nothing that
-  needs 2 pages.
+- **Time-limit fit:** `est_time_sec` ≤ ~1.5 × the round limit for the intended solver (about a quarter or more
+  finish in time; `integral-timing` → Round fit); nothing that needs 2 pages.
 - **Crowd appeal:** visible "aha", year numbers, collapses; shock 3–5 welcome from QF on.
 - **Escalation by round:** early → middle → final rises by ~1–2 D per stage; keep 1–3 spares per round.
 - `live-final` = showcase: the hardest, most striking problems; 1 callback/chestnut variant is fine;
@@ -89,7 +89,7 @@ ranges are on the unified scale, per audience.
 ### tiebreaker requirements
 Three kinds — tag with `meta.tags: [tb-sudden-death | tb-lightning | tb-estimate]`:
 - **Sudden death:** an extra integral at the round's D and limit; first correct wins. Short and unambiguous.
-- **Lightning:** ≤ 1 min each (MIT lightning round); D one lower than the round, `est_time_sec ≤ 40`.
+- **Lightning:** ≤ 1 min each (MIT lightning round); D one lower than the round, `est_time_sec ≤ 85`.
 - **Estimate / closest-wins:** a definite integral with no nice closed form (or a decimal requested),
   e.g. UF's last item scored e^{−|A−I|}, SMT 2025 ∫_π^{2025π} sin²x/ln x to 4 decimals. Store the
   value to ≥ 10 digits as `answer` (decimal) and in `verification.answer`; `answer_form: numeric`.

@@ -36,7 +36,7 @@ verification:
 meta:
   audience: high-school
   difficulty: 4
-  est_time_sec: 60
+  est_time_sec: 125
   techniques: [product-rule-reverse, add-subtract-split]
   flavor: [hs-contest, famat]
   format: [live-middle, written-qualifier]
@@ -81,7 +81,7 @@ verification:
 meta:
   audience: college
   difficulty: 6
-  est_time_sec: 120
+  est_time_sec: 250
   techniques: [x-f-sin-x, u-sub]
   flavor: [mit, college-generic]
   format: [live-middle]
@@ -123,7 +123,7 @@ verification:
 meta:
   audience: open
   difficulty: 3
-  est_time_sec: 30
+  est_time_sec: 65
   techniques: [floor-ceiling, u-sub]
   flavor: [hs-contest, college-generic]
   format: [live-early, written-qualifier]

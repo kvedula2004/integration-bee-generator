@@ -215,6 +215,12 @@ class Bench(CalibCase):
         text = c.bench_report("dev", tag, draws=200)
         self.assertIn("Rated: 8 of 8", text)
         self.assertIn("Spearman(rater D, solvability)", text)
+        # the skill edits never see a dev integral or 2026
+        rows = c.skill_rows()
+        self.assertTrue(rows)
+        self.assertFalse({r["problem"] for r in rows} & set(sp["dev"]))
+        self.assertEqual({r["year"] for r in rows}, {2025})
+        self.assertEqual(len({r["problem"] for r in rows}), 20 - len(sp["dev"]))
 
 
 if __name__ == "__main__":

@@ -192,6 +192,16 @@ def time_link(result, a: int = 0, b: int = 1, group: int = 0) -> dict:
             "residual_factor": _factor(t / bb), "bias_factor": _factor(-aa / bb)}
 
 
+def implied_time(result, pid: str, limit: float, b: int = 1) -> dict:
+    """Problem pid's implied median time to a correct answer for the average qualifier, from a fit with the time
+    link: theta_j = (log L - log t_j) / sigma, so log t_j = log L - sigma * theta_j (draws with a positive slope).
+    It combines the anchor's T (through the link) with its own results."""
+    d = result["_draws"]
+    keep = d["gamma"][:, b] > 0
+    j = d["problems"].index(pid)
+    return _factor(math.log(limit) - d["theta"][keep, j] / d["gamma"][keep, b])
+
+
 def band_factor(result, members: list[str], x: dict, a: int = 0, b: int = 1) -> tuple[dict, dict]:
     """(absolute, relative) time factors for a band of anchors, from the draws. x: {problem: log(L/T)}.
 

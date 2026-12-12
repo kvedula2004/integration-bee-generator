@@ -18,7 +18,7 @@ One scale for every audience. A 5 is a 5 whether it appears at FAMAT or MIT. Aud
 
 Difficulty = how hard it is for a strong competitor to **find and execute a correct route**.
 It is NOT time (see `integral-timing`) and NOT surprise (see `integral-shock-factor`).
-A one-glance King's-rule problem can be D5 / 20 s; a partial-fraction slog can be D3 / 3 min.
+A one-glance King's-rule problem can be D5 / 40 s; a partial-fraction slog can be D3 / 6.5 min.
 
 Anchors with real problems for every level: `references/anchors.md`. Read it before rating
 anything near a level boundary.
@@ -36,7 +36,7 @@ anything near a level boundary.
 | 7 | Hard college | Two stacked ideas, or one heavily disguised idea | `chain-recognition` (deep), `feynman` (fresh), floor→series→ζ(2), double King, `glasser` with disguise |
 | 8 | Elite | Specialized knowledge or a named-constant target reached via series/parameters | `series-expansion`→ζ/G/γ, `fractional-part`→γ, `poisson-kernel`, `catalan`, `hyperbolic-kernel` |
 | 9 | Kaizo | 3+ stacked steps or obscure theorem, barely feasible in 5 min live | `contour`, `polylog`, complex Cauchy–Schlömilch, hard floor/skip-map sums |
-| 10 | Beyond live | > 5 min for a strong solver who knows the route, or needs Li₃/Euler-sum/Mellin-level identities | `polylog` (Li₃), `ramanujan-mellin`, Coxeter-type, research-flavoured |
+| 10 | Beyond live | est_time_sec above 630 s for a strong solver who knows the route (`integral-timing`), or needs Li₃/Euler-sum/Mellin-level identities | `polylog` (Li₃), `ramanujan-mellin`, Coxeter-type, research-flavoured |
 
 ## Where each competition sits
 
@@ -53,15 +53,30 @@ Ranges are where *most* problems of that round fall. Edges exist; outliers shoul
 | Typical US college bee (Scranton, UNT, Texas A&M, UConn) | qual / middle / final | 1–3 / 2–4 / 3–5 | "school final ≈ MIT qualifier middle" |
 | Strong college bee (UF qualifier, CMU-Q finals, CMM Hard) | written + bracket | 2–8 (final 5–7) | UF hard third ≈ MIT qualifier hard |
 | MIT qualifier | written, 20 / 20 min (cutoff ≈ 14/20) | 1–6 (median 4) | "spot it in 20 s or burn 2 min"; 2–4 gimmicks/year at 4–5 |
-| MIT regular season | live, 2 min, groups of 4 | 3–7 (median 5) | fixed points, floor counting, reverse product rule |
-| MIT quarterfinal / semifinal | live, 3 / 4 min (2024+; 2 / 3 before) | 5–8 / 6–8 | QF: one named fact or two chained ideas |
-| MIT final | live, 5 min (4 before 2024) | 7–9 | calibrated so 2–3 of 5 solved wins; ≥1 often unsolved |
-| UK Bee R1 | written, 30 / 2 h, teams | Q1–10: 1–4; Q10–20: 4–6; Q20–30: 6–9 | longest problems take 5–15 min |
+| MIT regular season | live, 2 min, groups of 4 | 3–7 (median 5) | fixed points, floor counting, reverse product rule; each qualifier solves ≈ 50% in time (2023–25) |
+| MIT quarterfinal / semifinal | live, 3 / 4 min (2024+; 2 / 3 before) | 5–8 / 6–8 | QF: one named fact or two chained ideas; solved ≈ 55% / 35% of the time (2023–25) |
+| MIT final | live, 5 min (4 before 2024) | 7–9 | each finalist solved ≈ 1 in 4 (2023–25); ≥1 often unsolved |
+| UK Bee R1 | written, 30 / 2 h, teams | Q1–10: 1–4; Q10–20: 4–6; Q20–30: 6–9 | longest problems take 10.5–31.5 min (`integral-timing` scale) |
 | UK Bee R2 group / relay | team, ~3–6 min / problem | 3–9 | relay 18–20 near the top |
 | UK Bee R3 tournament | live 2.5 / 2.5 / 3 / 4 min | B1–B2: 3–6; B3–B4: 5–8 | |
 | Kaizo (AoPS) qualifier / QF / SF / final | untimed sets | 3–6 / 6–8 / 7–9 / 8–10 | deliberately past live feasibility |
 
 MIT rows follow `research/mit-integration-bee.md` (570 problems, 2010–2026); its own D column runs about 1 lower than this scale (add +1 for D ≥ 3).
+
+## D and live solve rates (MIT 2023–2025)
+
+On 15 rated MIT live integrals, D tracked how often top-16 qualifiers solved an integral within
+its limit, but only loosely (Spearman −0.42):
+
+| D | Integrals | Field rate (a random top-16 qualifier solves it in time) |
+|---|---|---|
+| 2–3 | 3 | ≈ 60% |
+| 4–6 | 6 | ≈ 30% |
+| 7–8 | 6 | ≈ 25% |
+
+That is too few integrals to move any level, so the scale is unchanged. D measures insight; whether
+a problem gets solved in a round depends as much on est_time_sec against the limit
+(`integral-timing` → Round fit). Do not read D as a solve-rate forecast.
 
 ## Factors that move difficulty
 
