@@ -1619,12 +1619,15 @@ EVAL = CALIB / "eval.yaml"  # the one-shot test: when it started and finished, u
 CALIBRATE_MIN = 40  # rated train integrals the correction needs
 
 
-def _link_fit(rows: list[dict], vec: dict[str, list[float]], draws: int | None) -> tuple[dict, int]:
-    """Fit with time features `vec` on the integrals that have them; any other integral in `rows` gets its own
-    intercept and its own tau_u group. Returns the fit and the group index of the integrals with features."""
+def _link_fit(rows: list[dict], vec: dict[str, list[float]], draws: int | None,
+              offsets: dict[str, float] | None = None) -> tuple[dict, int]:
+    """Fit with time features `vec` (and fixed `offsets`) on the integrals that have them; any other integral in
+    `rows` gets its own intercept and its own tau_u group. Returns the fit and the group index of the integrals
+    with features."""
     import calib_fit as cf
     used = sorted({r["problem"] for r in rows})
     kw = {"draws": draws} if draws else {}
+    kw["offsets"] = offsets
     if all(p in vec for p in used):  # e.g. 2026, where every integral is in the test split
         return cf.fit(rows, {p: vec[p] for p in used}, None, **kw), 0
     k = len(next(iter(vec.values())))
@@ -1640,44 +1643,65 @@ def _rated(split: str, tag: str, rows: list[dict]) -> tuple[list[str], dict]:
 
 
 def calibrate_fit(tag: str, draws: int | None = None) -> tuple[dict, str]:
-    """Fit log t_j = alpha + beta log T_rater + noise on the train split, through the solve-rate link
-    theta_j = (log L - log t_j) / sigma + u_j: features [1, log L, log T_rater] with free coefficients, so
-    sigma = 1/g1, beta = -g2/g1, alpha = -g0/g1. Abilities come from every 2023-2025 result outside dev."""
+    """Fit log t_j = alpha + beta log T_rater + noise on the train split through the solve-rate link
+    theta_j = (log L_j - log t_j) / sigma + u_j, with sigma fixed from the research-bank anchors (`anchor_link`):
+    log L enters as the offset log(L_j) / sigma and features [1, log T_rater] give (-alpha/sigma, -beta/sigma).
+    A free log L coefficient is not identified, because MIT gives harder integrals longer limits. Abilities come
+    from every 2023-2025 result outside dev. The fit is repeated at the ends of sigma's 80% interval."""
     import calib_fit as cf
     rows = skill_rows()
     ids, ratings = _rated("train", tag, rows)
     if len(ids) < CALIBRATE_MIN:
         sys.exit(f"only {len(ids)} train integrals are rated under rubric {tag}: `calib rate --split train` first")
     probs = {p["id"]: p for y in TRAIN_YEARS for r in ROUNDS for p in round_problems(y, r)}
-    lf, g = _link_fit(rows, {pid: [1.0, math.log(probs[pid]["limit_sec"]), math.log(ratings[pid]["est_time_sec"])]
-                             for pid in ids}, draws)
-    k = cf.correction(lf, group=g)
+    _, tl, tim, _ = anchor_link(rows, draws)
+
+    def at(sigma: float) -> tuple[dict, dict]:
+        lf, g = _link_fit(rows, {pid: [1.0, math.log(ratings[pid]["est_time_sec"])] for pid in ids}, draws,
+                          offsets={pid: math.log(probs[pid]["limit_sec"]) / sigma for pid in ids})
+        return lf, cf.correction(lf, sigma, group=g)
+
+    sig = tl["sigma"]
+    lf, k = at(sig["median"])
     q = lambda name: [k[name]["lo80"], k[name]["median"], k[name]["hi80"]]
-    cal = {"alpha": k["alpha"]["median"], "beta": k["beta"]["median"], "sigma": k["sigma"]["median"],
+    cal = {"alpha": k["alpha"]["median"], "beta": k["beta"]["median"], "sigma": sig["median"],
            "tau_u": k["tau_u"]["median"], "tau_b": k["tau_b"]["median"],
            "rater_error_factor": k["error_factor"]["median"],
-           "intervals_80": {n: q(n) for n in ("alpha", "beta", "sigma", "error_factor")},
-           "p_slope_positive": k["slope_positive"], "max_rhat": float(max(lf["rhat"].values())),
-           "n_integrals": len(ids), "n_results": len(rows), "rubric": tag, "fitted": dt.date.today().isoformat(),
-           "data": "MIT 2023-2025 train split (dev results never used); `calib calibrate`"}
-    corr = lambda raw: math.exp(cal["alpha"]) * raw ** cal["beta"]
+           "intervals_80": {**{n: q(n) for n in ("alpha", "beta", "error_factor")},
+                            "sigma": [sig["lo80"], sig["median"], sig["hi80"]]},
+           "p_beta_positive": k["beta_positive"], "max_rhat": float(max(lf["rhat"].values())),
+           "n_integrals": len(ids), "n_results": len(rows), "n_sigma_anchors": len(tim), "rubric": tag,
+           "fitted": dt.date.today().isoformat(),
+           "data": "MIT 2023-2025 train split, sigma from the research-bank anchors (dev results never used); "
+                   "`calib calibrate`"}
+    corr = lambda raw, c=cal: math.exp(c["alpha"]) * raw ** c["beta"]
+    ex = (30, 60, 120, 240, 480)
     L = [f"# Rater time correction (rubric {tag})\n",
-         f"- Fit on {len(ids)} rated train integrals ({len(rows)} results with dev removed). "
-         f"P(slope > 0) {100 * cal['p_slope_positive']:.0f}%; max R-hat {cal['max_rhat']:.3f}.",
+         f"- Fit on {len(ids)} rated train integrals ({len(rows)} results with dev removed); sigma fixed at "
+         f"{_fmt(sig)} from {len(tim)} research-bank anchors. Max R-hat {cal['max_rhat']:.3f}.",
          f"- Calibrated time = exp(alpha) · T_rater^beta: alpha {_fmt_q(cal['intervals_80']['alpha'])}, "
-         f"beta {_fmt_q(cal['intervals_80']['beta'])}; sigma {_fmt_q(cal['intervals_80']['sigma'])}.",
+         f"beta {_fmt_q(cal['intervals_80']['beta'])}; P(beta > 0) {100 * k['beta_positive']:.0f}% "
+         "(beta 1: the rater's times are right up to a factor; beta 0: they say nothing about real time).",
          f"- The rater's typical per-integral error after correction: "
          f"{_fmt_q(cal['intervals_80']['error_factor'])}x (the disagreement rule flags beyond "
          f"{ibee.RATING_TIME_OFF}x).",
-         "- Examples: " + ", ".join(f"{t} s → {corr(t):.0f} s" for t in (30, 60, 120, 240, 480)) + "."]
-    dev, _ = _rated("dev", tag, [r for r in observations() if r["year"] in TRAIN_YEARS])
+         "- Examples: " + ", ".join(f"{t} s → {corr(t):.0f} s" for t in ex) + "."]
+    for name in ("lo80", "hi80"):  # sensitivity to sigma
+        _, ks = at(sig[name])
+        c2 = {"alpha": ks["alpha"]["median"], "beta": ks["beta"]["median"]}
+        L.append(f"- With sigma at its {name[:2]} end ({sig[name]:.2f}): alpha {c2['alpha']:.2f}, beta "
+                 f"{c2['beta']:.2f}, error factor {ks['error_factor']['median']:.2f}x; "
+                 + ", ".join(f"{t} s → {corr(t, c2):.0f} s" for t in ex) + ".")
+    drows = [r for r in observations() if r["year"] in TRAIN_YEARS]
+    dev, _ = _rated("dev", tag, drows)
     if len(dev) >= 8:  # out of sample for the correction: dev ratings with the correction applied
-        drows = [r for r in observations() if r["year"] in TRAIN_YEARS]
-        dfit, g = _link_fit(drows, {pid: [1.0, math.log(probs[pid]["limit_sec"] / corr(ratings[pid]["est_time_sec"]))]
-                                    for pid in dev}, draws)
-        tl = cf.time_link(dfit, 0, 1, group=g)
-        L.append(f"- Dev check ({len(dev)} integrals, corrected times): bias factor {_fmt(tl['bias_factor'])} "
-                 f"(1 = unbiased), residual factor {_fmt(tl['residual_factor'])}.")
+        dfit, g = _link_fit(drows, {pid: [1.0] for pid in dev}, draws,
+                            offsets={pid: math.log(probs[pid]["limit_sec"] / corr(ratings[pid]["est_time_sec"]))
+                                     / cal["sigma"] for pid in dev})
+        dk = cf.fixed_link(dfit, cal["sigma"], group=g)
+        L.append(f"- Dev check ({len(dev)} integrals, corrected times, same sigma): real ÷ corrected "
+                 f"{_fmt(dk['bias_factor'])} (1 = unbiased); typical per-integral error "
+                 f"{_fmt(dk['error_factor'])}x.")
     return cal, "\n".join(L) + "\n"
 
 
@@ -1724,11 +1748,12 @@ def eval_report(tag: str, cal: dict, draws: int | None = None) -> str:
          "(positive is good).",
          f"- Spearman(rater D, solvability) = {cf.spearman([ratings[p]['difficulty'] for p in ids], th):.2f} "
          "(negative is good)."]
-    lf, g = _link_fit(rows, {pid: [1.0, xs[pid]] for pid in ids}, draws)
-    tl = cf.time_link(lf, 0, 1, group=g)
-    L.append(f"- Time link on calibrated times: P(slope > 0) {100 * tl['slope_positive']:.0f}%; bias factor "
-             f"(real median ÷ calibrated) {_fmt(tl['bias_factor'])} (1 = unbiased); residual factor (the rater's "
-             f"typical per-integral error) {_fmt(tl['residual_factor'])}. Max R-hat {max(lf['rhat'].values()):.3f}.")
+    lf, g = _link_fit(rows, {pid: [1.0] for pid in ids}, draws, offsets={pid: xs[pid] / cal["sigma"] for pid in ids})
+    tl = cf.fixed_link(lf, cal["sigma"], group=g)
+    L.append(f"- Calibrated times on 2026 (sigma {cal['sigma']:.2f} from the train fit): real median ÷ calibrated "
+             f"{_fmt(tl['bias_factor'])} (1 = unbiased); the rater's typical per-integral error "
+             f"{_fmt(tl['error_factor'])}x (train fit: {cal['rater_error_factor']:.2f}x; the disagreement rule "
+             f"flags beyond {ibee.RATING_TIME_OFF}x). Max R-hat {max(lf['rhat'].values()):.3f}.")
     # prediction from the train fit alone: P(a random qualifier solves) for every 2026 result
     scale = math.sqrt(1 + cal["tau_u"] ** 2 + cal["tau_b"] ** 2)
     res = [r for r in rows if r["problem"] in tcal]
@@ -1819,6 +1844,25 @@ def skill_rows() -> list[dict]:
     return [r for r in observations() if r["year"] in TRAIN_YEARS and r["problem"] not in dev]
 
 
+def anchor_link(rows: list[dict], draws: int | None = None) -> tuple[dict, dict, dict, dict]:
+    """The time link on the research bank's timed anchors among `rows` (features [1, log(L/T)]): the fit, its
+    time_link summary (bias, sigma, residual), the anchors and their log(L/T). The anchors' T are careful human
+    estimates, so this fit pins down sigma, the spread of one qualifier's time around an integral's median."""
+    import calib_fit as cf
+    have = {r["problem"] for r in rows}
+    probs = {p["id"]: p for y in TRAIN_YEARS for r in ROUNDS for p in round_problems(y, r)}
+    anc = {}
+    for a in anchors():
+        if a["source"] == "research" and a["id"] in have:
+            anc.setdefault(a["id"], a)
+    tim = {pid: a for pid, a in anc.items() if a["T"] is not None}
+    if len(tim) < 8:
+        sys.exit(f"only {len(tim)} timed anchors outside the dev split: too few to fit the time link")
+    xs = {pid: math.log(probs[pid]["limit_sec"] / a["T"]) for pid, a in tim.items()}
+    lf, g = _link_fit(rows, {pid: [1.0, xs[pid]] for pid in tim}, draws)
+    return lf, cf.time_link(lf, 0, 1, group=g), tim, xs
+
+
 def skill_data(draws: int | None = None) -> tuple[str, dict]:
     """The numbers the skill edits use: 2023-2025 with every dev integral's results removed (2026 never loaded),
     so the dev benchmark stays a fair check of the edited skills. Returns (markdown, numbers)."""
@@ -1852,14 +1896,8 @@ def skill_data(draws: int | None = None) -> tuple[str, dict]:
     for a in anchors():
         if a["source"] == "research" and a["id"] in base["problems"]:
             anc.setdefault(a["id"], a)
-    tim = {pid: a for pid, a in anc.items() if a["T"] is not None}
+    lf, tl, tim, xs = anchor_link(rows, draws)
     w(f"\n## Time link (research-bank T, {len(tim)} anchors)\n")
-    if len(tim) < 8:
-        sys.exit(f"only {len(tim)} timed anchors outside the dev split: too few to fit the time link")
-    xs = {pid: math.log(probs[pid]["limit_sec"] / a["T"]) for pid, a in tim.items()}
-    feats = {pid: ([1.0, xs[pid], 0.0] if pid in tim else [0.0, 0.0, 1.0]) for pid in used}
-    lf = cf.fit(rows, feats, {pid: (1 if pid in tim else 0) for pid in used}, **kw)
-    tl = cf.time_link(lf, 0, 1, group=1)
     out.update(bias=tl["bias_factor"], sigma=tl["sigma"], residual=tl["residual_factor"],
                slope_positive=tl["slope_positive"], n_time=len(tim))
     w(f"- P(longer T means lower solve rate) = {100 * tl['slope_positive']:.0f}%.")

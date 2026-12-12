@@ -64,7 +64,7 @@ def _tau_draw(rng, ss: float, m: int) -> float:
     return TAU_MAX
 
 
-def _chain(j, i, y, X, grp, P, S, draws, burn, seed):
+def _chain(j, i, y, X, grp, P, S, draws, burn, seed, o):
     rng = np.random.default_rng(seed)
     n, K = len(y), X.shape[1]
     d = K + P + S
@@ -80,14 +80,14 @@ def _chain(j, i, y, X, grp, P, S, draws, burn, seed):
     members = [np.where(grp == g)[0] for g in range(G)]
     sgn = 2 * y - 1
     for it in range(burn + draws):
-        eta = J @ w
+        eta = J @ w + o
         # latent z ~ N(eta, 1) truncated to z > 0 (solved) or z < 0 (missed). With s = +-1, the excess
         # e = s * (z - eta) is a standard normal truncated to e > -s * eta; sample it as -ndtri(U * Phi(s * eta)).
         e = -ndtri(rng.random(n) * ndtr(sgn * eta))
         z = eta + sgn * e
         prec = np.concatenate([np.full(K, GAMMA_SD ** -2), tu[grp] ** -2, np.full(S, tb ** -2)])
         c, low = cho_factor(JtJ + np.diag(prec), lower=True)
-        mean = cho_solve((c, low), J.T @ z)
+        mean = cho_solve((c, low), J.T @ (z - o))
         w = mean + solve_triangular(c, rng.standard_normal(d), lower=True, trans="T")
         for g, m in enumerate(members):
             tu[g] = _tau_draw(rng, float(np.sum(w[K + m] ** 2)), len(m))
@@ -95,7 +95,7 @@ def _chain(j, i, y, X, grp, P, S, draws, burn, seed):
         # Joint rescaling moves (tau, block) -> (c tau, c block): the Gibbs steps above mix slowly along this
         # funnel when tau is small. The block's prior density is invariant under the move, so the Metropolis
         # ratio is the latent likelihood ratio times c (the log-scale proposal's Jacobian for a uniform prior).
-        eta = J @ w
+        eta = J @ w + o
         blocks = [(K + m, np.isin(j, m), g) for g, m in enumerate(members)] + [(K + P + np.arange(S), None, -1)]
         for widx, rows_in, g in blocks:
             for _ in range(3):
@@ -145,20 +145,22 @@ def _factor(logv: np.ndarray) -> dict:
             "log_sd": float(logv.std())}
 
 
-def fit(rows, features=None, groups=None, draws=DRAWS, burn=BURN, chains=CHAINS, seed=2026):
+def fit(rows, features=None, groups=None, draws=DRAWS, burn=BURN, chains=CHAINS, seed=2026, offsets=None):
     """Fit the model. rows: dicts with problem, solver, solved. features: {problem: vector} or None.
-    groups: {problem: 0..G-1} giving each group its own tau_u (e.g. anchors vs the rest), or None."""
+    groups: {problem: 0..G-1} giving each group its own tau_u (e.g. anchors vs the rest), or None.
+    offsets: {problem: value} added to theta with a fixed coefficient of 1 (a known part of x . gamma), or None."""
     if not rows:
         raise FitError("no data")
     probs, solvers, j, i, y, X = _design(rows, features)
     P, S, K = len(probs), len(solvers), X.shape[1]
     grp = np.array([int((groups or {}).get(p, 0)) for p in probs])
-    runs = [_chain(j, i, y, X, grp, P, S, draws, burn, seed + 1000 * c) for c in range(chains)]
+    off = np.array([float((offsets or {}).get(p, 0.0)) for p in probs])
+    runs = [_chain(j, i, y, X, grp, P, S, draws, burn, seed + 1000 * c, off[j]) for c in range(chains)]
     W = np.concatenate([r["w"] for r in runs])
     tu = np.concatenate([r["tau_u"] for r in runs])
     tb = np.concatenate([r["tau_b"] for r in runs])
     gamma = W[:, :K]
-    theta = gamma @ X.T + W[:, K:K + P]                          # (draws, P)
+    theta = gamma @ X.T + W[:, K:K + P] + off                    # (draws, P)
     beta = W[:, K + P:]
     field = ndtr(theta / np.sqrt(1 + tb ** 2)[:, None])
     n = np.bincount(j, minlength=P)
@@ -192,18 +194,26 @@ def time_link(result, a: int = 0, b: int = 1, group: int = 0) -> dict:
             "residual_factor": _factor(t / bb), "bias_factor": _factor(-aa / bb)}
 
 
-def correction(result, c: int = 0, l: int = 1, t: int = 2, group: int = 1) -> dict:
-    """The rater's time correction from a fit with features [1, log L, log T_rater] (free coefficients):
+def correction(result, sigma: float, c: int = 0, t: int = 1, group: int = 1) -> dict:
+    """The rater's time correction from a fit with offset log(L_j) / sigma and features [1, log T_rater]:
     theta_j = (log L_j - log t_j) / sigma + u_j with log t_j = alpha + beta log T_rater, so
-    gamma = (-alpha/sigma, 1/sigma, -beta/sigma). Over draws with a positive log L slope: alpha, beta, sigma,
-    tau_u of `group` (the rated integrals), and the rater's per-integral error factor exp(tau_u * sigma)."""
+    gamma = (-alpha/sigma, -beta/sigma). sigma (the spread of one qualifier's time around an integral's median)
+    is fixed from elsewhere: log L alone cannot identify it, because harder integrals get longer limits.
+    Returns alpha, beta, tau_u of `group` (the rated integrals), P(beta > 0) and the rater's per-integral error
+    factor exp(tau_u * sigma)."""
     d = result["_draws"]
     g, tu = d["gamma"], d["tau_u"][:, group]
-    keep = g[:, l] > 0
-    sig = 1 / g[keep, l]
-    return {"slope_positive": float(keep.mean()), "alpha": _summary(-g[keep, c] * sig),
-            "beta": _summary(-g[keep, t] * sig), "sigma": _summary(sig), "tau_u": _summary(tu[keep]),
-            "tau_b": _summary(d["tau_b"][keep]), "error_factor": _factor(tu[keep] * sig)}
+    beta = -g[:, t] * sigma
+    return {"alpha": _summary(-g[:, c] * sigma), "beta": _summary(beta), "beta_positive": float((beta > 0).mean()),
+            "tau_u": _summary(tu), "tau_b": _summary(d["tau_b"]), "error_factor": _factor(tu * sigma)}
+
+
+def fixed_link(result, sigma: float, c: int = 0, group: int = 1) -> dict:
+    """Check of time estimates T from a fit with offset log(L/T) / sigma and an intercept: theta_j =
+    (log L_j - log T_j - delta) / sigma + u_j, gamma_c = -delta/sigma. Returns the bias factor exp(delta) (real
+    median time ÷ T; 1 = unbiased) and the typical per-integral error factor exp(tau_u * sigma)."""
+    d = result["_draws"]
+    return {"bias_factor": _factor(-d["gamma"][:, c] * sigma), "error_factor": _factor(d["tau_u"][:, group] * sigma)}
 
 
 def implied_time(result, pid: str, limit: float, b: int = 1) -> dict:

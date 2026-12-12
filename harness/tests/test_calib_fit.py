@@ -44,23 +44,34 @@ class Sampler(unittest.TestCase):
             self.assertLess(abs(s["median"] - true), 3 * s["sd"] + 0.05, (name, s))
 
     def test_recovers_the_rater_correction(self):
-        """Real median time t = exp(alpha) T^beta for a rater's T: features [1, log L, log T] recover alpha, beta."""
+        """Real median time t = exp(alpha) T^beta for a rater's T. With sigma known, the offset log(L)/sigma and
+        features [1, log T] recover alpha and beta, even when harder integrals get longer limits."""
         rng = np.random.default_rng(11)
-        P, S, alpha, beta, sigma, tau_u, tau_b = 200, 60, 0.7, 0.85, 0.7, 0.3, 0.5
-        L = rng.choice([60, 120, 180, 240, 300, 420, 600], P)
-        T = L * np.exp(rng.normal(-0.6, 0.6, P))
-        theta = (np.log(L) - alpha - beta * np.log(T)) / sigma + rng.normal(0, tau_u, P)
+        P, S, alpha, beta, sigma, tau_u, tau_b = 200, 60, 0.7, 0.6, 0.6, 0.4, 0.5
+        log_t = rng.normal(5.0, 0.7, P)                      # real median times, about 150 s
+        L = np.exp(log_t + rng.normal(0.1, 0.3, P))          # limits track difficulty, as at MIT
+        T = np.exp((log_t - alpha - rng.normal(0, 0.3, P)) / beta)  # so log t = alpha + beta log T + noise
+        theta = (np.log(L) - log_t) / sigma + rng.normal(0, tau_u, P)
         ab = rng.normal(0, tau_b, S)
         rows = [{"problem": f"p{j:03d}", "solver": f"s{s:03d}", "solved": bool(rng.random() < norm.cdf(theta[j] + ab[s]))}
                 for j in range(P) for s in rng.choice(S, size=4, replace=False)]
-        feats = {f"p{j:03d}": [1.0, float(np.log(L[j])), float(np.log(T[j]))] for j in range(P)}
-        r = cf.fit(rows, feats, {p: 0 for p in feats}, draws=800, burn=400)
-        k = cf.correction(r, group=0)
-        self.assertGreater(k["slope_positive"], 0.99)
-        for name, true in (("alpha", alpha), ("beta", beta), ("sigma", sigma)):
+        feats = {f"p{j:03d}": [1.0, float(np.log(T[j]))] for j in range(P)}
+        offs = {f"p{j:03d}": float(np.log(L[j])) / sigma for j in range(P)}
+        r = cf.fit(rows, feats, {p: 0 for p in feats}, draws=800, burn=400, offsets=offs)
+        self.assertLess(max(r["rhat"].values()), 1.1)
+        k = cf.correction(r, sigma, group=0)
+        self.assertGreater(k["beta_positive"], 0.99)
+        for name, true in (("alpha", alpha), ("beta", beta)):
             q = k[name]
             self.assertLess(abs(q["median"] - true), 3 * q["sd"] + 0.05, (name, q))
-        self.assertLess(k["error_factor"]["lo80"], math.exp(tau_u * sigma) * 1.5)
+        # the corrected times then check out as unbiased through fixed_link
+        corr = {f"p{j:03d}": float(np.log(L[j]) - (k["alpha"]["median"] + k["beta"]["median"] * np.log(T[j])))
+                for j in range(P)}
+        r2 = cf.fit(rows, {p: [1.0] for p in feats}, {p: 0 for p in feats}, draws=600, burn=300,
+                    offsets={p: v / sigma for p, v in corr.items()})
+        fl = cf.fixed_link(r2, sigma, group=0)
+        self.assertLess(fl["bias_factor"]["lo80"], 1.0)
+        self.assertGreater(fl["bias_factor"]["hi80"], 1.0)
 
     def test_problem_intervals_cover(self):
         rows, _, theta = synthetic(4)
@@ -256,12 +267,17 @@ class Bench(CalibCase):
         c.main(["rate", "--split", "train"])
         c.main(["rate", "--split", "dev"])
         c.CALIBRATE_MIN = 4
+        research = self.tmp / "research.md"  # sigma comes from the research bank's timed anchors
+        research.write_text(RESEARCH.format(rows="\n".join(
+            f"| {k} | 2025 RS{k} | p | a | t | {1 + k % 8} | {30 + 10 * k} s | idea | ✔ |" for k in range(1, 21))))
+        c.ANCHOR_FILES = {"research": research}
         c.main(["calibrate", "--draws", "200"])
         cal = json.loads(cal_file.read_text())
         tag = c.ibee.rater_sandbox_hash()
         self.assertEqual((cal["rubric"], cal["n_integrals"]), (tag, len(sp["train"])))
         self.assertEqual(cal["n_results"], 4 * (20 - len(sp["dev"])))  # dev results never enter the fit
         self.assertTrue(all(math.isfinite(cal[k]) for k in ("alpha", "beta", "sigma", "tau_u")))
+        self.assertEqual(cal["n_sigma_anchors"], 20 - len(sp["dev"]))  # anchors outside dev only
         self.assertEqual(c.ibee.calibrated_time(60)[0], math.exp(cal["alpha"]) * 60 ** cal["beta"])
         self.assertIn("Dev check (8 integrals", (c.CALIB / f"calibrate-{tag}.md").read_text())
         n = len(self.calls())
