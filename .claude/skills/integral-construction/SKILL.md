@@ -32,8 +32,11 @@ description: How to build new, original integration bee problems and save them s
 >    (STATEMENT; `lint` flags it too), the elementary-answer check, the machine novelty check against
 >    `harness/known_corpus.json` and the database, **and** two independent reviews at creation,
 >    `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, by two
->    different reviewers, neither the `author`. A problem that fails any of them cannot reach
->    `verified` and `render` refuses it. The reviewers' briefs are in `harness/briefs/`.
+>    different reviewers, neither the `author`, plus a `difficulty_review` from the sealed difficulty
+>    rater. A problem that fails any of them cannot reach `verified` and `render` refuses it. A test
+>    also refuses a problem whose metadata the rater disputes (time off by more than 1.4×, D by 2 or
+>    more) until the metadata is fixed or `meta.calibration_note` says why it stands. The briefs are
+>    in `harness/briefs/`.
 
 You **build** problems backwards. Choose the answer and the key idea first, then disguise them.
 Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`
@@ -266,6 +269,6 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] The statement is a single integral (house rule 3) — no ∬/∭/∫⋯∫, dx dy, dA, nested inner integral or integral-defined integrand
 - [ ] Novel (house rule 2): not an exact match of a known or database problem; designed from scratch; any novelty WARN justified in `novelty_note`
 - [ ] The notation is unambiguous ((ln x)², arcsin, parenthesized towers)
-- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW stays failing, and status stays `draft`, until both reviews are in
+- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW and RATING stay failing, and status stays `draft`, until both reviews and the rating are in
 - [ ] `verification.answer` matches the LaTeX `answer`
 - [ ] A huge exponent or parameter uses `symbolic` or `family`, and `solution` proves the general case

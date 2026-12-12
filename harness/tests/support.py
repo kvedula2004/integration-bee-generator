@@ -70,7 +70,8 @@ class CliCase(unittest.TestCase):
         self.fake = self.tmp / "fake"
         self.env = {**os.environ, "IBEE_DB": str(self.db), "IBEE_ARCHIVE": str(self.tmp / "archive"),
                     "IBEE_OUT": str(self.tmp / "out"), "IBEE_CLAUDE": str(claude),
-                    "IBEE_SANDBOX": str(self.tmp / "sandbox"), "FAKE_STATE": str(self.fake)}
+                    "IBEE_SANDBOX": str(self.tmp / "sandbox"), "FAKE_STATE": str(self.fake),
+                    "IBEE_CALIBRATION": str(self.tmp / "calibration.json")}  # absent unless a test writes one
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -93,6 +94,12 @@ class CliCase(unittest.TestCase):
         self.ibee("verify", pid, ok=None)
         env = {"FAKE_VERDICT": verdict, **{f"FAKE_{k.upper()}": str(w) for k, w in fake.items()}}
         return self.ibee("review-run", pid, "--block", block, ok=ok, env=env)
+
+    def rate(self, pid="ib-0001", ok=True, t=20, d=1, **fake):
+        """A sealed difficulty rating through the fake CLI. The defaults agree with the fixture's metadata
+        (20 s, D1), so the rating gate passes; pass t/d to make the rater disagree."""
+        env = {"FAKE_RATE_T": str(t), "FAKE_RATE_D": str(d), **{f"FAKE_{k.upper()}": str(w) for k, w in fake.items()}}
+        return self.ibee("review-run", pid, "--block", "difficulty_review", ok=ok, env=env)
 
     def calls(self) -> list[dict]:
         path = self.fake / "calls.jsonl"

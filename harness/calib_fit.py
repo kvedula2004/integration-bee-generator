@@ -192,6 +192,20 @@ def time_link(result, a: int = 0, b: int = 1, group: int = 0) -> dict:
             "residual_factor": _factor(t / bb), "bias_factor": _factor(-aa / bb)}
 
 
+def correction(result, c: int = 0, l: int = 1, t: int = 2, group: int = 1) -> dict:
+    """The rater's time correction from a fit with features [1, log L, log T_rater] (free coefficients):
+    theta_j = (log L_j - log t_j) / sigma + u_j with log t_j = alpha + beta log T_rater, so
+    gamma = (-alpha/sigma, 1/sigma, -beta/sigma). Over draws with a positive log L slope: alpha, beta, sigma,
+    tau_u of `group` (the rated integrals), and the rater's per-integral error factor exp(tau_u * sigma)."""
+    d = result["_draws"]
+    g, tu = d["gamma"], d["tau_u"][:, group]
+    keep = g[:, l] > 0
+    sig = 1 / g[keep, l]
+    return {"slope_positive": float(keep.mean()), "alpha": _summary(-g[keep, c] * sig),
+            "beta": _summary(-g[keep, t] * sig), "sigma": _summary(sig), "tau_u": _summary(tu[keep]),
+            "tau_b": _summary(d["tau_b"][keep]), "error_factor": _factor(tu[keep] * sig)}
+
+
 def implied_time(result, pid: str, limit: float, b: int = 1) -> dict:
     """Problem pid's implied median time to a correct answer for the average qualifier, from a fit with the time
     link: theta_j = (log L - log t_j) / sigma, so log t_j = log L - sigma * theta_j (draws with a positive slope).

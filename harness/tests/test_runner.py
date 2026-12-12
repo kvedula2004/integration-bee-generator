@@ -48,6 +48,7 @@ class RunnerTest(CliCase):
         audit = self.calls()[-1]
         self.assertNotEqual(audit["sid"], blind["sid"])
         self.assertIn("adversarial auditor", audit["brief"])
+        self.rate()
         self.ibee("verify", "ib-0001")
         self.assertEqual(self.read()["status"], "verified")
 
@@ -103,6 +104,7 @@ class RunnerTest(CliCase):
     def test_only_runner_reviews_pass_the_gate(self):
         self.review("novelty_review")
         self.review("final_audit")
+        self.rate()
         self.ibee("verify", "ib-0001")
         p = self.read()
         del p["final_audit"]["runner"]  # as if written by hand
@@ -127,8 +129,9 @@ class RunnerTest(CliCase):
         r = self.ibee("review-run", "--batch", "b", "--block", "novelty_review")
         self.assertIn("-- novelty_review: 2 written", r.stdout)
         self.assertIn("ib-0002: final_audit", self.ibee("review-run", "--batch", "b", "--block", "final_audit").stdout)
+        self.ibee("review-run", "--batch", "b", "--block", "difficulty_review", env={"FAKE_RATE_T": "20", "FAKE_RATE_D": "1"})
         self.ibee("verify", "ib-0001", "ib-0002")
-        self.assertEqual(len({c["sid"] for c in self.calls()}), 4)  # four reviews, four sessions
+        self.assertEqual(len({c["sid"] for c in self.calls()}), 6)  # four reviews and two ratings, six sessions
         out = self.ibee("review-stats").stdout
         self.assertIn("4 runner", out)
         self.assertIn("2 agree, 2 disagree", out)  # the fake always answers 45/28; ib-0002's answer is 2/3

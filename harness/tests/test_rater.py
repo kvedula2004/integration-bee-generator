@@ -2,6 +2,11 @@
 holds only the rubrics, the packets never show metadata, ids or the solution, and the record is independent."""
 from __future__ import annotations
 
+import json
+import math
+
+import yaml
+
 from support import CliCase, fixture
 
 
@@ -100,6 +105,74 @@ class RaterTest(CliCase):
         r = self.ibee("review-run", "--batch", "b", "--block", "difficulty_review")
         self.assertIn("-- difficulty_review: 2 written", r.stdout)
         self.assertEqual(self.read("ib-0002")["difficulty_review"]["by"], "claude-difficulty-rater-b")
+
+
+
+class RatingGateTest(CliCase):
+    """The rating as a gate: `next` asks for it after review-2, verify promotes only rated problems, and a
+    disagreement with the metadata is a fix (edit the metadata, or explain it in meta.calibration_note)."""
+
+    def setUp(self):
+        super().setUp()
+        self.ibee("batch-start", "g", "--count", "1")
+        self.ibee("new", "--batch", "g")
+        self.write(fixture("ib-0001", 0, author="claude-gen-g", batch="g"))
+        (self.db / "tests" / "t.yaml").write_text(yaml.safe_dump(
+            {"title": "T", "style": "written", "problems": ["ib-0001"]}))
+        self.review("novelty_review")
+        self.review("final_audit")
+
+    def plan(self) -> dict:
+        return json.loads(self.ibee("next", "g", "--json").stdout)
+
+    def test_rate_comes_after_review_2_and_before_promotion(self):
+        self.assertEqual(self.plan()["phase"], "rate")
+        r = self.ibee("verify", "ib-0001", ok=False)
+        self.assertIn("RATING     MISSING/FAIL  difficulty_review missing", r.stdout)
+        self.assertEqual(self.read()["status"], "draft")
+        self.rate()
+        self.assertEqual(self.plan()["phase"], "verify")
+        self.ibee("verify", "ib-0001")
+        self.assertEqual(self.read()["status"], "verified")
+        self.assertEqual(self.plan()["phase"], "finish")
+        out = self.ibee("test-stats", "t").stdout
+        self.assertIn("not ready  none", out)
+        self.assertIn("rater      1 of 1 rated: 20s by the sealed rater (raw, uncalibrated) vs 20s", out)
+
+    def test_disagreement_is_a_fix_until_the_metadata_or_a_note_settles_it(self):
+        self.rate(t=120, d=4)  # fixture metadata: 20 s, D1
+        plan = self.plan()
+        self.assertEqual(plan["phase"], "fix")
+        why = plan["detail"]["ib-0001"]
+        self.assertIn("time: rater 120s (raw, uncalibrated) vs meta 20s", why)
+        self.assertIn("difficulty: rater D4 vs meta D1", why)
+        self.ibee("verify", "ib-0001")  # a disagreement never blocks or undoes verification...
+        self.assertEqual(self.read()["status"], "verified")
+        self.assertIn("not ready  ib-0001", self.ibee("test-stats", "t").stdout)  # ...but keeps it out of tests
+        self.assertEqual(self.plan()["phase"], "fix")
+        p = self.read()
+        p["meta"].update(est_time_sec=110, difficulty=3)  # the author takes the rater's numbers
+        self.write(p)
+        self.assertEqual(self.plan()["phase"], "finish")
+        p["meta"].update(est_time_sec=20, difficulty=1, calibration_note="timed by hand: one line once seen")
+        self.write(p)
+        self.assertEqual(self.plan()["phase"], "finish")  # or explains why its own numbers stand
+        self.assertIn("not ready  none", self.ibee("test-stats", "t").stdout)
+
+    def test_verified_before_the_gate_is_sent_to_rate(self):
+        p = self.read()
+        p["status"] = "verified"  # as a problem verified before ratings existed
+        self.write(p)
+        self.assertEqual(self.plan()["phase"], "rate")
+        self.assertIn("difficulty_review missing", self.ibee("test-stats", "t").stdout)
+        self.rate()
+        self.assertEqual(self.plan()["phase"], "finish")
+
+    def test_the_fitted_correction_is_applied_before_comparing(self):
+        (self.tmp / "calibration.json").write_text(json.dumps({"alpha": math.log(2.0), "beta": 1.0}))
+        self.rate(t=20, d=1)  # raw 20 s agrees with the metadata, but the rater runs 2x short
+        why = self.plan()["detail"]["ib-0001"]
+        self.assertIn("time: rater 40s (calibrated) vs meta 20s", why)
 
 
 if __name__ == "__main__":

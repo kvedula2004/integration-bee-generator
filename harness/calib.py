@@ -17,6 +17,8 @@ Steps (each one is resumable; `status` says what is next):
   link        a person confirms that a name heard in the captions is a player known under a full name
   correct     a person corrects one player's extracted result (spot-check findings); kept across re-extraction
   skilldata   the numbers the skill edits use: 2023-2025 with the dev integrals' results removed
+  calibrate   fit the rater's time correction on the train split -> harness/calibration.json
+  eval        the one-shot 2026 test of the final rubric and correction (rates the test split, then reports)
   outcomes    read each video's captions in a headless session: which problem, who played, who was right
   check       consistency gates over problems and outcomes (counts, bracket, rosters, limits)
   spotcheck   random integrals with timestamped links, for a person to confirm by listening
@@ -1521,7 +1523,13 @@ def rating_input(p: dict) -> dict:
 
 def cmd_rate(args) -> None:
     if args.split == "test":
-        sys.exit("the test split is rated once, by `calib eval` (Part 4), after the skills are final")
+        sys.exit("the test split is rated once, by `calib eval`, after the skills and the correction are final")
+    rate_split(args.split, again=args.again, limit=args.limit, effort=args.effort, timeout_min=args.timeout_min)
+
+
+def rate_split(split: str, again: bool = False, limit: int | None = None, effort: str = DEFAULT_EFFORT,
+               timeout_min: float = 30) -> None:
+    """Rate one split under the current rubric, one sealed session per integral (resumable: rated ones are skipped)."""
     sp = load(SPLITS)
     if not sp:
         sys.exit("no splits yet: run `calib splits`")
@@ -1529,25 +1537,25 @@ def cmd_rate(args) -> None:
     leaks = skill_leaks()
     tag = ibee.rater_sandbox_hash()
     dest = RATINGS / tag
-    ids = sp[args.split]
+    ids = sp[split]
     skipped = [pid for pid in ids if pid in leaks]
-    todo = [pid for pid in ids if pid not in leaks and (args.again or not (dest / f"{pid}.yaml").exists())]
-    if args.limit:
-        todo = todo[:args.limit]
+    todo = [pid for pid in ids if pid not in leaks and (again or not (dest / f"{pid}.yaml").exists())]
+    if limit:
+        todo = todo[:limit]
     if skipped:
         print(f"skipping {len(skipped)} the rater's skills now name or quote: {', '.join(skipped)}")
-    print(f"rubric {tag}: rating {len(todo)} of {len(ids)} {args.split} integrals")
+    print(f"rubric {tag}: rating {len(todo)} of {len(ids)} {split} integrals")
     lock = ibee._acquire_lock()
     outcomes = Counter()
     try:
         for pid in todo:
-            res = ibee.run_rating(rating_input(probs[pid]), args.effort, args.timeout_min, RATER_LOGS, pid)
+            res = ibee.run_rating(rating_input(probs[pid]), effort, timeout_min, RATER_LOGS, pid)
             outcomes[res["outcome"]] += 1
             if res["outcome"] != "written":
                 print(f"{pid}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}", file=sys.stderr)
                 continue
             r = res["record"]
-            save(dest / f"{pid}.yaml", {"problem": pid, "split": args.split, "rubric_hash": tag, **r})
+            save(dest / f"{pid}.yaml", {"problem": pid, "split": split, "rubric_hash": tag, **r})
             print(f"{pid}: D{r['difficulty']:g}, {r['est_time_sec']}s; blind answer {r['runner']['blind']['agreement']}"
                   + (f"; recognized: {r['recognized_source'][:60]}" if r["recognized_source"] else ""))
     except ibee.ReviewStop as e:
@@ -1576,7 +1584,6 @@ def bench_report(split: str, tag: str, draws: int | None = None) -> str:
     rows = [r for r in observations() if r["year"] in TRAIN_YEARS]
     probs = {p["id"]: p for y in TRAIN_YEARS for r in ROUNDS for p in round_problems(y, r)}
     base = cf.fit(rows, **kw)
-    used = sorted(base["problems"])
     th = [base["problems"][pid]["median"] for pid in ids]
     xs = {pid: math.log(probs[pid]["limit_sec"] / ratings[pid]["est_time_sec"]) for pid in ids}
     agree = Counter(ratings[pid]["runner"]["blind"]["agreement"] for pid in ids)
@@ -1588,9 +1595,8 @@ def bench_report(split: str, tag: str, draws: int | None = None) -> str:
          "(positive is good: more slack, more solves).",
          f"- Spearman(rater D, solvability) = {cf.spearman([ratings[p]['difficulty'] for p in ids], th):.2f} "
          "(negative is good)."]
-    feats = {pid: ([1.0, xs[pid], 0.0] if pid in xs else [0.0, 0.0, 1.0]) for pid in used}
-    lf = cf.fit(rows, feats, {pid: int(pid in xs) for pid in used}, **kw)
-    tl = cf.time_link(lf, 0, 1, group=1)
+    lf, g = _link_fit(rows, {pid: [1.0, xs[pid]] for pid in ids}, draws)
+    tl = cf.time_link(lf, 0, 1, group=g)
     L += [f"- Time link on the rater's times: P(slope > 0) {100 * tl['slope_positive']:.0f}%; bias factor (real "
           f"median ÷ rater) {_fmt(tl['bias_factor'])}; sigma {_fmt(tl['sigma'])}; residual factor "
           f"{_fmt(tl['residual_factor'])}. Max R-hat {max(lf['rhat'].values()):.3f}."]
@@ -1606,6 +1612,200 @@ def cmd_bench(args) -> None:
     out = CALIB / f"bench-{args.split}-{tag}.md"
     out.write_text(text)
     print(text + f"(saved to {out.relative_to(ROOT)})")
+
+
+# ---------------------------------------------------------------- the rater's time correction and the one-shot test
+EVAL = CALIB / "eval.yaml"  # the one-shot test: when it started and finished, under which rubric
+CALIBRATE_MIN = 40  # rated train integrals the correction needs
+
+
+def _link_fit(rows: list[dict], vec: dict[str, list[float]], draws: int | None) -> tuple[dict, int]:
+    """Fit with time features `vec` on the integrals that have them; any other integral in `rows` gets its own
+    intercept and its own tau_u group. Returns the fit and the group index of the integrals with features."""
+    import calib_fit as cf
+    used = sorted({r["problem"] for r in rows})
+    kw = {"draws": draws} if draws else {}
+    if all(p in vec for p in used):  # e.g. 2026, where every integral is in the test split
+        return cf.fit(rows, {p: vec[p] for p in used}, None, **kw), 0
+    k = len(next(iter(vec.values())))
+    feats = {p: (list(vec[p]) + [0.0]) if p in vec else [0.0] * k + [1.0] for p in used}
+    return cf.fit(rows, feats, {p: int(p in vec) for p in used}, **kw), 1
+
+
+def _rated(split: str, tag: str, rows: list[dict]) -> tuple[list[str], dict]:
+    """Integrals of a split rated under `tag` that have results in `rows`, and the ratings."""
+    ratings = load_ratings(tag)
+    have = {r["problem"] for r in rows}
+    return [pid for pid in (load(SPLITS) or {}).get(split, []) if pid in ratings and pid in have], ratings
+
+
+def calibrate_fit(tag: str, draws: int | None = None) -> tuple[dict, str]:
+    """Fit log t_j = alpha + beta log T_rater + noise on the train split, through the solve-rate link
+    theta_j = (log L - log t_j) / sigma + u_j: features [1, log L, log T_rater] with free coefficients, so
+    sigma = 1/g1, beta = -g2/g1, alpha = -g0/g1. Abilities come from every 2023-2025 result outside dev."""
+    import calib_fit as cf
+    rows = skill_rows()
+    ids, ratings = _rated("train", tag, rows)
+    if len(ids) < CALIBRATE_MIN:
+        sys.exit(f"only {len(ids)} train integrals are rated under rubric {tag}: `calib rate --split train` first")
+    probs = {p["id"]: p for y in TRAIN_YEARS for r in ROUNDS for p in round_problems(y, r)}
+    lf, g = _link_fit(rows, {pid: [1.0, math.log(probs[pid]["limit_sec"]), math.log(ratings[pid]["est_time_sec"])]
+                             for pid in ids}, draws)
+    k = cf.correction(lf, group=g)
+    q = lambda name: [k[name]["lo80"], k[name]["median"], k[name]["hi80"]]
+    cal = {"alpha": k["alpha"]["median"], "beta": k["beta"]["median"], "sigma": k["sigma"]["median"],
+           "tau_u": k["tau_u"]["median"], "tau_b": k["tau_b"]["median"],
+           "rater_error_factor": k["error_factor"]["median"],
+           "intervals_80": {n: q(n) for n in ("alpha", "beta", "sigma", "error_factor")},
+           "p_slope_positive": k["slope_positive"], "max_rhat": float(max(lf["rhat"].values())),
+           "n_integrals": len(ids), "n_results": len(rows), "rubric": tag, "fitted": dt.date.today().isoformat(),
+           "data": "MIT 2023-2025 train split (dev results never used); `calib calibrate`"}
+    corr = lambda raw: math.exp(cal["alpha"]) * raw ** cal["beta"]
+    L = [f"# Rater time correction (rubric {tag})\n",
+         f"- Fit on {len(ids)} rated train integrals ({len(rows)} results with dev removed). "
+         f"P(slope > 0) {100 * cal['p_slope_positive']:.0f}%; max R-hat {cal['max_rhat']:.3f}.",
+         f"- Calibrated time = exp(alpha) · T_rater^beta: alpha {_fmt_q(cal['intervals_80']['alpha'])}, "
+         f"beta {_fmt_q(cal['intervals_80']['beta'])}; sigma {_fmt_q(cal['intervals_80']['sigma'])}.",
+         f"- The rater's typical per-integral error after correction: "
+         f"{_fmt_q(cal['intervals_80']['error_factor'])}x (the disagreement rule flags beyond "
+         f"{ibee.RATING_TIME_OFF}x).",
+         "- Examples: " + ", ".join(f"{t} s → {corr(t):.0f} s" for t in (30, 60, 120, 240, 480)) + "."]
+    dev, _ = _rated("dev", tag, [r for r in observations() if r["year"] in TRAIN_YEARS])
+    if len(dev) >= 8:  # out of sample for the correction: dev ratings with the correction applied
+        drows = [r for r in observations() if r["year"] in TRAIN_YEARS]
+        dfit, g = _link_fit(drows, {pid: [1.0, math.log(probs[pid]["limit_sec"] / corr(ratings[pid]["est_time_sec"]))]
+                                    for pid in dev}, draws)
+        tl = cf.time_link(dfit, 0, 1, group=g)
+        L.append(f"- Dev check ({len(dev)} integrals, corrected times): bias factor {_fmt(tl['bias_factor'])} "
+                 f"(1 = unbiased), residual factor {_fmt(tl['residual_factor'])}.")
+    return cal, "\n".join(L) + "\n"
+
+
+def _rel(path: Path) -> str:
+    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+
+
+def _fmt_q(q: list[float]) -> str:
+    return f"{q[1]:.2f} [{q[0]:.2f}, {q[2]:.2f}]"
+
+
+def cmd_calibrate(args) -> None:
+    tag = ibee.rater_sandbox_hash()
+    cal, text = calibrate_fit(tag, args.draws)
+    if not args.dry_run:
+        ibee.CALIBRATION_FILE.write_text(json.dumps(cal, indent=2) + "\n")
+    (CALIB / f"calibrate-{tag}.md").write_text(text)
+    print(text + ("(dry run: calibration.json not written)" if args.dry_run
+                  else f"(wrote {_rel(ibee.CALIBRATION_FILE)})"))
+
+
+def eval_report(tag: str, cal: dict, draws: int | None = None) -> str:
+    """The one-shot 2026 test of the final rubric and correction (2026 fitted here for the first time)."""
+    import calib_fit as cf
+    import numpy as np
+    from scipy.special import ndtr
+    rows = [r for r in observations() if r["year"] == 2026]
+    ids, ratings = _rated("test", tag, rows)
+    probs = {p["id"]: p for r in ROUNDS for p in round_problems(2026, r)}
+    kw = {"draws": draws} if draws else {}
+    base = cf.fit(rows, **kw)
+    corr = lambda raw: math.exp(cal["alpha"]) * raw ** cal["beta"]
+    tcal = {pid: corr(ratings[pid]["est_time_sec"]) for pid in ids}
+    xs = {pid: math.log(probs[pid]["limit_sec"] / tcal[pid]) for pid in ids}
+    th = [base["problems"][pid]["median"] for pid in ids]
+    agree = Counter(ratings[pid]["runner"]["blind"]["agreement"] for pid in ids)
+    recog = [pid for pid in ids if ratings[pid].get("recognized_source")]
+    L = [f"# One-shot test: MIT 2026, rubric {tag}\n",
+         f"- {len(ids)} rated integrals, {sum(r['problem'] in tcal for r in rows)} results; blind answer "
+         + ", ".join(f"{n} {k}" for k, n in agree.items()) + f"; recognized the source: {len(recog)}.",
+         f"- Correction from the train split: alpha {cal['alpha']:.2f}, beta {cal['beta']:.2f} "
+         f"(fitted {cal['fitted']}).",
+         f"- Spearman(log(limit / calibrated time), solvability) = {cf.spearman([xs[p] for p in ids], th):.2f} "
+         "(positive is good).",
+         f"- Spearman(rater D, solvability) = {cf.spearman([ratings[p]['difficulty'] for p in ids], th):.2f} "
+         "(negative is good)."]
+    lf, g = _link_fit(rows, {pid: [1.0, xs[pid]] for pid in ids}, draws)
+    tl = cf.time_link(lf, 0, 1, group=g)
+    L.append(f"- Time link on calibrated times: P(slope > 0) {100 * tl['slope_positive']:.0f}%; bias factor "
+             f"(real median ÷ calibrated) {_fmt(tl['bias_factor'])} (1 = unbiased); residual factor (the rater's "
+             f"typical per-integral error) {_fmt(tl['residual_factor'])}. Max R-hat {max(lf['rhat'].values()):.3f}.")
+    # prediction from the train fit alone: P(a random qualifier solves) for every 2026 result
+    scale = math.sqrt(1 + cal["tau_u"] ** 2 + cal["tau_b"] ** 2)
+    res = [r for r in rows if r["problem"] in tcal]
+    p = np.array([float(ndtr(xs[r["problem"]] / cal["sigma"] / scale)) for r in res])
+    y = np.array([float(r["solved"]) for r in res])
+    train = [r for r in observations() if r["year"] in TRAIN_YEARS]
+    rate = {c: sum(r["solved"] for r in train if r["round"] == c) / max(1, sum(r["round"] == c for r in train))
+            for c in ("RS", "QF", "SF", "F")}
+    b0 = np.array([rate[r["round"]] for r in res])
+    brier, brier0 = float(np.mean((p - y) ** 2)), float(np.mean((b0 - y) ** 2))
+    L.append(f"- Predicting each 2026 result from the train fit: Brier {brier:.3f} vs {brier0:.3f} for the "
+             f"round's 2023–2025 solve rate alone (lower is better).")
+    L.append("\n| Predicted chance | Results | Predicted | Observed |\n|---|---|---|---|")
+    for lo, hi in ((0, 1 / 3), (1 / 3, 2 / 3), (2 / 3, 1.01)):
+        m = (p >= lo) & (p < hi)
+        if m.any():
+            L.append(f"| {100 * lo:.0f}–{min(100, 100 * hi):.0f}% | {int(m.sum())} | {100 * p[m].mean():.0f}% | "
+                     f"{100 * y[m].mean():.0f}% |")
+    rng = np.random.default_rng(2026)  # 80% predictive interval for each integral's solve count
+    inside = 0
+    for pid in ids:
+        n = sum(r["problem"] == pid for r in rows)
+        sims = []
+        for _ in range(2000):
+            th_ = xs[pid] / cal["sigma"] + rng.normal(0, cal["tau_u"])
+            sims.append(int((rng.random(n) < ndtr(th_ + rng.normal(0, cal["tau_b"], n))).sum()))
+        lo_, hi_ = np.quantile(sims, [0.1, 0.9])
+        k = sum(r["solved"] for r in rows if r["problem"] == pid)
+        inside += lo_ <= k <= hi_
+    L.append(f"\n- 80% predictive intervals for each integral's solve count cover {inside}/{len(ids)} "
+             f"({100 * inside / len(ids):.0f}%; with 2–4 players the intervals are wide).")
+    if recog:
+        rest = [pid for pid in ids if pid not in recog]
+        L.append(f"- Recognized the source on {len(recog)}: " + ", ".join(recog) + ".")
+        for name, grp in (("recognized", recog), ("not recognized", rest)):
+            if len(grp) >= 5:
+                L.append(f"  - {name}: Spearman(time, solvability) "
+                         f"{cf.spearman([xs[p] for p in grp], [base['problems'][p]['median'] for p in grp]):.2f} "
+                         f"over {len(grp)}")
+    return "\n".join(L) + "\n"
+
+
+def cmd_eval(args) -> None:
+    """Rate the 2026 test split once with the final rubric and correction, then report (resumable if stopped)."""
+    tag = ibee.rater_sandbox_hash()
+    if not ibee.CALIBRATION_FILE.exists():
+        sys.exit("no correction yet: `calib calibrate` on the train split first")
+    cal = json.loads(ibee.CALIBRATION_FILE.read_text())
+    if cal.get("rubric") != tag:
+        sys.exit(f"calibration.json was fitted under rubric {cal.get('rubric')}, but the skills are now {tag}: "
+                 "rate the train split and `calib calibrate` again first")
+    sp = load(SPLITS)
+    leaks = sorted(set(skill_leaks()) & set(sp["test"]))
+    if leaks:
+        sys.exit(f"the rater's skills still name or quote test integrals: {', '.join(leaks)}")
+    state = load(EVAL, {}) or {}
+    if state.get("finished") and not args.again:
+        sys.exit(f"the one-shot eval already ran ({state['finished']}, rubric {state['rubric']}); results: "
+                 f"{state.get('report')}. `--again` runs it again and the record says so.")
+    if state.get("started") and not state.get("finished") and state.get("rubric") != tag and not args.again:
+        sys.exit(f"the eval started under rubric {state['rubric']} and the skills changed since; finish it under "
+                 "that rubric, or `--again`")
+    if not state.get("started") or state.get("finished") or args.again:
+        state = {"started": dt.datetime.now().isoformat(timespec="seconds"), "rubric": tag,
+                 "runs": int(state.get("runs", 0)) + 1, "history": state.get("history", []) + (
+                     [{k: state[k] for k in ("started", "finished", "rubric") if k in state}] if state else [])}
+        save(EVAL, state)
+    rate_split("test", effort=args.effort, timeout_min=args.timeout_min)
+    missing = [pid for pid in sp["test"] if not (RATINGS / tag / f"{pid}.yaml").exists()]
+    if missing:
+        sys.exit(f"{len(missing)} test integrals are not rated yet: run `calib eval` again to finish")
+    text = eval_report(tag, cal, args.draws)
+    out = CALIB / f"eval-{tag}.md"
+    out.write_text(text)
+    state.update(finished=dt.datetime.now().isoformat(timespec="seconds"), report=_rel(out))
+    save(EVAL, state)
+    print(text + f"(saved to {_rel(out)}; run {state['runs']} of the one-shot eval)")
 
 
 # ---------------------------------------------------------------- numbers for the skills (Part 4)
@@ -1822,6 +2022,16 @@ def main(argv=None):
     s.add_argument("--effort", default=DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
     s.add_argument("--timeout-min", type=float, default=30)
     s.set_defaults(fn=cmd_rate)
+    s = sub.add_parser("calibrate")
+    s.add_argument("--draws", type=int)
+    s.add_argument("--dry-run", action="store_true", help="print the fit without writing harness/calibration.json")
+    s.set_defaults(fn=cmd_calibrate)
+    s = sub.add_parser("eval")
+    s.add_argument("--again", action="store_true", help="run the one-shot test again (recorded)")
+    s.add_argument("--draws", type=int)
+    s.add_argument("--effort", default=DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
+    s.add_argument("--timeout-min", type=float, default=30)
+    s.set_defaults(fn=cmd_eval)
     s = sub.add_parser("bench")
     s.add_argument("--split", default="dev", choices=["dev", "train"])
     s.add_argument("--tag", help="rubric hash (default: the current skills and brief)")

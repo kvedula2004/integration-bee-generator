@@ -43,6 +43,25 @@ class Sampler(unittest.TestCase):
             s = tl[name]
             self.assertLess(abs(s["median"] - true), 3 * s["sd"] + 0.05, (name, s))
 
+    def test_recovers_the_rater_correction(self):
+        """Real median time t = exp(alpha) T^beta for a rater's T: features [1, log L, log T] recover alpha, beta."""
+        rng = np.random.default_rng(11)
+        P, S, alpha, beta, sigma, tau_u, tau_b = 200, 60, 0.7, 0.85, 0.7, 0.3, 0.5
+        L = rng.choice([60, 120, 180, 240, 300, 420, 600], P)
+        T = L * np.exp(rng.normal(-0.6, 0.6, P))
+        theta = (np.log(L) - alpha - beta * np.log(T)) / sigma + rng.normal(0, tau_u, P)
+        ab = rng.normal(0, tau_b, S)
+        rows = [{"problem": f"p{j:03d}", "solver": f"s{s:03d}", "solved": bool(rng.random() < norm.cdf(theta[j] + ab[s]))}
+                for j in range(P) for s in rng.choice(S, size=4, replace=False)]
+        feats = {f"p{j:03d}": [1.0, float(np.log(L[j])), float(np.log(T[j]))] for j in range(P)}
+        r = cf.fit(rows, feats, {p: 0 for p in feats}, draws=800, burn=400)
+        k = cf.correction(r, group=0)
+        self.assertGreater(k["slope_positive"], 0.99)
+        for name, true in (("alpha", alpha), ("beta", beta), ("sigma", sigma)):
+            q = k[name]
+            self.assertLess(abs(q["median"] - true), 3 * q["sd"] + 0.05, (name, q))
+        self.assertLess(k["error_factor"]["lo80"], math.exp(tau_u * sigma) * 1.5)
+
     def test_problem_intervals_cover(self):
         rows, _, theta = synthetic(4)
         r = cf.fit(rows, draws=600, burn=300)
@@ -221,6 +240,50 @@ class Bench(CalibCase):
         self.assertFalse({r["problem"] for r in rows} & set(sp["dev"]))
         self.assertEqual({r["year"] for r in rows}, {2025})
         self.assertEqual(len({r["problem"] for r in rows}), 20 - len(sp["dev"]))
+
+    def test_calibrate_and_the_one_shot_eval(self):
+        c = self.c
+        cal_file = self.tmp / "calibration.json"  # never the committed harness/calibration.json
+        old = c.ibee.CALIBRATION_FILE
+        c.ibee.CALIBRATION_FILE = cal_file
+        self.addCleanup(setattr, c.ibee, "CALIBRATION_FILE", old)
+        c.main(["splits"])
+        sp = c.load(c.SPLITS)
+        with self.assertRaises(SystemExit):
+            c.main(["eval"])  # no correction yet
+        with self.assertRaises(SystemExit):
+            c.main(["calibrate", "--draws", "200"])  # train not rated
+        c.main(["rate", "--split", "train"])
+        c.main(["rate", "--split", "dev"])
+        c.CALIBRATE_MIN = 4
+        c.main(["calibrate", "--draws", "200"])
+        cal = json.loads(cal_file.read_text())
+        tag = c.ibee.rater_sandbox_hash()
+        self.assertEqual((cal["rubric"], cal["n_integrals"]), (tag, len(sp["train"])))
+        self.assertEqual(cal["n_results"], 4 * (20 - len(sp["dev"])))  # dev results never enter the fit
+        self.assertTrue(all(math.isfinite(cal[k]) for k in ("alpha", "beta", "sigma", "tau_u")))
+        self.assertEqual(c.ibee.calibrated_time(60)[0], math.exp(cal["alpha"]) * 60 ** cal["beta"])
+        self.assertIn("Dev check (8 integrals", (c.CALIB / f"calibrate-{tag}.md").read_text())
+        n = len(self.calls())
+        c.main(["eval", "--draws", "200"])
+        self.assertEqual(len(self.calls()) - n, 2 * len(sp["test"]))  # every test integral, once
+        state = c.load(c.EVAL)
+        self.assertEqual((state["rubric"], state["runs"]), (tag, 1))
+        text = (c.CALIB / f"eval-{tag}.md").read_text()
+        self.assertIn("One-shot test: MIT 2026", text)
+        self.assertIn(f"{len(sp['test'])} rated integrals", text)
+        self.assertIn("Brier", text)
+        with self.assertRaises(SystemExit):
+            c.main(["eval"])  # once
+        n = len(self.calls())
+        c.main(["eval", "--again", "--draws", "200"])  # recorded, and nothing is re-rated under the same rubric
+        self.assertEqual(len(self.calls()), n)
+        state = c.load(c.EVAL)
+        self.assertEqual((state["runs"], len(state["history"])), (2, 1))
+        cal["rubric"] = "000000000000"
+        cal_file.write_text(json.dumps(cal))
+        with self.assertRaises(SystemExit):
+            c.main(["eval", "--again"])  # the correction must come from the current rubric
 
 
 if __name__ == "__main__":
