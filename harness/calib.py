@@ -15,6 +15,7 @@ Steps (each one is resumable; `status` says what is next):
   confirm     second, independent transcription of every integral the answer check could not confirm
   accept      record a person's reading of the PDF where the two transcriptions disagree
   link        a person confirms that a name heard in the captions is a player known under a full name
+  correct     a person corrects one player's extracted result (spot-check findings); kept across re-extraction
   outcomes    read each video's captions in a headless session: which problem, who played, who was right
   check       consistency gates over problems and outcomes (counts, bracket, rosters, limits)
   spotcheck   random integrals with timestamped links, for a person to confirm by listening
@@ -66,6 +67,7 @@ NAMES = CALIB / "names.yaml"
 SALT = CALIB / ".salt"
 VIDEOS = CALIB / "videos.yaml"
 SPOT = CALIB / "spotcheck.yaml"
+CORRECTIONS = CALIB / "corrections.yaml"  # a person's corrections to extracted results (hashes only; kept at purge)
 LINKS = CALIB / "links.yaml"  # {solver id: solver id}: one person heard under two names (hashes only; kept at purge)
 
 YEARS = (2023, 2024, 2025, 2026)
@@ -805,9 +807,13 @@ def cmd_outcomes(args):
                       "verdict_sec": round(i["verdict_sec"], 1), "limit_stated_sec": i["limit_sec"],
                       "players": [{"solver": sid(p["name"]), "board": p["board"], "result": p["result"]}
                                   for p in i["players"]],
-                      "confidence": i["confidence"], "notes": _scrub(i["notes"], pairs)} for i in out["integrals"]]
+                      "confidence": i["confidence"], "notes": i["notes"]} for i in out["integrals"]]
         matches = [{"chapter": m["chapter"], "players": [sid(n) for n in m["players"]], "winner": sid(m["winner"]),
                     "final_score": m["final_score"]} for m in out["matches"]]
+        for i in integrals:  # scrub only once every name in the video is known
+            i["notes"] = _scrub(i["notes"], pairs)
+        for m in matches:
+            m["final_score"] = _scrub(m["final_score"], pairs)
         remember_names(pairs)
         save(dest, {"video": v["id"], "year": v["year"], "round": v["round"], "title": v["title"],
                     "extracted": dt.date.today().isoformat(), "runner": info, "start_cues": len(start_cues(lines)),
@@ -817,13 +823,61 @@ def cmd_outcomes(args):
               f"{len(out['unmatched_names'])} unmatched names")
 
 
+# a caption spelling the extractor quotes ("captioned 'Yacob'") is a name even when it matches no player
+QUOTED_NAME = re.compile(r"(['\"])[A-Z][a-z]+(?:[ -][A-Z][a-z]+){0,2}\1")
+
+
+def _name_tokens(pairs: dict[str, str]) -> dict[str, str]:
+    """{token: replacement} for every full name and name part (two letters or more; matched in any case), longest
+    first. A part two players share becomes [name], so a note never points at the wrong id."""
+    owners: dict[str, set] = {}
+    for s, name in pairs.items():
+        for part in {name, *re.split(r"[\s\-]+", name)}:
+            if len(re.findall(r"[^\W\d_]", part)) >= 2:
+                owners.setdefault(part.lower(), set()).add(s)
+    return {t: (next(iter(ids)) if len(ids) == 1 else "[name]")
+            for t, ids in sorted(owners.items(), key=lambda kv: -len(kv[0]))}
+
+
 def _scrub(text: str, pairs: dict[str, str]) -> str:
     """Replace player names in free text with their ids, so notes carry no names."""
-    for s, name in sorted(pairs.items(), key=lambda kv: -len(kv[1])):
-        for part in [name] + name.split():
-            if len(part) >= 3:
-                text = re.sub(rf"\b{re.escape(part)}\b", s, text, flags=re.I)
-    return text
+    for token, rep in _name_tokens(pairs).items():
+        text = re.sub(rf"\b{re.escape(token)}\b", rep, text, flags=re.I)
+    return QUOTED_NAME.sub(lambda m: f"{m.group(1)}[heard name]{m.group(1)}", text)
+
+
+def _strip_free_text(o):
+    """The extractor's own words (notes, final-score remarks) come from the captions and can hold any misspelling
+    of a name, which no name list catches. At purge only the structure stays: notes empty, scores as digits."""
+    if isinstance(o, dict):
+        out = {}
+        for k, v in o.items():
+            if k == "notes" and isinstance(v, str):
+                out[k] = ""
+            elif k == "final_score" and isinstance(v, str):
+                m = re.match(r"\s*(\d+)\s*-\s*(\d+)", v)
+                out[k] = f"{m[1]}-{m[2]}" if m else ""
+            else:
+                out[k] = _strip_free_text(v)
+        return out
+    if isinstance(o, list):
+        return [_strip_free_text(v) for v in o]
+    return o
+
+
+NAMED_FILES = lambda: [*sorted(OUTCOMES.glob("*.yaml")), SPOT, CORRECTIONS, LINKS, VIDEOS]  # data drawn from captions
+
+
+def name_residue(pairs: dict[str, str]) -> list[str]:
+    """Files under calibration/ that still contain a known name (raw text, every field)."""
+    left = []
+    for f in NAMED_FILES():
+        if f.exists():
+            text = f.read_text()
+            hit = next((t for t in _name_tokens(pairs) if re.search(rf"\b{re.escape(t)}\b", text, flags=re.I)), None)
+            if hit:
+                left.append(f"{f.relative_to(CALIB)} ({len(hit)}-letter name)")
+    return left
 
 
 # ---------------------------------------------------------------- check
@@ -851,8 +905,43 @@ def cmd_link(args) -> None:
     print(f"linked {args.heard!r} ({sorted(years)}) -> {args.full!r} ({sorted(both) or 'no other results'})")
 
 
+def load_outcome(vid: str) -> dict | None:
+    """A video's extracted outcomes with every recorded correction applied (corrections survive re-extraction)."""
+    data = load(OUTCOMES / f"{vid}.yaml")
+    if not data:
+        return data
+    for c in load(CORRECTIONS, []) or []:
+        if c["video"] != vid:
+            continue
+        for i in data["integrals"]:
+            if i["problem"] == c["problem"] and abs(i["start_sec"] - c["start_sec"]) < 5:
+                for pl in i["players"]:
+                    if pl["solver"] == c["solver"]:
+                        pl["result"] = c["result"]
+                        i["corrected"] = True
+    return data
+
+
 def all_outcomes() -> list[dict]:
-    return [load(f) for f in sorted(OUTCOMES.glob("*.yaml"))]
+    return [load_outcome(f.stem) for f in sorted(OUTCOMES.glob("*.yaml"))]
+
+
+def cmd_correct(args) -> None:
+    """Record a person's correction of one player's result on one integral (e.g. from the spot-check)."""
+    data = load(OUTCOMES / f"{args.video}.yaml")
+    if not data:
+        sys.exit(f"no outcomes for video {args.video}")
+    sid = solver_id(args.player)
+    hits = [i for i in data["integrals"] if i["problem"] == args.problem
+            and any(pl["solver"] == sid for pl in i["players"])]
+    if len(hits) != 1:
+        sys.exit(f"{args.player!r} played {args.problem} in {args.video} {len(hits)} times, not once")
+    got = [c for c in load(CORRECTIONS, []) or []
+           if not (c["video"] == args.video and c["problem"] == args.problem and c["solver"] == sid)]
+    got.append({"video": args.video, "problem": args.problem, "start_sec": hits[0]["start_sec"], "solver": sid,
+                "result": args.result, "by": args.by, "date": dt.date.today().isoformat(), "note": args.note})
+    save(CORRECTIONS, got)
+    print(f"{args.problem} ({args.video}): {args.player} -> {args.result}")
 
 
 def excluded(i: dict, p: dict | None) -> str | None:
@@ -881,7 +970,7 @@ def observations() -> list[dict]:
     same = links()
     rows = []
     for v in load(VIDEOS, []) or []:
-        data = load(OUTCOMES / f"{v['id']}.yaml")
+        data = load_outcome(v["id"])
         for n, i in enumerate((data or {}).get("integrals", [])):
             p = probs.get(i["problem"])
             if excluded(i, p):
@@ -918,7 +1007,7 @@ def check_report() -> tuple[list[str], list[str]]:
                                  f"{'' if sec is None or sec.get('why') else ('statement ' if not sec.get('statement_match') else '') + ('answer' if not sec.get('answer_match') else '')})")
     by_year = defaultdict(dict)
     for v in videos:
-        data = load(OUTCOMES / f"{v['id']}.yaml")
+        data = load_outcome(v["id"])
         if data is None:
             fails.append(f"{v['id']} ({v['title']}): outcomes not extracted")
             continue
@@ -1053,29 +1142,50 @@ def cmd_spotcheck(args):
         save(SPOT, state)
     names = load(NAMES, {}) or {}
     for it in state["items"]:
-        mark = {True: "ok", False: "WRONG", None: "?"}[it["confirmed"]]
+        mark = "fixed" if it["confirmed"] is False and _corrected(it) else \
+            {True: "ok", False: "WRONG", None: "?"}[it["confirmed"]]
         who = ", ".join(f"{('board ' + str(p['board']) + ' ') if p['board'] else ''}{names.get(p['solver'], p['solver'])}"
                         f" {p['result']}" for p in it["players"])
         print(f"[{mark:5}] {it['key']}  {it['problem']}\n        start  https://youtu.be/{it['video']}?t="
               f"{max(0, int(it['start_sec']) - 5)}\n        result https://youtu.be/{it['video']}?t="
               f"{max(0, int(it['verdict_sec']) - 10)}\n        {who}")
     done = [it["confirmed"] for it in state["items"]]
-    print(f"-- {done.count(True)} confirmed, {done.count(False)} wrong, {done.count(None)} unchecked "
-          f"of {len(done)}")
+    fixed = sum(1 for it in state["items"] if it["confirmed"] is False and _corrected(it))
+    print(f"-- {done.count(True)} confirmed, {fixed} wrong and corrected, {done.count(False) - fixed} wrong, "
+          f"{done.count(None)} unchecked of {len(done)}")
+
+
+def _corrected(it: dict) -> bool:
+    """A spot-check item found wrong whose integral now carries a recorded correction."""
+    return any(c["video"] == it["video"] and c["problem"] == it["problem"]
+               and abs(c["start_sec"] - it["start_sec"]) < 5 for c in load(CORRECTIONS, []) or [])
 
 
 def spotcheck_passed() -> bool:
     items = (load(SPOT, {}) or {}).get("items") or []
-    return bool(items) and all(it["confirmed"] is True for it in items)
+    return bool(items) and all(it["confirmed"] is True or (it["confirmed"] is False and _corrected(it))
+                               for it in items)
 
 
 # ---------------------------------------------------------------- purge, status
 def cmd_purge(args):
     if not spotcheck_passed() and not args.force:
         sys.exit("the spot-check has not passed: purging now would remove what it needs (use --force to purge anyway)")
+    pairs = load(NAMES, {}) or {}
+    for f in [*OUTCOMES.glob("*.yaml"), SPOT]:
+        if f.exists():
+            data = load(f)
+            if _strip_free_text(data) != data:
+                save(f, _strip_free_text(data))
+    if CORRECTIONS.exists():  # a person's notes: scrub the names we know
+        save(CORRECTIONS, [dict(c, note=_scrub(c.get("note", ""), pairs)) for c in load(CORRECTIONS, []) or []])
+    left = name_residue(pairs)
+    if left:
+        sys.exit("names remain after scrubbing; nothing deleted:\n  " + "\n  ".join(left))
     shutil.rmtree(MEDIA, ignore_errors=True)
     NAMES.unlink(missing_ok=True)
-    print("removed captions, chapter lists and the name map; kept PDFs, problems and anonymous outcomes")
+    print("emptied the extractor's notes; removed captions, chapter lists and the name map; "
+          "kept PDFs, problems and anonymous outcomes")
 
 
 # ---------------------------------------------------------------- report (Part 2: what the data says)
@@ -1503,7 +1613,9 @@ def cmd_status(_args):
     caps = sum((MEDIA / v["id"] / "captions.json3").exists() for v in videos)
     probs = [p for y in YEARS for r in ROUNDS for p in round_problems(y, r)]
     outs = all_outcomes()
-    print(f"fetch      {pdfs}/16 PDFs, {len(videos)} videos, {caps} with captions")
+    purged = bool(videos) and len(outs) == len(videos) and spotcheck_passed() and not NAMES.exists()
+    print(f"fetch      {pdfs}/16 PDFs, {len(videos)} videos, "
+          + ("captions purged after the spot-check" if purged and not caps else f"{caps} with captions"))
     print(f"problems   {sum((PROBS / f'{y}_{r}.yaml').exists() for y in YEARS for r in ROUNDS)}/16 rounds, "
           f"{len(probs)} integrals; checks " + ", ".join(f"{n} {k}" for k, n in
                                                        sorted(Counter(p['check']['status'] for p in probs).items()))
@@ -1518,7 +1630,7 @@ def cmd_status(_args):
         print(f"data       {len(rows)} results, {len({r['problem'] for r in rows})} integrals, "
               f"{len({r['solver'] for r in rows if not r['solver'].startswith('anon-')})} named solvers "
               f"({len(links())} linked across years); check: {len(fails)} failures")
-    if pdfs < 16 or caps < len(videos) or not videos:
+    if pdfs < 16 or not videos or (caps < len(videos) and not purged):
         nxt = "calib fetch"
     elif len(probs) == 0 or any(not (PROBS / f"{y}_{r}.yaml").exists() for y in YEARS for r in ROUNDS):
         nxt = "calib problems"
@@ -1535,7 +1647,7 @@ def cmd_status(_args):
     elif MEDIA.exists() or NAMES.exists():
         nxt = "calib purge"
     else:
-        nxt = "done: the data is ready for the fit"
+        nxt = "done: the data is ready for the fit (`calib report`)"
     print(f"next       {nxt}")
 
 
@@ -1567,6 +1679,14 @@ def main(argv=None):
     s.add_argument("--statement", help="corrected LaTeX statement, if the first transcription was wrong")
     s.add_argument("--answer", help="corrected LaTeX answer, if the first transcription was wrong")
     s.set_defaults(fn=cmd_accept)
+    s = sub.add_parser("correct")
+    s.add_argument("video")
+    s.add_argument("problem")
+    s.add_argument("--player", required=True, help="the player's name as the outcomes have it")
+    s.add_argument("--result", required=True, choices=["correct", "incorrect"])
+    s.add_argument("--by", required=True)
+    s.add_argument("--note", required=True)
+    s.set_defaults(fn=cmd_correct)
     s = sub.add_parser("link")
     s.add_argument("heard", help="the name as the outcomes have it, e.g. a first name")
     s.add_argument("full", help="the player's full name as an earlier year's roster has it")
