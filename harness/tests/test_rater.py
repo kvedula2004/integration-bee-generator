@@ -168,6 +168,21 @@ class RatingGateTest(CliCase):
         self.rate()
         self.assertEqual(self.plan()["phase"], "finish")
 
+    def test_with_a_fit_the_band_and_the_corrected_d_decide(self):
+        """With rater_error_factor 2, a meta time agrees within 2**1.2816 = 2.43x of the calibrated time; with
+        d_map D -> 1 + D, the corrected D is compared."""
+        (self.tmp / "calibration.json").write_text(json.dumps(
+            {"alpha": 0.0, "beta": 1.0, "rater_error_factor": 2.0, "d_map": {"a": 1.0, "b": 1.0}}))
+        self.rate(t=45, d=1)  # 45 / 20 = 2.25x, inside the band; corrected D 2 vs meta D1
+        self.assertEqual(self.plan()["phase"], "verify")
+        p = self.read()
+        p["meta"].update(est_time_sec=10, difficulty=4)  # 4.5x outside the band; corrected 2 vs 4
+        self.write(p)
+        why = self.plan()["detail"]["ib-0001"]
+        self.assertIn("time: rater 45s (calibrated, 80% band 19-109s) vs meta 10s", why)
+        self.assertIn("difficulty: rater D1 (corrected D2.0) vs meta D4", why)
+        self.assertIn("rater D (corrected) - meta D: mean -2.00", self.ibee("review-stats").stdout)
+
     def test_the_fitted_correction_is_applied_before_comparing(self):
         (self.tmp / "calibration.json").write_text(json.dumps({"alpha": math.log(2.0), "beta": 1.0}))
         self.rate(t=20, d=1)  # raw 20 s agrees with the metadata, but the rater runs 2x short

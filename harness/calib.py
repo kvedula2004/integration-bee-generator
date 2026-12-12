@@ -1683,8 +1683,8 @@ def calibrate_fit(tag: str, draws: int | None = None) -> tuple[dict, str]:
          f"beta {_fmt_q(cal['intervals_80']['beta'])}; P(beta > 0) {100 * k['beta_positive']:.0f}% "
          "(beta 1: the rater's times are right up to a factor; beta 0: they say nothing about real time).",
          f"- The rater's typical per-integral error after correction: "
-         f"{_fmt_q(cal['intervals_80']['error_factor'])}x (the disagreement rule flags beyond "
-         f"{ibee.RATING_TIME_OFF}x).",
+         f"{_fmt_q(cal['intervals_80']['error_factor'])}x. A metadata time disagrees with a rating when it falls "
+         f"outside the rater's 80% band: beyond {cal['rater_error_factor'] ** ibee.RATING_BAND_Z:.2f}x either way.",
          "- Examples: " + ", ".join(f"{t} s → {corr(t):.0f} s" for t in ex) + "."]
     for name in ("lo80", "hi80"):  # sensitivity to sigma
         _, ks = at(sig[name])
@@ -1692,6 +1692,15 @@ def calibrate_fit(tag: str, draws: int | None = None) -> tuple[dict, str]:
         L.append(f"- With sigma at its {name[:2]} end ({sig[name]:.2f}): alpha {c2['alpha']:.2f}, beta "
                  f"{c2['beta']:.2f}, error factor {ks['error_factor']['median']:.2f}x; "
                  + ", ".join(f"{t} s → {corr(t, c2):.0f} s" for t in ex) + ".")
+    dm = d_map(tag)
+    if dm:
+        cal["d_map"] = dm
+        L.append(f"- Difficulty: research-bank D ≈ {dm['a']:.2f} + {dm['b']:.2f} · rater D over {dm['n']} rated "
+                 f"2023–2025 integrals the bank rates (residual sd {dm['residual_sd']:.2f}); a metadata D "
+                 f"disagrees when it is {ibee.RATING_D_OFF} or more from the corrected D.")
+    else:
+        L.append("- Difficulty: fewer than 8 rated 2023–2025 integrals with a research-bank D (or no spread in the "
+                 "rater's D), so the rater's D is compared raw.")
     drows = [r for r in observations() if r["year"] in TRAIN_YEARS]
     dev, _ = _rated("dev", tag, drows)
     if len(dev) >= 8:  # out of sample for the correction: dev ratings with the correction applied
@@ -1703,6 +1712,29 @@ def calibrate_fit(tag: str, draws: int | None = None) -> tuple[dict, str]:
                  f"{_fmt(dk['bias_factor'])} (1 = unbiased); typical per-integral error "
                  f"{_fmt(dk['error_factor'])}x.")
     return cal, "\n".join(L) + "\n"
+
+
+def d_map(tag: str) -> dict | None:
+    """Least-squares map from the rater's D onto the research bank's D, over 2023-2025 integrals rated under `tag`
+    that the bank rates (never 2026). The rater runs low at the top of the scale; this puts its D on the scale the
+    rubric's anchors use. None with fewer than 8 pairs."""
+    import numpy as np
+    bank = {}
+    for a in anchors():
+        if a["source"] == "research" and a["D"] is not None:
+            bank.setdefault(a["id"], a["D"])
+    ratings = load_ratings(tag)
+    pairs = [(ratings[p]["difficulty"], bank[p]) for p in sorted(ratings)
+             if p in bank and int(p.split("-")[1]) in TRAIN_YEARS]
+    if len(pairs) < 8:
+        return None
+    x, y = np.array(pairs, float).T
+    if np.ptp(x) == 0:  # no spread in the rater's D: a line through it means nothing
+        return None
+    b, a = np.polyfit(x, y, 1)
+    res = y - (a + b * x)
+    return {"a": float(a), "b": float(b), "residual_sd": float(res.std(ddof=2)), "n": len(pairs),
+            "data": "research-bank D vs rater D, MIT 2023-2025 integrals rated under the same rubric"}
 
 
 def _rel(path: Path) -> str:
@@ -1752,8 +1784,8 @@ def eval_report(tag: str, cal: dict, draws: int | None = None) -> str:
     tl = cf.fixed_link(lf, cal["sigma"], group=g)
     L.append(f"- Calibrated times on 2026 (sigma {cal['sigma']:.2f} from the train fit): real median ÷ calibrated "
              f"{_fmt(tl['bias_factor'])} (1 = unbiased); the rater's typical per-integral error "
-             f"{_fmt(tl['error_factor'])}x (train fit: {cal['rater_error_factor']:.2f}x; the disagreement rule "
-             f"flags beyond {ibee.RATING_TIME_OFF}x). Max R-hat {max(lf['rhat'].values()):.3f}.")
+             f"{_fmt(tl['error_factor'])}x (train fit: {cal['rater_error_factor']:.2f}x). Max R-hat "
+             f"{max(lf['rhat'].values()):.3f}.")
     # prediction from the train fit alone: P(a random qualifier solves) for every 2026 result
     scale = math.sqrt(1 + cal["tau_u"] ** 2 + cal["tau_b"] ** 2)
     res = [r for r in rows if r["problem"] in tcal]

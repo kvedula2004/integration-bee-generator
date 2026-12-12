@@ -34,5 +34,12 @@
   "n_sigma_anchors": 15,
   "rubric": "308a5e5d74da",
   "fitted": "2026-12-12",
-  "data": "MIT 2023-2025 train split, sigma from the research-bank anchors (dev results never used); `calib calibrate`"
+  "data": "MIT 2023-2025 train split, sigma from the research-bank anchors (dev results never used); `calib calibrate`",
+  "d_map": {
+    "a": 0.6876172607879935,
+    "b": 1.060037523452158,
+    "residual_sd": 1.4106228914343655,
+    "n": 18,
+    "data": "research-bank D vs rater D, MIT 2023-2025 integrals rated under the same rubric"
+  }
 }

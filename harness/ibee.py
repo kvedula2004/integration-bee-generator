@@ -1688,8 +1688,9 @@ RATE_FINAL_SCHEMA = {"type": "object", "additionalProperties": False,
                      "properties": {**_RATING, "revision_reason": {"type": "string",
                                                                     "description": "what changed after the reveal and why; empty if nothing"}},
                      "required": [*_RATING, "revision_reason"]}
-RATING_TIME_OFF = 1.4   # calibrated time vs meta.est_time_sec: beyond this factor either way is a disagreement
-RATING_D_OFF = 2        # |rater D - meta.difficulty| at or above this is a disagreement
+RATING_TIME_OFF = 1.4   # raw rater time vs meta.est_time_sec, used only until a correction is fitted
+RATING_BAND_Z = 1.2816  # with a correction: flag a meta time outside the rater's own 80% band (user, 2026-12-12)
+RATING_D_OFF = 2        # |corrected rater D - meta.difficulty| at or above this is a disagreement
 
 
 class ReviewStop(Exception):
@@ -2199,12 +2200,32 @@ def rating_ok(p: dict) -> tuple[bool, str]:
     return True, "ok"
 
 
+def _calibration() -> dict:
+    return json.loads(CALIBRATION_FILE.read_text()) if CALIBRATION_FILE.exists() else {}
+
+
 def calibrated_time(raw: float) -> tuple[float, bool]:
     """(time, calibrated?) for a rater's raw est_time_sec: the fitted correction if there is one, else raw."""
-    if not CALIBRATION_FILE.exists():
+    c = _calibration()
+    if "alpha" not in c:
         return float(raw), False
-    c = json.loads(CALIBRATION_FILE.read_text())
     return float(math.exp(c["alpha"]) * float(raw) ** c["beta"]), True
+
+
+def time_band() -> float:
+    """The factor beyond which a meta time disagrees with the rater's calibrated time: the edge of the rater's own
+    80% band (its typical error, from the fitted correction), or RATING_TIME_OFF before there is one."""
+    f = _calibration().get("rater_error_factor")
+    return f ** RATING_BAND_Z if f else RATING_TIME_OFF
+
+
+def calibrated_d(raw: float) -> tuple[float, bool]:
+    """(D, corrected?) for a rater's raw difficulty: the fitted shift onto the research bank's scale if there is one
+    (the rater runs low at the top of the scale), else raw."""
+    m = _calibration().get("d_map")
+    if not m:
+        return float(raw), False
+    return float(m["a"] + m["b"] * float(raw)), True
 
 
 def rating_disagreement(p: dict) -> list[str]:
@@ -2214,16 +2235,17 @@ def rating_disagreement(p: dict) -> list[str]:
         return []
     out = []
     t, cal = calibrated_time(d["est_time_sec"])
+    w = time_band()
     est = m.get("est_time_sec")
-    if isinstance(est, (int, float)) and est > 0 and not 1 / RATING_TIME_OFF <= t / est <= RATING_TIME_OFF:
-        band = ""
-        if cal and (f := json.loads(CALIBRATION_FILE.read_text()).get("rater_error_factor")):
-            w = f ** 1.2816  # the rater's own 80% band: its per-integral error is log-normal with sd log(f)
-            band = f", 80% band {t / w:.0f}-{t * w:.0f}s"
-        out.append(f"time: rater {t:.0f}s{' (calibrated' + band + ')' if cal else ' (raw, uncalibrated)'} vs meta {est}s")
+    if isinstance(est, (int, float)) and est > 0 and not 1 / w <= t / est <= w:
+        how = (f"calibrated, 80% band {t / w:.0f}-{t * w:.0f}s" if w != RATING_TIME_OFF else "calibrated") if cal \
+            else "raw, uncalibrated"
+        out.append(f"time: rater {t:.0f}s ({how}) vs meta {est}s")
+    dc, corr = calibrated_d(d["difficulty"])
     dm = m.get("difficulty")
-    if isinstance(dm, (int, float)) and abs(d["difficulty"] - dm) >= RATING_D_OFF:
-        out.append(f"difficulty: rater D{d['difficulty']:g} vs meta D{dm:g}")
+    if isinstance(dm, (int, float)) and abs(dc - dm) >= RATING_D_OFF:
+        out.append(f"difficulty: rater D{d['difficulty']:g}" + (f" (corrected D{dc:.1f})" if corr else "")
+                   + f" vs meta D{dm:g}")
     return out
 
 
@@ -2359,7 +2381,7 @@ def cmd_review_stats(_args):
         logs = [math.log(calibrated_time(p["difficulty_review"]["est_time_sec"])[0] / p["meta"]["est_time_sec"])
                 for p in rated if isinstance((p.get("meta") or {}).get("est_time_sec"), (int, float))
                 and p["meta"]["est_time_sec"] > 0]
-        dd = [p["difficulty_review"]["difficulty"] - p["meta"]["difficulty"] for p in rated
+        dd = [calibrated_d(p["difficulty_review"]["difficulty"])[0] - p["meta"]["difficulty"] for p in rated
               if isinstance((p.get("meta") or {}).get("difficulty"), (int, float))]
         print(f"difficulty ratings: {len(rated)} ({ok} current and clean); blind answer "
               + ", ".join(f"{n} {k}" for k, n in rb.items())
@@ -2368,7 +2390,8 @@ def cmd_review_stats(_args):
             print(f"  rater time / meta time: median factor {math.exp(sorted(logs)[len(logs) // 2]):.2f}"
                   + (" (raw: no calibration fitted yet)" if not CALIBRATION_FILE.exists() else ""))
         if dd:
-            print(f"  rater D - meta D: mean {sum(dd) / len(dd):+.2f}, |diff| >= {RATING_D_OFF}: "
+            print(f"  rater D{' (corrected)' if 'd_map' in _calibration() else ''} - meta D: mean "
+                  f"{sum(dd) / len(dd):+.2f}, |diff| >= {RATING_D_OFF}: "
                   f"{sum(abs(x) >= RATING_D_OFF for x in dd)}")
         for pid, f, noted in flagged:
             print(f"  disagrees: {pid}{' (explained in meta.calibration_note)' if noted else ''}: {'; '.join(f)}")

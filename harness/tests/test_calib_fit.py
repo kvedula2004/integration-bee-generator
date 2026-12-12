@@ -278,6 +278,16 @@ class Bench(CalibCase):
         self.assertEqual(cal["n_results"], 4 * (20 - len(sp["dev"])))  # dev results never enter the fit
         self.assertTrue(all(math.isfinite(cal[k]) for k in ("alpha", "beta", "sigma", "tau_u")))
         self.assertEqual(cal["n_sigma_anchors"], 20 - len(sp["dev"]))  # anchors outside dev only
+        self.assertNotIn("d_map", cal)  # the fake rater gives every integral the same D: no line to fit
+        bank = {f"mit-2025-RS-P{k}": 1 + k % 8 for k in range(1, 21)}
+        rated = c.load_ratings(tag)
+        for k, pid in enumerate(sorted(rated)):  # give the ratings a spread: D = (bank D - 1) / 2 + noise
+            if pid in bank:
+                c.save(c.RATINGS / tag / f"{pid}.yaml", {**rated[pid], "difficulty": (bank[pid] - 1) / 2 + (k % 3 - 1) * 0.1})
+        dm = c.d_map(tag)
+        self.assertEqual(dm["n"], len(sp["dev"]) + len(sp["train"]))  # 2023-2025 ratings only, never 2026
+        self.assertAlmostEqual(dm["b"], 2.0, delta=0.2)
+        self.assertAlmostEqual(dm["a"], 1.0, delta=0.3)
         self.assertEqual(c.ibee.calibrated_time(60)[0], math.exp(cal["alpha"]) * 60 ** cal["beta"])
         self.assertIn("Dev check (8 integrals", (c.CALIB / f"calibrate-{tag}.md").read_text())
         n = len(self.calls())

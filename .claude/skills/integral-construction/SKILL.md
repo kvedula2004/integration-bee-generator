@@ -34,8 +34,9 @@ description: How to build new, original integration bee problems and save them s
 >    `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, by two
 >    different reviewers, neither the `author`, plus a `difficulty_review` from the sealed difficulty
 >    rater. A problem that fails any of them cannot reach `verified` and `render` refuses it. A test
->    also refuses a problem whose metadata the rater disputes (time off by more than 1.4×, D by 2 or
->    more) until the metadata is fixed or `meta.calibration_note` says why it stands. The briefs are
+>    also refuses a problem whose metadata the rater disputes (time outside the rater's 80% band,
+>    or D 2 or more from its corrected D) until the metadata is fixed or `meta.calibration_note`
+>    says why it stands. The briefs are
 >    in `harness/briefs/`.
 
 You **build** problems backwards. Choose the answer and the key idea first, then disguise them.

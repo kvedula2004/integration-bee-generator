@@ -28,10 +28,12 @@ Goal: every saved problem is **novel**, prints a **single integral**, has an **e
    different reviewers, neither the author. It also needs RATING PASS: a `difficulty_review` from the
    sealed difficulty rater, a fourth session. The harness enforces this: without all three a problem
    cannot reach `verified` and `render` refuses it. Full detail: `integral-construction` → House rules.
-5. **The metadata agrees with the rater, or says why not.** When the rater's (calibrated) time differs
-   from `meta.est_time_sec` by more than 1.4×, or its D from `meta.difficulty` by 2 or more, `next`
-   sends the problem to `fix`, and tests cannot use it until the metadata changes or
-   `meta.calibration_note` explains why it stands.
+5. **The metadata agrees with the rater, or says why not.** When `meta.est_time_sec` falls outside
+   the rater's 80% band around its calibrated time (about ×/÷ 2.8: the rater's times are typically
+   off by about 2.3×), or `meta.difficulty` is 2 or more from the rater's corrected D, `next` sends
+   the problem to `fix`, and tests cannot use it until the metadata changes or
+   `meta.calibration_note` explains why it stands. Both corrections live in
+   `harness/calibration.json`.
 
 ## How the workflow runs
 Code owns the order of steps. You start a batch, then loop: run `ibee next <batch>`, do exactly the one step it names, and run it again. Never skip ahead, reorder steps or do two phases at once; `next` derives each problem's state from the database, so it always knows what is left. If a session ends mid-batch, `ibee next` with no argument lists the open batches, and the loop resumes where it stopped.
