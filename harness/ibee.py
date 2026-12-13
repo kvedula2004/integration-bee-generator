@@ -115,8 +115,15 @@ statement: |-            # full LaTeX math (no $), as shown to contestants
   \\int_0^{{1}} \\frac{{\\ln(1+x)}}{{1+x^2}}\\,dx
 answer: |-               # LaTeX, simplest accepted form (indefinite: omit +C)
   \\frac{{\\pi}}{{8}}\\ln 2
-solution: |-             # LaTeX text-mode paragraphs; inline math in $...$
-  Substitute $x=\\tan\\theta$, then use $\\theta\\mapsto\\frac{{\\pi}}{{4}}-\\theta$ (King's property).
+solution: |-             # readable LaTeX: Key idea, numbered steps, answer (integral-construction -> Writing the solution)
+  \\textbf{{Key idea.}} After $x=\\tan\\theta$, the reflection $\\theta\\mapsto\\frac{{\\pi}}{{4}}-\\theta$ turns the log into a constant minus itself.
+  \\begin{{steps}}
+  \\item Put $x=\\tan\\theta$, so $dx=\\sec^2\\theta\\,d\\theta$ and $1+x^2=\\sec^2\\theta$:
+  \\[ I=\\int_0^{{\\pi/4}}\\ln(1+\\tan\\theta)\\,d\\theta. \\]
+  \\item Under $\\theta\\mapsto\\frac{{\\pi}}{{4}}-\\theta$, $1+\\tan\\theta$ becomes $\\frac{{2}}{{1+\\tan\\theta}}$, so
+  \\[ I=\\int_0^{{\\pi/4}}\\big(\\ln 2-\\ln(1+\\tan\\theta)\\big)\\,d\\theta=\\frac{{\\pi}}{{4}}\\ln 2-I. \\]
+  \\end{{steps}}
+  So $I=\\frac{{\\pi}}{{8}}\\ln 2$.
 verification:
   method: definite       # definite | indefinite | symbolic | family | expression | manual
   var: x
@@ -786,6 +793,8 @@ def cmd_verify(args):
         bad += not ok and status != "manual"
         print(f"{p.get('id', path.stem):10} NUMERIC    {status.upper():7} {msg}")
         _print_checks(p.get("id", path.stem), c)
+        for wmsg in solution_warnings(p):
+            print(f"{p.get('id', path.stem):10} SOLUTION   WARN  {wmsg} (integral-construction -> Writing the solution)")
         if p.get("status") != before:
             print(f"{'':10} STATUS     {before} -> {p['status']}" + (" (dry run, not saved)" if args.dry_run else ""))
     sys.exit(1 if bad else 0)
@@ -846,11 +855,39 @@ def lint_problem(p: dict) -> list[str]:
     if p.get("status") not in STATUSES:
         errs.append(f"status not in {sorted(STATUSES)}")
     errs += [f"statement must be a single integral: {r}" for r in multiple_integral_reasons(p.get("statement"))]
+    errs += solution_errors(p)
     for block in ("novelty_review", "final_audit"):
         b = p.get(block) or {}
         if str(b.get("verdict") or "").strip() and not b.get("content_hash"):
             errs.append(f"{block} has no content_hash (reviews written on or before {LEGACY_CUTOFF}: run `stamp-legacy`)")
     return errs
+
+
+def solution_errors(p: dict) -> list[str]:
+    """Breaks that would stop the PDF from compiling: unbalanced environments, display math or $...$."""
+    sol, errs = str(p.get("solution") or ""), []
+    for env in sorted(set(re.findall(r"\\(?:begin|end)\{(\w+\*?)\}", sol))):
+        if sol.count(f"\\begin{{{env}}}") != sol.count(f"\\end{{{env}}}"):
+            errs.append(f"solution: \\begin{{{env}}} and \\end{{{env}}} do not balance")
+    if sol.count("\\[") != sol.count("\\]"):
+        errs.append("solution: \\[ and \\] do not balance")
+    if len(re.findall(r"(?<!\\)\$", sol)) % 2:
+        errs.append("solution: an odd number of $ signs (unclosed inline math)")
+    return errs
+
+
+def solution_warnings(p: dict) -> list[str]:
+    """Where a draft's solution leaves the readable format (integral-construction -> Writing the solution).
+    Warnings only: they never block a problem, and verified problems are not re-checked."""
+    if p.get("status") != "draft":
+        return []
+    sol, out = str(p.get("solution") or ""), []
+    if not re.search(r"key idea", sol, re.I):
+        out.append("solution has no \\textbf{Key idea.} line")
+    steps = re.search(r"\\begin\{steps\}(.*?)\\end\{steps\}", sol, re.S)
+    if not steps or steps.group(1).count("\\item") < 2:
+        out.append("solution has fewer than 2 numbered steps in \\begin{steps} \\item ... \\end{steps}")
+    return out
 
 
 def cmd_stamp_legacy(args):
@@ -879,12 +916,16 @@ def cmd_stamp_legacy(args):
 
 def cmd_lint(args):
     paths = [problem_path(i) for i in args.ids] if args.ids else problem_files()
-    n = 0
+    n = w = 0
     for path in paths:
-        for e in lint_problem(load(path)):
+        p = load(path)
+        for e in lint_problem(p):
             print(f"{path.stem}: {e}")
             n += 1
-    print(f"{len(paths)} files, {n} issues")
+        for e in solution_warnings(p):
+            print(f"{path.stem}: warn: {e} (integral-construction -> Writing the solution)")
+            w += 1
+    print(f"{len(paths)} files, {n} issues" + (f", {w} warnings" if w else ""))
     sys.exit(1 if n else 0)
 
 
