@@ -10016,17 +10016,17 @@
 "norm": "\\lfloor\\log_10\\int\\cdots\\rfloor"
 },
 {
-"src": ".claude/skills/integral-flavors/references/mit.md:71",
+"src": ".claude/skills/integral-flavors/references/mit.md:72",
 "raw": "\u222b\u222b \u2026 dx dy, \u222b\u2080\u00b9(\u222b\u2080\u02e3\u2026)dx, or f defined by an",
 "norm": "\\int\\int\u2026dxdy,\\int_0\u00b9(\\int_0^x\u2026)dx,orfdefinedbyan"
 },
 {
-"src": ".claude/skills/integral-flavors/references/mit.md:86",
+"src": ".claude/skills/integral-flavors/references/mit.md:87",
 "raw": "\\int_{-1}^{1}\\lvert x+\\lvert x+\\cdots+\\lvert x+\\lvert x\\rvert\\rvert\\cdots\\rvert\\rvert\\,dx",
 "norm": "\\int_-1^1\\lvertx+\\lvertx+\\cdots+\\lvertx+\\lvertx\\rvert\\rvert\\cdots\\rvert\\rvertdx"
 },
 {
-"src": ".claude/skills/integral-flavors/references/mit.md:91",
+"src": ".claude/skills/integral-flavors/references/mit.md:92",
 "raw": "\\lim_{n\\to\\infty}\\int_{-2}^{2}\\big((\\cdots((x^2-2)^2-2)^2\\cdots-2)\\big)^4dx",
 "norm": "\\lim_n\\to\\infty\\int_-2^2((\\cdots((x^2-2)^2-2)^2\\cdots-2))^4dx"
 },
@@ -10424,68 +10424,68 @@
 "norm": "\\intf+\\intf\u207b\u00b9,aratiooftwointegrals)"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:69",
+"src": ".claude/skills/integral-construction/SKILL.md:96",
 "raw": "\u222bg(u)du, set u",
 "norm": "\\intg(u)du,setu",
 "bounds": "indef"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:69",
+"src": ".claude/skills/integral-construction/SKILL.md:96",
 "raw": "\u222bg(\u03c6)\u03c6\u2032. Pick \u03c6 so the limits stay natural. Two layers",
 "norm": "\\intg(\\phi)\\phi\u2032.Pick\\phisothelimitsstaynatural.Twolayers"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:73",
+"src": ".claude/skills/integral-construction/SKILL.md:100",
 "raw": "\u222b of a step function",
 "norm": "\\intofastepfunction"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:128",
+"src": ".claude/skills/integral-construction/SKILL.md:155",
 "raw": "\u222b\u222b symmetry, a Riemann double sum), print the single integral it reduces to, or",
 "norm": "\\int\\intsymmetry,aRiemanndoublesum),printthesingleintegralitreducesto,or"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:133",
+"src": ".claude/skills/integral-construction/SKILL.md:160",
 "raw": "\u222b_{\u22125}^{5} x\u2075 sec x \"",
 "norm": "\\int_-5^5x\u2075secx\""
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:134",
+"src": ".claude/skills/integral-construction/SKILL.md:161",
 "raw": "\u222b\u2080^\u03c0 dx/(tan x+1) (FAMAT 2021): non-integrable at 3\u03c0/4. Odd-function",
 "norm": "\\int_0^\\pidx/(tanx+1)(FAMAT2021):non-integrableat3\\pi/4.Odd-function"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:136",
+"src": ".claude/skills/integral-construction/SKILL.md:163",
 "raw": "\u222b\u2080^\u221e x e\u02e3 sin x (SMT 2025, meant e^{\u2212x}). MIT 2015 key \"1/3\" for a value",
 "norm": "\\int_0^\\inftyxe^xsinx(SMT2025,meante^-x).MIT2015key\"1/3\"foravalue"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:147",
+"src": ".claude/skills/integral-construction/SKILL.md:174",
 "raw": "\u222be^{x\u00b2}(2x\u00b2+1) makes it",
 "norm": "\\inte^x^2(2x^2+1)makesit"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:221",
+"src": ".claude/skills/integral-construction/SKILL.md:248",
 "raw": "\u222bln sin, Dirichlet, Gaussian, \u222b x/(e\u02e3\u22121), \u2026), JEE and",
 "norm": "\\intlnsin,Dirichlet,Gaussian,\\intx/(e^x-1),\u2026),JEEand"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:235",
+"src": ".claude/skills/integral-construction/SKILL.md:262",
 "raw": "\u222b\u2080\u00b9 g(\u230a1/x\u230b, \u23081/x\u2309) level-set sums that reweight \u03a3 1/(n(n+1)) (incl. alternating signs)",
 "norm": "\\int_0\u00b9g(\\lfloor1/x\\rfloor,\\lceil1/x\\rceil)level-setsumsthatreweight\u03a31/(n(n+1))(incl.alternatingsigns)"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:236",
+"src": ".claude/skills/integral-construction/SKILL.md:263",
 "raw": "\u222b\u2080^\u221e \u230ax\u230b c^{\u2212x}-type floors and their images under x",
 "norm": "\\int_0^\\infty\\lfloorx\\rfloorc^-x-typefloorsandtheirimagesunderx"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:244",
+"src": ".claude/skills/integral-construction/SKILL.md:271",
 "raw": "\u222b f\u207b\u00b9 for f",
 "norm": "\\intf\u207b\u00b9forf"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:326",
+"src": ".claude/skills/integral-construction/SKILL.md:353",
 "raw": "\u222b\u22ef\u222b, dx dy, dA, nested inner integral or integral-defined integrand",
 "norm": "\\int\u22ef\\int,dxdy,dA,nestedinnerintegralorintegral-definedintegrand"
 },
