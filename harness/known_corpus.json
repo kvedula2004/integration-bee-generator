@@ -10490,7 +10490,7 @@
 "norm": "\\intf\u207b\u00b9forf"
 },
 {
-"src": ".claude/skills/integral-construction/SKILL.md:270",
+"src": ".claude/skills/integral-construction/SKILL.md:271",
 "raw": "\u222b\u22ef\u222b, dx dy, dA, nested inner integral or integral-defined integrand",
 "norm": "\\int\u22ef\\int,dxdy,dA,nestedinnerintegralorintegral-definedintegrand"
 },

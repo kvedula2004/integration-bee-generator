@@ -15,6 +15,8 @@ You may write only to `problems/tests/` and `tests_out/`. You must not:
 - pass `--force` to `render`
 - pass `--mark-used` unless your prompt says the user confirmed the test will be used
 
-If the database cannot fill the test, build nothing further and report which slots are missing, with the audience, flavor, format, difficulty and technique each one needs. Creating problems is a separate job for the user to start.
+A live test states its round's limit per integral as `time_limit_sec`, and every problem's `est_time_sec` must be at most that limit; if your prompt does not give the limit, ask for it rather than assuming one.
+
+If the database cannot fill the test, build nothing further and report which slots are missing, with the audience, flavor, format, difficulty, technique and time limit each one needs. Creating problems is a separate job for the user to start.
 
 Show no answers or solutions in your report.

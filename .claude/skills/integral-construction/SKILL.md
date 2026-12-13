@@ -262,6 +262,7 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] The answer was chosen first, and it is nice (≤ 2 constants, or a compact antiderivative); `mp.identify` finds nothing shorter
 - [ ] The intended human solution is written in `solution`. No CAS/table-only route
 - [ ] Shortcut audit done. Difficulty, time and shock match the real fastest route
+- [ ] `meta.est_time_sec` is at most the batch's time limit, and audience, flavor, format and difficulty fit its spec (TIME FAIL / SPEC FAIL otherwise)
 - [ ] Techniques use canonical IDs, primary first, in-syllabus for `meta.audience`
 - [ ] No pole, divergence, complex value or principal-value-only cancellation on the interval; hidden |·| checked
 - [ ] No branch jump is used in the solution's evaluation; floor/abs pieces are all listed as `breakpoints`
@@ -270,6 +271,6 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] The statement is a single integral (house rule 3) — no ∬/∭/∫⋯∫, dx dy, dA, nested inner integral or integral-defined integrand
 - [ ] Novel (house rule 2): not an exact match of a known or database problem; designed from scratch; any novelty WARN justified in `novelty_note`
 - [ ] The notation is unambiguous ((ln x)², arcsin, parenthesized towers)
-- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, and `ibee.py lint <id>` → 0 issues. REVIEW and RATING stay failing, and status stays `draft`, until both reviews and the rating are in
+- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, TIME PASS, SPEC PASS, and `ibee.py lint <id>` → 0 issues. REVIEW and RATING stay failing, and status stays `draft`, until both reviews and the rating are in
 - [ ] `verification.answer` matches the LaTeX `answer`
 - [ ] A huge exponent or parameter uses `symbolic` or `family`, and `solution` proves the general case
