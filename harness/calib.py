@@ -18,6 +18,7 @@ Steps (each one is resumable; `status` says what is next):
   correct     a person corrects one player's extracted result (spot-check findings); kept across re-extraction
   skilldata   the numbers the skill edits use: 2023-2025 with the dev integrals' results removed
   calibrate   fit the rater's time correction on the train split -> harness/calibration.json
+  neutral     record that an edit to the rater's skills cannot change how it rates, so the fit still applies
   eval        the one-shot 2026 test of the final rubric and correction (rates the test split, then reports)
   outcomes    read each video's captions in a headless session: which problem, who played, who was right
   check       consistency gates over problems and outcomes (counts, bracket, rosters, limits)
@@ -1755,6 +1756,24 @@ def cmd_calibrate(args) -> None:
                   else f"(wrote {_rel(ibee.CALIBRATION_FILE)})"))
 
 
+def cmd_neutral(args) -> None:
+    """Record the current rater rubric as covered by the existing fit, without refitting. Only for an edit that
+    cannot change how the rater rates (e.g. round-fit guidance it never applies); the reason is kept."""
+    if not ibee.CALIBRATION_FILE.exists():
+        sys.exit("no correction yet: `calib calibrate` first")
+    if not args.reason.strip():
+        sys.exit("--reason: say why the edit cannot change the rater's ratings")
+    cal = json.loads(ibee.CALIBRATION_FILE.read_text())
+    tag = ibee.rater_sandbox_hash()
+    if tag in ibee.rubrics_covered():
+        sys.exit(f"rubric {tag} is already covered by {_rel(ibee.CALIBRATION_FILE)}")
+    cal.setdefault("rubric_equivalent", []).append(
+        {"rubric": tag, "fitted_under": cal.get("rubric"), "date": dt.date.today().isoformat(),
+         "reason": args.reason.strip()})
+    ibee.CALIBRATION_FILE.write_text(json.dumps(cal, indent=2) + "\n")
+    print(f"recorded rubric {tag} as rating-neutral for the fit made under {cal.get('rubric')}")
+
+
 def eval_report(tag: str, cal: dict, draws: int | None = None) -> str:
     """The one-shot 2026 test of the final rubric and correction (2026 fitted here for the first time)."""
     import calib_fit as cf
@@ -2096,6 +2115,9 @@ def main(argv=None):
     s.add_argument("--draws", type=int)
     s.add_argument("--dry-run", action="store_true", help="print the fit without writing harness/calibration.json")
     s.set_defaults(fn=cmd_calibrate)
+    s = sub.add_parser("neutral")
+    s.add_argument("--reason", required=True)
+    s.set_defaults(fn=cmd_neutral)
     s = sub.add_parser("eval")
     s.add_argument("--again", action="store_true", help="run the one-shot test again (recorded)")
     s.add_argument("--draws", type=int)

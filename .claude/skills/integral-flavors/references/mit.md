@@ -46,8 +46,9 @@ Source: `research/mit-integration-bee.md` (16 qualifiers 2010–2026, live decks
 
 ## Difficulty (unified scale)
 Qualifier 2–6 (median 4; Q1 trivial, last few 5–6). RS 4–7. QF 6–7. SF 7–8. Final 7–9 (one D6
-callback fine). Times (est, `integral-timing`): qualifier items 20–125 s; RS ≈ the 2-min limit
-(closers up to ~4 min); finals 6.5–10.5 min.
+callback fine). Times (est, `integral-timing`): qualifier items 20–125 s; live problems are capped at
+their round's limit (house rule est ≤ L): RS ≤ 120 s, QF ≤ 180 s, SF ≤ 240 s, final ≤ 300 s. Real MIT
+finals ran est 6.5–10.5 min; this project makes finals hard through the idea, not length.
 
 ## Shock habits
 High. Qualifiers carry 2–4 "gimmick" items per year (nested abs ×2026, floor soup, six trig

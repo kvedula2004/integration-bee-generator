@@ -9,7 +9,7 @@ import unittest
 
 import yaml
 
-from support import CliCase, fixture
+from support import SPEC, CliCase, fixture
 
 
 class RunnerTest(CliCase):
@@ -138,7 +138,7 @@ class RunnerTest(CliCase):
         self.assertIn("three different sessions", r.stdout)  # the same session cannot review twice
 
     def test_batch_mode_reviews_every_waiting_problem(self):
-        self.ibee("batch-start", "b", "--count", "2")
+        self.ibee("batch-start", "b", "--count", "2", *SPEC)
         (self.db / "ib-0001.yaml").unlink()
         for variant in (0, 1):
             pid = self.ibee("new", "--batch", "b").stdout.split("reserved ")[1].split()[0]

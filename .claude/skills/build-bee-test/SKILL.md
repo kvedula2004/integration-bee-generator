@@ -15,7 +15,11 @@ Code owns the order of steps. Pick a test name (lowercase, hyphens), then loop: 
 The phases are: `spec` (write the test file), `select` (fix the problem list), `render`, `inspect` (check the PDF and report), and `complete`.
 
 ## spec
-Decide (from the request; defaults from `integral-audience-format` and `integral-timing`):
+Decide (from the request; defaults from `integral-audience-format` and `integral-timing`, except the
+time limit, which you ask the user for unless they stated it):
+- **time limit per integral** (live rounds, required): the round's limit in seconds, stored as
+  `time_limit_sec`. Every main and backup problem needs `est_time_sec` ≤ it; `test-next`, `test-stats`
+  and `render` refuse anything over it. Select with `query --max-time <limit>`.
 - **audience** and **flavor**
 - **format**: `written` (qualifier, numbered list) or `live` (one integral per projected page)
 - **size and time budget**, e.g. MIT-style qualifier 20 problems / 20 min; FAMAT qualifier 20 / 30 min; UK qualifier 30 / 2 h; live rounds: N integrals at a per-integral limit
@@ -26,17 +30,18 @@ Decide (from the request; defaults from `integral-audience-format` and `integral
 
 Then select:
 ```bash
-.venv/bin/python harness/ibee.py query --audience college --flavor mit --min-diff 3 --max-diff 6 --status verified --status approved --unused
+.venv/bin/python harness/ibee.py query --audience college --flavor mit --min-diff 3 --max-diff 6 --max-time 300 --status verified --status approved --unused
 ```
 Only `verified` and `approved` problems are eligible, and `query` shows each one's novelty score as `n1`–`n5`. Prefer `approved` > `verified`, and prefer higher scores when two problems fit a slot equally well. When the ramp and the novelty target conflict, keep a usable ramp and report the shortfall. Check total `est_time_sec` against the blueprint's budget (without a blueprint, sum ≲ 60–80% of allotted time for the median strong contestant to finish the bulk).
 
-If the database cannot fill the test, stop. Say how many slots are missing and what each needs (audience, flavor, format, difficulty, technique). Creating problems is a separate request for the user to make. Do not pad with drafts or weaken the spec without saying so.
+If the database cannot fill the test, stop. Say how many slots are missing and what each needs (audience, flavor, format, difficulty, technique, and the time limit). Never relax the time limit to fill a slot. Creating problems is a separate request for the user to make. Do not pad with drafts or weaken the spec without saying so.
 
 Save `problems/tests/<name>.yaml`:
 ```yaml
 title: Spring Integration Bee — Qualifying Test
 subtitle: 20 problems, 20 minutes
 style: written            # written | live | calibration: what `render <name>` produces
+time_limit_sec: 300       # live: the round's limit per integral (required); every problem's est_time_sec <= it
 audience: college
 flavor: mit
 problems: [ib-0012, ib-0003, ...]   # in presentation order

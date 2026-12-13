@@ -1,6 +1,6 @@
 ---
 name: generate-integrals
-description: Create new, original integration bee problems, put each one through two independent novelty reviews at creation, and save them to the private problem database with full metadata (difficulty, time, techniques, flavor, format, shock factor) and numeric verification. Use when the user asks to write, generate, brainstorm or add integrals / bee problems, e.g. "/generate-integrals 8 college mit live-final shock>=3". Not for assembling tests.
+description: Create new, original integration bee problems, put each one through two independent novelty reviews at creation, and save them to the private problem database with full metadata (difficulty, time, techniques, flavor, format, shock factor) and numeric verification. Use when the user asks to write, generate, brainstorm or add integrals / bee problems, e.g. "/generate-integrals 8 college mit live-final 300s D7-9". Not for assembling tests.
 ---
 
 # Generate integration bee problems
@@ -34,29 +34,43 @@ Goal: every saved problem is **novel**, prints a **single integral**, has an **e
    the problem to `fix`, and tests cannot use it until the metadata changes or
    `meta.calibration_note` explains why it stands. Both corrections live in
    `harness/calibration.json`.
+6. **Every problem fits the batch spec, above all its time limit.** `meta.est_time_sec` must be at
+   most the batch's `--time-limit` (the round's limit per integral, e.g. 300 s for a 5-minute
+   final), and audience, flavor, format and difficulty must match the spec. Code checks this at
+   `verify` and `next` (TIME FAIL, SPEC FAIL). Make a too-long problem shorter; never lower its
+   estimate to pass.
 
 ## How the workflow runs
 Code owns the order of steps. You start a batch, then loop: run `ibee next <batch>`, do exactly the one step it names, and run it again. Never skip ahead, reorder steps or do two phases at once; `next` derives each problem's state from the database, so it always knows what is left. If a session ends mid-batch, `ibee next` with no argument lists the open batches, and the loop resumes where it stopped.
 
 `ibee X` is short for `.venv/bin/python harness/ibee.py X`. `next` prints full commands.
 ```bash
-ibee batch-start <name> --count N --audience <a> --flavor <f> [--format <fmt>] \
-    [--min-diff d] [--max-diff d] [--min-shock s] [--technique id ...] [--notes "..."]
+ibee batch-start <name> --count N --audience <a> --flavor <f> --format <fmt> --time-limit <sec> \
+    --min-diff d --max-diff d [--min-shock s] [--technique id ...] [--notes "..."]
 ibee next <name>            # add --json for a machine-readable plan
 ```
 
-## 0. Parse the request and start the batch
-Pin down (ask only if genuinely ambiguous; otherwise use these defaults). These are labels on each problem, not positions in a test.
+## 0. Agree the spec with the user, then start the batch
+The spec is the user's decision, not yours: **there are no defaults.** These are labels and limits on
+each problem, not positions in a test.
 
-| knob | default | values |
+| field | values | example |
 |---|---|---|
-| count | 5 | |
-| audience | college | high-school, college, open |
-| flavor | college-generic | mit, uk, famat, hs-contest, college-generic, kaizo, classic |
-| format | live-middle | written-qualifier, live-early, live-middle, live-final, tiebreaker, practice |
-| difficulty | from format (see integral-difficulty) | 1–10 or a range |
-| shock | any | 1–5, or a minimum |
-| techniques | spread / unspecified | IDs from integral-techniques |
+| count | 1–50 | 10 |
+| audience | high-school, college, open | college |
+| style (flavor) | mit, uk, famat, hs-contest, college-generic, kaizo, classic | mit |
+| round (format) | written-qualifier, live-early, live-middle, live-final, tiebreaker, practice | live-final |
+| time limit per integral | seconds; every problem's `est_time_sec` must be ≤ it | 300 (MIT final: 5 min) |
+| difficulty range | 1–10 (`integral-difficulty`) | 7–9 |
+| shock, techniques, notes | optional; say "any" if the user has no preference | |
+
+1. Fill in only what the user stated explicitly. A round name alone does not set the time limit
+   (MIT finals are 5 min, but other bees differ), so ask for it unless the user gave it.
+2. Ask for every missing required field in **one** `AskUserQuestion` call (up to 4 questions; a
+   second call if more are missing), offering the usual values from `integral-audience-format` and
+   `integral-timing` as options. Never guess a field because it seems obvious.
+3. Show the user the complete spec in one line and start the batch only after they confirm or have
+   answered every question.
 
 Name the batch with lowercase letters, digits and hyphens (e.g. `mit-final-1210`). Each slot gets up to 3 attempts (`--max-attempts`): a rejected problem reopens its slot for a replacement, and a slot that runs out is reported as exhausted rather than retried forever.
 
@@ -78,6 +92,11 @@ Run the commands `next` prints (`verify` and `lint`). Review fails at this stage
 - answer check FAIL → the answer or the verification block is wrong. Re-derive; never "fix" by editing the answer to match quad without understanding why.
 - ERROR → usually sympy syntax, a missing breakpoint, or a singular endpoint; fix the block.
 - UNSTABLE → floating point cannot check this problem at its printed size (see `references/verification.md` in `integral-construction`). Rewrite the block as `symbolic` or `family`, with a general-n proof in `solution`. Never shrink the domain or simplify the integrand to get a pass.
+- TIME FAIL → `meta.est_time_sec` is over the batch's time limit. Re-time your own solution honestly
+  (`integral-timing`). If it really takes that long, make the problem shorter (fewer steps, cleaner
+  bounds, one idea instead of two) or reject it and write a new one. Never cut the estimate to pass.
+- SPEC FAIL → audience, flavor, format or difficulty is outside the batch spec. Fix the label if it
+  was a slip; if the honest label does not fit, redesign the problem.
 - STATEMENT FAIL → the statement is a double/multiple or nested integral: redesign it as a single integral (the double integral may only appear in the solution).
 - ELEMENTARY FAIL → the answer uses a forbidden constant or function: redesign (change coefficients, bounds or kernel) until it is elementary.
 - NOVELTY BLOCK → read the match. If it is a real match, discard the integrand and design a new one.
@@ -85,7 +104,7 @@ Run the commands `next` prints (`verify` and `lint`). Review fails at this stage
 - review gate → a review block is invalid (usually hand-edited, or not written by `review-run`). Clear the block (`{}`) and let `next` run the sealed review again.
 - rating gate with an invalid `difficulty_review` (hand-edited, not from `review-run`, or from a session that also wrote or reviewed the problem) → clear the block (`{}`) and let `next` rate it again.
 - rating gate with a disagreement → the sealed rater disputes your metadata; `next` shows both numbers. Read the rater's reasoning in `difficulty_review` (`techniques`, `revision_reason`, and the blind `route` under `runner.blind`) and re-time your own solution with `integral-timing`:
-  - If the rater is right (it found a shorter route, or priced steps you skipped), update `meta.est_time_sec` / `meta.difficulty` toward it. For time, use the calibrated figure `next` prints, not the raw `est_time_sec` stored in the block.
+  - If the rater is right (it found a shorter route, or priced steps you skipped), update `meta.est_time_sec` / `meta.difficulty` toward it. For time, use the calibrated figure `next` prints, not the raw `est_time_sec` stored in the block. If the honest time is then over the batch's limit, the problem does not fit the batch: reject it.
   - If your numbers stand (it missed the trick, misread the statement, or failed the blind solve), keep them and write `meta.calibration_note:` with one line saying why.
   - Metadata is not part of the content hash, so neither edit voids a review or the rating. Never edit the `difficulty_review` block itself.
 - review-stuck → see review-1, review-2 and rate below.

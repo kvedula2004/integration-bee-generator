@@ -22,7 +22,7 @@ read 10 + suspect eˣ(f+f′) 30 + guess f = 1/(x+2) and differentiate 40 + writ
 
 **D. `\int_0^{3/2}\sqrt{1+x\sqrt{1+x\sqrt{1+\cdots}}}\,dx`** (SMT Bee 2025 #10; `\tfrac32+\ln2`, D6, high-school)
 read 20 + fixed point y² = 1 + xy 40 + inverse-function setup x = y − 1/y 65 + ∫ y dx by parts / y-limits 85
-+ simplify 40 + write 20 ≈ 270 s × 1.2 (HS) ≈ 325 s → **est 330 s** (research notes: 2.5 min, before calibration). Fits a FAMAT final (180 s) at 1.8 L: final only.
++ simplify 40 + write 20 ≈ 270 s × 1.2 (HS) ≈ 325 s → **est 330 s** (research notes: 2.5 min, before calibration). Over the FAMAT final's 180 s limit, so not a FAMAT live problem under the house rule (est ≤ L): written or practice.
 
 **E. `\int_0^1\frac{x(x-1)}{(x+1)\ln x}\,dx`** (UK 2025 R1 #26; `\ln\frac4\pi`, D8, open)
 parameter choice 125 + differentiate 30 + integrate x^a(x−1)/(x+1) as a series 190 + re-integrate in a 125
@@ -48,7 +48,7 @@ parameter choice 125 + differentiate 30 + integrate x^a(x−1)/(x+1) as a series
 - `\int x^3e^x\,dx` · standard · `e^x(x^3-3x^2+6x-6)` · D2 · **95–125 s** · tabular writing dominates.
 - `\int_0^\infty\frac{\arctan(2022x)-\arctan x}{x}\,dx` · UF 2022 #25 · `\tfrac{\pi}{2}\ln2022` · D5 · **125–190 s** · recognize Frullani, quote formula.
 
-## Long (190 s – 6.5 min): MIT regular season / QF, FAMAT final, UK R3 battles
+## Long (190 s – 6.5 min): live only where the round's limit is at least est (house rule est ≤ L), else written
 
 - `\int_0^\pi\frac{x\sin x}{1+\sin x}\,dx` · FAMAT 2022 / CMU-Q 2024 F1 · `\tfrac{\pi^2}{2}-\pi` · D5 · **250 s** (HS) · King + conjugate + bounds.
 - `\int_0^{7/2}\sqrt{x+\frac1{\sqrt{x+\frac1{\sqrt{x+\cdots}}}}}\,dx` · MIT 2025 RS17 · `\tfrac{14}{3}+\ln2` · D6 · **230 s** · fixed point + inverse function. Live: 1 of 4 qualifiers solved it in 120 s; the model's median is 230 s (80%: 155–390 s), so at 1.9 L it is a hard RS closer.
@@ -56,7 +56,7 @@ parameter choice 125 + differentiate 30 + integrate x^a(x−1)/(x+1) as a series
 - `\int_0^{2\pi}\frac{dx}{(1+2^{\sin x})(1+2^{\cos x})}` · UK R3 B1F2 #3 · `\tfrac{\pi}{2}` · D5 · **315 s** · two reflections in sequence.
 - `\int_0^\infty\frac{\lfloor x\rfloor}{(x+1)^3}\,dx` · SMT Qual 2025 #16 · `\tfrac{\pi^2}{12}-\tfrac12` · D6 · **250 s** (HS) · floor → telescoping → ζ(2).
 
-## Very long (6.5–10.5 min): finals only, or written
+## Very long (6.5–10.5 min): written or practice only (over every live limit here)
 
 - `\int\sqrt{\tan x}\,dx` · UW 2004 Prelim #16 · long arctan/log form · D6 · **510 s** · moderate insight, huge writing load; better as written.
 - `\int_0^1\ln x\,\ln(1-x)\,dx` · HMMT 2008 Calc #10 · `2-\tfrac{\pi^2}{6}` · D8 · **510 s** · series + term integration + sum.

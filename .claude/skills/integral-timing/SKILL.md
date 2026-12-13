@@ -73,9 +73,10 @@ Audience factor (same problem, strong solver of that audience):
 - `high-school`: ×1.2 for routine steps, ×1.5 for anything beyond AP-BC (Γ, series swaps, Feynman).
 - `open`: ×0.9 (olympiad/Putnam-level solvers, Kaizo participants).
 
-Floor: nothing below 10 s (even a troll needs reading). Anything above 630 s is not a live
-problem: fewer than ~10% of strong players would finish even a 5-minute final (see "Round fit").
-Mark it `format: [written-qualifier]` or `practice`, never `live-*`.
+Floor: nothing below 10 s (even a troll needs reading). A live problem must fit its round:
+**est ≤ the round's limit L** (house rule, see "Round fit"; code enforces it). Anything above the
+longest live limit you write for (300 s at MIT) is not a live problem: mark it
+`format: [written-qualifier]` or `practice`, never `live-*`.
 
 ## Live vs written conditions
 
@@ -85,8 +86,8 @@ The stored value is live. Convert when assembling written tests:
   more checking). Add 10% test-wide for reading, skipping and transcribing answers.
 - **Written, team** (UK R1/R2): per-problem *team* wall-clock ≈ live time / 2 for easy items
   (parallel work), but the hard tail is long: UK R1 Q25–30 take one strong member 10.5–31.5 min.
-- **Live cascade / buzzer** (Pitt 2 min → 1 min → 30 s, Lightning rounds 1 min): keep est ≤ 1.05 ×
-  the *shortest* window (about half of strong players finish in it).
+- **Live cascade / buzzer** (Pitt 2 min → 1 min → 30 s, Lightning rounds 1 min): keep est ≤ the
+  *shortest* window (at est = window, about half of strong players finish in it).
 - **Multiple choice** (FAMAT/MAΘ topic tests): ≈ 0.8 × written, since elimination and
   plug-in checks often shortcut the integral.
 
@@ -131,12 +132,19 @@ The shares away from est = L are rough: the spread of solve times behind them is
 What MIT's top-16 qualifiers actually solved in 2023–2025: regular season ≈ 50% of integrals,
 quarterfinals ≈ 55%, semifinals ≈ 35%, finals ≈ 25%.
 
-- Elimination / early rounds: est ≤ 1.05 L (MIT regular season sits near est ≈ L); ties go to speed.
-- Middle rounds: est 0.85–1.5 L.
-- Finals: est 1.25–1.9 L; MIT finalists each solve about 1 in 4, so one problem near 2 L is fine.
-  Never est > 2.1 L: fewer than ~10% would finish, which is dead air.
+**House rule: every live problem has est ≤ L, in every round, finals included.** A batch's
+`--time-limit` and a live test's `time_limit_sec` are checked against `est_time_sec` by code
+(`verify`, `next`, `test-next`, `render`). Rounds differ by difficulty (insight, `integral-difficulty`),
+not by running past the clock. Never lower an estimate to fit: make the problem shorter, or move it
+to a round with a longer limit.
+
+- Elimination / early rounds: est ≈ 0.5–1.0 L (MIT regular season sits near est ≈ L); ties go to speed.
+- Middle rounds: est ≈ 0.6–1.0 L.
+- Finals: est ≈ 0.7–1.0 L; make finals hard through the idea (D 7–9), not through length. For
+  comparison only: real MIT 2023–2025 finals ran est ≈ 1.25–1.9 L (finalists each solved about 1 in
+  4). This project does not copy that.
 - Crowd-pleasers (high shock, `integral-shock-factor`) can be far under L; that is the point.
-- Cascades/lightning: est ≤ 1.05 × shortest window.
+- Cascades/lightning: est ≤ the shortest window.
 
 ## Totalling a test's time budget
 
