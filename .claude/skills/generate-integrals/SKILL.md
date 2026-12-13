@@ -38,7 +38,11 @@ Goal: every saved problem is **novel**, prints a **single integral**, has an **e
    most the batch's `--time-limit` (the round's limit per integral, e.g. 300 s for a 5-minute
    final), and audience, flavor, format and difficulty must match the spec. Code checks this at
    `verify` and `next` (TIME FAIL, SPEC FAIL). Make a too-long problem shorter; never lower its
-   estimate to pass.
+   estimate to pass. Once rated, the sealed rater's **calibrated** time must fit the limit too: model
+   time estimates (yours and the rater's) run short of real solve times, so `next` prints the largest
+   raw rater time that still fits (about 145 s for a 300 s limit). Design for problems a strong solver
+   finishes in about 2 minutes once the idea is found; for a finals batch the difficulty must come from
+   how hidden the idea is, not from steps.
 
 ## How the workflow runs
 Code owns the order of steps. You start a batch, then loop: run `ibee next <batch>`, do exactly the one step it names, and run it again. Never skip ahead, reorder steps or do two phases at once; `next` derives each problem's state from the database, so it always knows what is left. If a session ends mid-batch, `ibee next` with no argument lists the open batches, and the loop resumes where it stopped.
@@ -128,6 +132,9 @@ Run the commands `next` prints (`verify` and `lint`). Review fails at this stage
 - TIME FAIL → `meta.est_time_sec` is over the batch's time limit. Re-time your own solution honestly
   (`integral-timing`). If it really takes that long, make the problem shorter (fewer steps, cleaner
   bounds, one idea instead of two) or reject it and write a new one. Never cut the estimate to pass.
+- TIME FAIL from the sealed rater's calibrated time → the problem is too long by the best measure we
+  have. A shorter version changes the statement, so it needs a new id (reject this one with the command
+  `next` prints, then write the replacement). Never re-run the rating to get a shorter time.
 - SPEC FAIL → audience, flavor, format or difficulty is outside the batch spec. Fix the label if it
   was a slip; if the honest label does not fit, redesign the problem.
 - STATEMENT FAIL → the statement is a double/multiple or nested integral: redesign it as a single integral (the double integral may only appear in the solution).

@@ -6,6 +6,7 @@ Run from the repo root:  .venv/bin/python -m unittest discover -s harness/tests 
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import unittest
 
@@ -221,6 +222,29 @@ class TimeLimitTest(CliCase):
         plan = self.next()
         self.assertEqual(plan["phase"], "fix")
         self.assertIn("over the batch's 300s limit", plan["detail"]["ib-0001"])
+
+    def test_the_raters_calibrated_time_must_fit_the_limit_too(self):
+        self.start(limit="250")
+        p = self.read()
+        p["meta"]["est_time_sec"] = 200
+        self.write(p)
+        self.review("novelty_review")
+        self.review("final_audit")
+        self.rate(t=290)  # within the band around 200 s, but over the 250 s limit (no calibration: raw = calibrated)
+        r = self.ibee("verify", "ib-0001", ok=False)
+        self.assertIn("TIME       FAIL  the sealed rater's calibrated time 290s (raw 290s) is over the batch's 250s", r.stdout)
+        self.assertEqual(self.read()["status"], "draft")
+        plan = self.next()
+        self.assertEqual(plan["phase"], "fix")
+        self.assertIn("a shorter version is a new problem, so reject this one", plan["detail"]["ib-0001"])
+        path = self.db / "tests" / "f.yaml"  # the test side applies the same rule
+        path.write_text(yaml.safe_dump({"title": "F", "style": "live", "time_limit_sec": 250, "problems": ["ib-0001"]}))
+        self.assertIn("rater's calibrated time 290s", self.ibee("render", "f", "--tex-only", ok=False).stderr)
+
+    def test_the_write_step_names_the_raters_time_ceiling(self):
+        (self.tmp / "calibration.json").write_text(json.dumps({"alpha": math.log(2), "beta": 1.0}))  # calibrated = 2 x raw
+        self.ibee("batch-start", "c", "--count", "1", *SPEC)
+        self.assertIn("a problem it times above about 150s raw fails", self.next("c")["action"])
 
     def test_live_test_needs_a_limit_and_every_problem_must_fit_it(self):
         self.write(fixture("ib-0001", 0))

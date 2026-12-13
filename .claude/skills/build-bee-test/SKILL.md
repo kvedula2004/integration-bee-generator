@@ -18,8 +18,8 @@ The phases are: `spec` (write the test file), `select` (fix the problem list), `
 Decide (from the request; defaults from `integral-audience-format` and `integral-timing`, except the
 time limit, which you ask the user for unless they stated it):
 - **time limit per integral** (live rounds, required): the round's limit in seconds, stored as
-  `time_limit_sec`. Every main and backup problem needs `est_time_sec` ≤ it; `test-next`, `test-stats`
-  and `render` refuse anything over it. Select with `query --max-time <limit>`.
+  `time_limit_sec`. Every main and backup problem needs `est_time_sec` ≤ it, and so does the sealed
+  rater's calibrated time; `test-next`, `test-stats` and `render` refuse anything over it. Select with `query --max-time <limit>`.
 - **audience** and **flavor**
 - **format**: `written` (qualifier, numbered list) or `live` (one integral per projected page)
 - **size and time budget**, e.g. MIT-style qualifier 20 problems / 20 min; FAMAT qualifier 20 / 30 min; UK qualifier 30 / 2 h; live rounds: N integrals at a per-integral limit
