@@ -11,7 +11,7 @@ import unittest
 
 import yaml
 
-from support import CliCase, fixture
+from support import SPEC, CliCase, fixture
 
 
 class BatchTest(CliCase):
@@ -22,8 +22,8 @@ class BatchTest(CliCase):
         return yaml.safe_load((self.db / "batches" / f"{name}.yaml").read_text())
 
     def test_batch_runs_to_finish_with_a_replacement(self):
-        self.ibee("batch-start", "b1", "--count", "2", "--max-attempts", "2")
-        self.ibee("batch-start", "b1", "--count", "2", ok=False)  # names are unique
+        self.ibee("batch-start", "b1", "--count", "2", *SPEC, "--max-attempts", "2")
+        self.ibee("batch-start", "b1", "--count", "2", *SPEC, ok=False)  # names are unique
         plan = self.next()
         self.assertEqual(plan["phase"], "write")
         self.assertEqual(plan["commands"], ["ibee new --batch b1"] * 2)
@@ -84,7 +84,7 @@ class BatchTest(CliCase):
         self.assertEqual(self.next()["phase"], "complete")
 
     def test_fix_phase_and_exhausted_slot(self):
-        self.ibee("batch-start", "b2", "--count", "1", "--max-attempts", "1")
+        self.ibee("batch-start", "b2", "--count", "1", *SPEC, "--max-attempts", "1")
         self.ibee("new", "--batch", "b2")
         bad = fixture("ib-0001", 0, author="claude-gen-b2")
         bad["verification"]["answer"] = "46/28"  # wrong answer: the answer check fails
@@ -100,7 +100,7 @@ class BatchTest(CliCase):
         self.assertIn("| 1 | — | exhausted |", self.ibee("batch-finish", "b2").stdout)
 
     def test_edit_after_review_moves_to_a_new_id(self):
-        self.ibee("batch-start", "b3", "--count", "1")
+        self.ibee("batch-start", "b3", "--count", "1", *SPEC)
         self.ibee("new", "--batch", "b3")
         self.write(fixture("ib-0001", 0, author="claude-gen-b3"))
         self.ibee("verify", "ib-0001", ok=False)
@@ -126,7 +126,7 @@ class BatchTest(CliCase):
 
 
     def test_invalid_review_is_a_fix_not_a_verify_loop(self):
-        self.ibee("batch-start", "b4", "--count", "1")
+        self.ibee("batch-start", "b4", "--count", "1", *SPEC)
         self.ibee("new", "--batch", "b4")
         self.write(fixture("ib-0001", 0, author="claude-gen-b4"))
         self.ibee("verify", "ib-0001", ok=False)
@@ -139,6 +139,114 @@ class BatchTest(CliCase):
         plan = self.next("b4")
         self.assertEqual(plan["phase"], "fix")
         self.assertIn("review gate: final_audit.by must differ", plan["detail"]["ib-0001"])
+
+
+class TimeLimitTest(CliCase):
+    """A batch's --time-limit and a live test's time_limit_sec cap every problem's meta.est_time_sec, and the
+    rest of the batch spec (audience, flavor, format, difficulty range) holds each problem to it."""
+
+    def next(self, batch="tl") -> dict:
+        return json.loads(self.ibee("next", batch, "--json").stdout)
+
+    def start(self, limit="300", **over):
+        spec = dict(zip(SPEC[::2], SPEC[1::2]), **{"--time-limit": limit},
+                    **{f"--{k.replace('_', '-')}": v for k, v in over.items()})
+        self.ibee("batch-start", "tl", "--count", "1", *[x for kv in spec.items() for x in kv])
+        self.ibee("new", "--batch", "tl")
+        self.write(fixture("ib-0001", 0, author="claude-gen-tl", batch="tl"))  # est 20 s, D1, college/practice
+
+    def test_batch_start_needs_an_explicit_spec(self):
+        r = self.ibee("batch-start", "x", "--count", "1", ok=False)
+        for flag in ("--audience", "--flavor", "--format", "--time-limit", "--min-diff", "--max-diff"):
+            self.assertIn(flag, r.stderr)
+        spec = list(SPEC)
+        spec[spec.index("--time-limit") + 1] = "5"
+        self.assertIn("--time-limit is the round's limit", self.ibee("batch-start", "x", "--count", "1", *spec, ok=False).stderr)
+        spec[spec.index("--time-limit") + 1] = "300"
+        spec[spec.index("--min-diff") + 1] = "6"
+        self.assertIn("1 <= min <= max <= 10", self.ibee("batch-start", "x", "--count", "1", *spec, ok=False).stderr)
+        spec[spec.index("--min-diff") + 1] = "1"
+        spec[spec.index("--flavor") + 1] = "mit-ish"
+        self.ibee("batch-start", "x", "--count", "1", *spec, ok=False)  # flavor must be a known style
+        spec[spec.index("--flavor") + 1] = "mit"
+        out = self.ibee("batch-start", "x", "--count", "1", *spec).stdout
+        self.assertIn("est_time_sec <= 300s per integral", out)
+        spec_saved = yaml.safe_load((self.db / "batches" / "x.yaml").read_text())["spec"]
+        self.assertEqual((spec_saved["time_limit_sec"], spec_saved["min_diff"], spec_saved["max_diff"]), (300, 1, 5))
+
+    def test_over_the_limit_is_a_fix_before_any_review(self):
+        self.start(limit="15")
+        r = self.ibee("verify", "ib-0001", ok=False)
+        self.assertIn("TIME       FAIL  meta.est_time_sec 20s is over the batch's 15s limit per integral", r.stdout)
+        plan = self.next()
+        self.assertEqual(plan["phase"], "fix")
+        self.assertIn("TIME FAIL: meta.est_time_sec 20s is over the batch's 15s limit", plan["detail"]["ib-0001"])
+        p = self.read()
+        p["meta"]["est_time_sec"] = 15  # e.g. after making the problem shorter
+        self.write(p)
+        self.ibee("verify", "ib-0001", ok=False)  # reviews still missing
+        self.assertIn("TIME       PASS", self.ibee("verify", "ib-0001", ok=False).stdout)
+        self.assertEqual(self.next()["phase"], "review-1")
+
+    def test_metadata_outside_the_spec_is_a_fix(self):
+        self.start(audience="high-school", min_diff="2")
+        self.ibee("verify", "ib-0001", ok=False)
+        why = self.next()["detail"]["ib-0001"]
+        self.assertIn("SPEC FAIL: meta.audience is 'college'; the batch asks for 'high-school'", why)
+        self.assertIn("SPEC FAIL: meta.difficulty 1 is outside the batch's D2-5", why)
+
+    def test_verify_never_promotes_a_problem_over_its_batch_limit(self):
+        self.start(limit="300")
+        self.review("novelty_review")
+        self.review("final_audit")
+        self.rate()
+        p = self.read()
+        p["meta"]["est_time_sec"] = 400  # raised after review, e.g. toward a rater's longer estimate
+        self.write(p)
+        r = self.ibee("verify", "ib-0001", ok=False)
+        self.assertIn("TIME       FAIL", r.stdout)
+        self.assertEqual(self.read()["status"], "draft")
+        self.assertEqual(self.next()["phase"], "fix")
+        p["meta"]["est_time_sec"] = 20
+        self.write(p)
+        self.ibee("verify", "ib-0001")
+        self.assertEqual(self.read()["status"], "verified")
+        p = self.read()
+        p["meta"]["est_time_sec"] = 400  # an edit after promotion sends it back to fix as well
+        self.write(p)
+        plan = self.next()
+        self.assertEqual(plan["phase"], "fix")
+        self.assertIn("over the batch's 300s limit", plan["detail"]["ib-0001"])
+
+    def test_live_test_needs_a_limit_and_every_problem_must_fit_it(self):
+        self.write(fixture("ib-0001", 0))
+        self.review("novelty_review")
+        self.review("final_audit")
+        self.rate()
+        self.ibee("verify", "ib-0001")
+        test = {"title": "F", "style": "live", "problems": ["ib-0001"]}
+        path = self.db / "tests" / "f.yaml"
+        path.write_text(yaml.safe_dump(test))
+        out = self.ibee("test-next", "f").stdout
+        self.assertIn("next: spec", out)
+        self.assertIn("a live test needs time_limit_sec", out)
+        self.assertIn("a live test needs time_limit_sec", self.ibee("render", "f", ok=False).stderr)
+        path.write_text(yaml.safe_dump({**test, "time_limit_sec": 15}))
+        out = self.ibee("test-next", "f").stdout
+        self.assertIn("next: select", out)
+        self.assertIn("ib-0001: meta.est_time_sec 20s is over the round's 15s limit per integral", out)
+        self.assertIn("not ready  ib-0001", self.ibee("test-stats", "f").stdout)
+        self.assertIn("over the round's 15s limit", self.ibee("render", "f", ok=False).stderr)
+        path.write_text(yaml.safe_dump({**test, "time_limit_sec": 300}))
+        self.assertIn("next: render", self.ibee("test-next", "f").stdout)
+        self.assertIn("limit 300s per integral, longest est 20s", self.ibee("test-stats", "f").stdout)
+        self.ibee("render", "f", "--tex-only")
+        tex = (self.tmp / "out" / "f" / "f.tex").read_text()
+        self.assertIn("time limit 5:00", tex)  # slides show the round's limit, never the estimate
+        self.assertNotIn("suggested time", tex)
+        written = self.db / "tests" / "w.yaml"
+        written.write_text(yaml.safe_dump({"title": "W", "style": "written", "problems": ["ib-0001"]}))
+        self.assertIn("next: render", self.ibee("test-next", "w").stdout)  # written tests need no per-integral limit
 
 
 class TestNextTest(CliCase):

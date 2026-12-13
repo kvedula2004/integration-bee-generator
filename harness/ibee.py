@@ -40,7 +40,8 @@ Commands
   lint [ID ...]            check that problem files follow the schema
   stamp-legacy [ID ...]    one-time: give reviews written before content hashes existed today's hash
 
-Gates (code, not prompts): only review-run writes reviews, each from its own sealed session with a
+Gates (code, not prompts): a batch's --time-limit and a live test's time_limit_sec cap every problem's
+meta.est_time_sec (verify, next, test-next, test-stats and render enforce it); only review-run writes reviews, each from its own sealed session with a
 recorded blind answer (older reviews carry legacy: true); a review vouches for a content hash of the
 statement/answer, so editing either voids it; final_audit can only follow a current novel novelty_review; `verified` comes only
 from verify and `used` only from render --mark-used; render and test-stats accept only ready problems
@@ -84,6 +85,7 @@ ID_RE = re.compile(r"^ib-(\d{4,})$")
 
 AUDIENCES = {"high-school", "college", "open"}
 FORMATS = {"written-qualifier", "live-early", "live-middle", "live-final", "tiebreaker", "practice"}
+FLAVORS = {"mit", "uk", "famat", "hs-contest", "college-generic", "kaizo", "classic"}
 STATUSES = {"draft", "verified", "approved", "rejected", "used"}
 READY_STATUSES = ("verified", "approved", "used")  # the only statuses a test may use
 # What a review vouches for: changing any of these voids both reviews (see content_hash).
@@ -631,6 +633,9 @@ def run_checks(p: dict) -> dict:
         nov["status"] = "warn-justified"
     p["checks"] = {"statement": {"status": "fail" if shape else "pass", "reasons": shape},
                    "elementary": {"status": est, "reasons": reasons}, "novelty": nov,
+                   "time": {"status": "fail" if (tr := batch_time_reasons(p)) else
+                            ("pass" if batch_time_limit(p) is not None else "no-limit"), "reasons": tr},
+                   "spec": {"status": "fail" if (sr := batch_spec_reasons(p)) else "pass", "reasons": sr},
                    "review": review_ok(p)[1], "rating": rating_ok(p)[1], "checked": dt.date.today().isoformat()}
     return p["checks"]
 
@@ -733,7 +738,8 @@ def checks_ok(p: dict) -> bool:
     return (not multiple_integral_reasons(p.get("statement"))  # recomputed: a stored pass can go stale
             and (c.get("elementary") or {}).get("status") == "pass"
             and (c.get("novelty") or {}).get("status") in ("pass", "warn-justified")
-            and review_ok(p)[0] and rating_ok(p)[0])
+            and review_ok(p)[0] and rating_ok(p)[0]
+            and not batch_time_reasons(p) and not batch_spec_reasons(p))
 
 
 def _print_checks(pid: str, c: dict) -> None:
@@ -741,6 +747,11 @@ def _print_checks(pid: str, c: dict) -> None:
     print(f"{pid:10} STATEMENT  {s['status'].upper()}" + (f"  {'; '.join(s['reasons'])}" if s["reasons"] else ""))
     print(f"{pid:10} ELEMENTARY {e['status'].upper()}" + (f"  {'; '.join(e['reasons'])}" if e["reasons"] else ""))
     print(f"{pid:10} NOVELTY    {n['status'].upper()}")
+    tm = c.get("time") or {"status": "no-limit", "reasons": []}
+    print(f"{pid:10} TIME       {tm['status'].upper()}" + (f"  {'; '.join(tm['reasons'])}" if tm["reasons"] else "")
+          + ("  (no batch time limit)" if tm["status"] == "no-limit" else ""))
+    sp = c.get("spec") or {"status": "pass", "reasons": []}
+    print(f"{pid:10} SPEC       {sp['status'].upper()}" + (f"  {'; '.join(sp['reasons'])}" if sp["reasons"] else ""))
     rv = c.get("review", "")
     print(f"{pid:10} REVIEW     {'PASS' if rv == 'ok' else 'MISSING/FAIL  ' + rv}")
     rt = c.get("rating", "")
@@ -978,7 +989,11 @@ def cmd_test_stats(args):
     known = [s for s in scores if isinstance(s, int)]
     primary = Counter((m.get("techniques") or ["?"])[0] for m in metas)
     print(f"{tpath.stem}: {n} problems")
-    print(f"  time       {time_sec}s total")
+    lim = _limit(t.get("time_limit_sec"))
+    print(f"  time       {time_sec}s total" + (f"; limit {lim:g}s per integral, longest est "
+                                               f"{max((m.get('est_time_sec') or 0) for m in metas)}s" if lim else ""))
+    if err := test_limit_error(t):
+        print(f"  limit      {err}")
     print(f"  difficulty mean {sum(m.get('difficulty') or 0 for m in metas) / max(n, 1):.2f}")
     print(f"  novelty    mean {sum(known) / max(len(known), 1):.2f} over {len(known)} scored (target >= {NOVELTY_TARGET})")
     print(f"  shock >= 4 {sum((m.get('shock_factor') or 0) >= 4 for m in metas)}")
@@ -995,7 +1010,7 @@ def cmd_test_stats(args):
         s_scores = [s for s in ((p.get("final_audit") or {}).get("novelty_score") for p in sps) if isinstance(s, int)]
         print(f"  spares     {len(sps)} ({sum((p.get('meta') or {}).get('est_time_sec') or 0 for p in sps)}s, "
               f"novelty mean {sum(s_scores) / max(len(s_scores), 1):.2f} over {len(s_scores)} scored)")
-    bad = [(p.get("id"), ready_reasons(p)) for p in ps + sps]
+    bad = [(p.get("id"), ready_reasons(p) + test_time_reasons(t, p)) for p in ps + sps]
     bad = [(pid, why) for pid, why in bad if why]
     print(f"  not ready  {', '.join(pid for pid, _ in bad) if bad else 'none'}  (problems and spares)")
     for pid, why in bad:
@@ -1181,8 +1196,63 @@ def machine_reasons(p: dict) -> list[str]:
         out.append("NOVELTY BLOCK: " + "; ".join(n.get("blocks") or []))
     elif n.get("status") not in ("pass", "warn-justified"):
         out.append("NOVELTY WARN: read each match; add a novelty_note if none is an exact match")
+    out += [f"TIME FAIL: {r}: make the problem shorter, or re-time it honestly with integral-timing; never lower "
+            "the estimate just to pass" for r in batch_time_reasons(p)]
+    out += [f"SPEC FAIL: {r}: fit the problem to the batch spec (redesign it if the honest labels do not fit)"
+            for r in batch_spec_reasons(p)]
     out += [f"lint: {e}" for e in lint_problem(p)]
     return out
+
+
+def _batch_spec(p: dict) -> dict:
+    """The spec of the batch that created p ({} without one)."""
+    name = str(p.get("batch") or "")
+    if not BATCH_RE.match(name) or not batch_path(name).exists():
+        return {}
+    return load(batch_path(name)).get("spec") or {}
+
+
+def batch_time_limit(p: dict) -> float | None:
+    """The per-integral time limit (seconds) of the batch that created p; None without a batch or a limit."""
+    return _limit(_batch_spec(p).get("time_limit_sec"))
+
+
+def batch_spec_reasons(p: dict) -> list[str]:
+    """Where p's metadata leaves its batch's spec: audience, flavor, format, difficulty range (empty when it fits).
+    A spec field that is not set (older batches) is not checked."""
+    spec, m, out = _batch_spec(p), p.get("meta") or {}, []
+    if spec.get("audience") and m.get("audience") != spec["audience"]:
+        out.append(f"meta.audience is {m.get('audience')!r}; the batch asks for {spec['audience']!r}")
+    for k in ("flavor", "format"):
+        if spec.get(k) and spec[k] not in (m.get(k) or []):
+            out.append(f"meta.{k} {list(m.get(k) or [])} does not include the batch's {spec[k]!r}")
+    d, lo, hi = m.get("difficulty"), spec.get("min_diff"), spec.get("max_diff")
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+    if num(d) and ((num(lo) and d < lo) or (num(hi) and d > hi)):
+        rng = f"{lo:g}" if num(lo) else "?"
+        rng += f"-{hi:g}" if num(hi) else "+"
+        out.append(f"meta.difficulty {d:g} is outside the batch's D{rng}")
+    return out
+
+
+def _limit(x) -> float | None:
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 else None
+
+
+def time_limit_reasons(p: dict, limit: float | None, whose: str) -> list[str]:
+    """Why p does not fit a per-integral time limit (empty when it does, or when there is no limit)."""
+    if limit is None:
+        return []
+    est = (p.get("meta") or {}).get("est_time_sec")
+    if not isinstance(est, (int, float)) or isinstance(est, bool):
+        return [f"meta.est_time_sec is missing, so it cannot be checked against {whose} {limit:g}s limit"]
+    if est > limit:
+        return [f"meta.est_time_sec {est:g}s is over {whose} {limit:g}s limit per integral"]
+    return []
+
+
+def batch_time_reasons(p: dict) -> list[str]:
+    return time_limit_reasons(p, batch_time_limit(p), "the batch's")
 
 
 def problem_state(pid: str) -> tuple[str, str]:
@@ -1204,6 +1274,8 @@ def problem_state(pid: str) -> tuple[str, str]:
         return "to-reject", f"{name} by {b.get('by')}: {b.get('verdict')}"
     if p.get("status") in READY_STATUSES:
         why = ready_reasons(p)
+        if over := batch_time_reasons(p) + batch_spec_reasons(p):
+            return "needs-fix", "outside the batch spec: " + "; ".join(over) + " (then run verify)"
         if not why:
             return "done", ""
         if review_ok(p)[0] and (step := _rating_step(p, pid)):  # e.g. verified before the rating gate
@@ -1330,7 +1402,12 @@ def cmd_batch_start(args):
         sys.exit(f"batch {args.name} already exists; continue it with `ibee next {args.name}`")
     if not 1 <= args.count <= 50:
         sys.exit("--count must be 1-50")
+    if not 10 <= args.time_limit <= 3600:
+        sys.exit("--time-limit is the round's limit per integral in seconds (10-3600), e.g. 300 for a 5-minute final")
+    if not 1 <= args.min_diff <= args.max_diff <= 10:
+        sys.exit("--min-diff and --max-diff must satisfy 1 <= min <= max <= 10")
     spec = {"count": args.count, "audience": args.audience, "flavor": args.flavor, "format": args.format,
+            "time_limit_sec": args.time_limit,
             "min_diff": args.min_diff, "max_diff": args.max_diff, "min_shock": args.min_shock,
             "techniques": args.technique or [], "notes": args.notes or ""}
     b = {"name": args.name, "created": dt.datetime.now().isoformat(timespec="seconds"),
@@ -1338,7 +1415,8 @@ def cmd_batch_start(args):
          "spec": spec, "max_attempts": args.max_attempts, "slots": [], "rejections": [], "finished": None}
     BATCHES.mkdir(parents=True, exist_ok=True)
     save(path, b)
-    print(f"started batch {args.name}: {args.count} x {args.audience}/{args.flavor}/{args.format or 'any format'}; "
+    print(f"started batch {args.name}: {args.count} x {args.audience}/{args.flavor}/{args.format}, "
+          f"D{args.min_diff:g}-{args.max_diff:g}, est_time_sec <= {args.time_limit}s per integral; "
           f"next: `ibee next {args.name}`")
 
 
@@ -1386,7 +1464,8 @@ def supersede(pid: str, b: dict | None) -> tuple[str, str]:
         b = {"name": name, "created": dt.datetime.now().isoformat(timespec="seconds"),
              "author": p.get("author") or "claude", "author_session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
              "spec": {"count": 1, "audience": m.get("audience"), "flavor": (m.get("flavor") or [None])[0],
-                      "format": (m.get("format") or [None])[0], "min_diff": None, "max_diff": None,
+                      "format": (m.get("format") or [None])[0], "time_limit_sec": batch_time_limit(p),
+                      "min_diff": None, "max_diff": None,
                       "min_shock": None, "techniques": [], "notes": f"revision of {pid}"},
              "max_attempts": DEFAULT_MAX_ATTEMPTS, "slots": [[new]], "rejections": [], "finished": None}
         BATCHES.mkdir(parents=True, exist_ok=True)
@@ -1481,8 +1560,9 @@ def cmd_batch_finish(args):
     if plan["phase"] != "finish":
         sys.exit(f"batch {args.batch} is not ready to finish: next step is {plan['phase']} (`ibee next {args.batch}`)")
     cmd_index(None)
+    lim = _limit(b["spec"].get("time_limit_sec"))
     print(f"\n## Batch {b['name']} ({b['spec']['count']} x {b['spec']['audience']}/{b['spec']['flavor']}"
-          f"/{b['spec']['format'] or 'any'})\n")
+          f"/{b['spec']['format'] or 'any'}" + (f", <= {lim:g}s per integral" if lim else "") + ")\n")
     print("| slot | id | status | statement | D | time | shock | novelty (review/audit) | techniques | answer check |")
     print("|---|---|---|---|---|---|---|---|---|---|")
     for i, slot, pid, st, why in slot_states(b):
@@ -1507,9 +1587,24 @@ def cmd_batch_finish(args):
 
 
 # -- test generation: `test-next` reads the database and tests_out/, and writes nothing
+def test_limit_error(t: dict) -> str | None:
+    """Why the test file's time limit is unusable (None when it is fine). A live test must state its round's
+    limit per integral; any test that states one is held to it."""
+    lim = t.get("time_limit_sec")
+    if lim is None:
+        return ("a live test needs time_limit_sec: the round's limit per integral in seconds (e.g. 300 for a "
+                "5-minute final)") if t.get("style", "written") == "live" else None
+    return None if _limit(lim) else f"time_limit_sec must be a positive number of seconds, not {lim!r}"
+
+
+def test_time_reasons(t: dict, p: dict) -> list[str]:
+    """Why p does not fit the test's per-integral time limit (empty when it does or there is none)."""
+    return time_limit_reasons(p, _limit(t.get("time_limit_sec")), "the round's")
+
+
 def render_fingerprint(t: dict, ps: list[dict]) -> str:
     """What a rendered PDF depends on; status changes such as mark-used are deliberately left out."""
-    keys = ("title", "subtitle", "style", "problems", "spares")
+    keys = ("title", "subtitle", "style", "time_limit_sec", "problems", "spares")
     core = {"test": {k: t.get(k) for k in keys},
             "problems": [{k: p.get(k) for k in ("id", "kind", "statement", "answer", "solution", "choices",
                                                  "correct_choice", "meta")} for p in ps]}
@@ -1532,6 +1627,8 @@ def cmd_test_next(args):
     missing = [k for k in ("title", "style", "problems") if not t.get(k)]
     if missing:
         return say("spec", f"The test file lacks {', '.join(missing)}.")
+    if err := test_limit_error(t):
+        return say("spec", f"Fix the test file: {err}. Ask the user for the limit if they have not given it.")
     ids, spares = list(t["problems"]), list(t.get("spares") or [])
     dupes = sorted({i for i in ids + spares if (ids + spares).count(i) > 1})
     absent = [i for i in ids + spares if not (PROBLEMS / f"{i}.yaml").exists()]
@@ -1540,7 +1637,7 @@ def cmd_test_next(args):
                    + [f"not in the database: {i}" for i in absent])
     ps = [load(PROBLEMS / f"{i}.yaml") for i in ids]
     sps = [load(PROBLEMS / f"{i}.yaml") for i in spares]
-    blocked = [(p["id"], ready_reasons(p)) for p in ps + sps]
+    blocked = [(p["id"], ready_reasons(p) + test_time_reasons(t, p)) for p in ps + sps]
     blocked = [(i, why) for i, why in blocked if why]
     if blocked:
         return say("select", "Replace these in the test file with ready problems (never repair a problem here).",
@@ -2424,13 +2521,15 @@ def _key_item(p: dict, solutions: bool, meta: bool) -> str:
     return f"\\item $\\displaystyle {stmt} = \\boxed{{{str(p['answer']).strip()}}}{plus_c}$\n\n{tags}{sol}"
 
 
-def _live_slide(label: str, p: dict) -> str:
-    return f"\\liveproblem{{{label}}}{{{str(p['statement']).strip()}}}{{{(p.get('meta') or {}).get('est_time_sec', '')}}}"
+def _live_slide(label: str, p: dict, limit: float | None = None) -> str:
+    """One projected slide. The corner shows the round's time limit (never the problem's estimate)."""
+    corner = f"time limit {int(limit) // 60}:{int(limit) % 60:02d}" if limit else ""
+    return f"\\liveproblem{{{label}}}{{{str(p['statement']).strip()}}}{{{corner}}}"
 
 
 def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str = "",
            solutions: bool = True, meta: bool = True, compile_pdf: bool = True,
-           folder: str | None = None, spares: list[dict] | None = None) -> Path:
+           folder: str | None = None, spares: list[dict] | None = None, time_limit: float | None = None) -> Path:
     """Render into tests_out/<folder>/ (one folder per test; folder defaults to out_stem).
 
     Live decks put `spares` after the main problems as Backup 1, 2, ... slides, with their own key
@@ -2441,7 +2540,7 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
     probs, keys = [], []
     for i, p in enumerate(ps, 1):
         if style == "live":
-            probs.append(_live_slide(f"Problem {i}", p))
+            probs.append(_live_slide(f"Problem {i}", p, time_limit))
         else:
             item = f"\\item $\\displaystyle {str(p['statement']).strip()}$"
             if p.get("choices"):  # multiple choice (FAMAT/MAΘ style): LaTeX math strings, rendered (A)...
@@ -2452,7 +2551,7 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
     spare_key = ""
     if spares:
         probs.append("\\backupdivider")
-        probs += [_live_slide(f"Backup {j}", p) for j, p in enumerate(spares, 1)]
+        probs += [_live_slide(f"Backup {j}", p, time_limit) for j, p in enumerate(spares, 1)]
         spare_key = ("\\medskip\n{\\large\\bfseries Backup problems}\n"
                      "\\begin{enumerate}[label=\\textbf{B\\arabic*.}, itemsep=10pt]\n"
                      + "\n\n".join(_key_item(p, solutions, meta) for p in spares) + "\n\\end{enumerate}")
@@ -2535,6 +2634,8 @@ def cmd_render(args):
         subtitle = t.get("subtitle", "")
         stem = tpath.stem + ("" if style == t.get("style", "written") else f"-{style}")
         folder = tpath.stem
+        if err := test_limit_error(t):
+            sys.exit(f"refusing to render {tpath.stem}: {err}")
         spare_ids = list(t.get("spares") or [])
         if spare_ids and style != "live":
             print(f"note: {len(spare_ids)} spares are rendered only in live decks; not included here", file=sys.stderr)
@@ -2544,18 +2645,20 @@ def cmd_render(args):
         stem = args.out or "adhoc"
         folder = stem
         spare_ids = []
+        t = {"time_limit_sec": args.time_limit} if args.time_limit else {}
     ps = [load(problem_path(i)) for i in ids]
     sps = [load(problem_path(i)) for i in spare_ids]
-    failing = [(p["id"], ready_reasons(p)) for p in ps + sps]
+    failing = [(p["id"], ready_reasons(p) + test_time_reasons(t, p)) for p in ps + sps]
     failing = [(pid, why) for pid, why in failing if why]
     if failing and not args.force:
-        sys.exit("refusing to render; these have not cleared question creation (see generate-integrals):\n  "
+        sys.exit("refusing to render; these are not ready or are over the round's time limit:\n  "
                  + "\n  ".join(f"{pid}: {'; '.join(why)}" for pid, why in failing))
     if failing:
         print(f"warning: --force renders problems that are not ready: {', '.join(pid for pid, _ in failing)}",
               file=sys.stderr)
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
-                 meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder, spares=sps)
+                 meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder, spares=sps,
+                 time_limit=_limit(t.get("time_limit_sec")))
     if args.test and not args.tex_only and not failing:  # lets `test-next` tell a fresh PDF from a stale one
         (OUT / folder / f"{stem}.manifest.json").write_text(json.dumps(
             {"fingerprint": render_fingerprint(t, ps + sps), "rendered": dt.datetime.now().isoformat(timespec="seconds")}))
@@ -2582,11 +2685,13 @@ def main(argv=None):
     s = sub.add_parser("batch-start")
     s.add_argument("name")
     s.add_argument("--count", type=int, required=True)
-    s.add_argument("--audience", choices=sorted(AUDIENCES), default="college")
-    s.add_argument("--flavor", default="college-generic")
-    s.add_argument("--format", choices=sorted(FORMATS))
-    s.add_argument("--min-diff", type=float)
-    s.add_argument("--max-diff", type=float)
+    s.add_argument("--audience", choices=sorted(AUDIENCES), required=True)
+    s.add_argument("--flavor", choices=sorted(FLAVORS), required=True, help="style")
+    s.add_argument("--format", choices=sorted(FORMATS), required=True, help="round")
+    s.add_argument("--time-limit", type=int, required=True,
+                   help="the round's limit per integral in seconds; every problem needs est_time_sec <= it")
+    s.add_argument("--min-diff", type=float, required=True)
+    s.add_argument("--max-diff", type=float, required=True)
     s.add_argument("--min-shock", type=int)
     s.add_argument("--technique", action="append")
     s.add_argument("--notes")
@@ -2704,6 +2809,8 @@ def main(argv=None):
     s.add_argument("--out")
     s.add_argument("--style", choices=["written", "live", "calibration"])
     s.add_argument("--no-solutions", action="store_true", help="answer key only, no worked solutions")
+    s.add_argument("--time-limit", type=int, help="with --ids: the round's limit per integral (seconds), checked "
+                   "and shown on live slides; a test file sets time_limit_sec instead")
     s.add_argument("--no-meta", action="store_true", help="hide metadata lines in the key")
     s.add_argument("--tex-only", action="store_true")
     s.add_argument("--mark-used", action="store_true")

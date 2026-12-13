@@ -7,7 +7,7 @@ import math
 
 import yaml
 
-from support import CliCase, fixture
+from support import SPEC, CliCase, fixture
 
 
 class RaterTest(CliCase):
@@ -92,7 +92,7 @@ class RaterTest(CliCase):
         self.assertIn("difficulty ratings: 1 (0 current and clean)", self.ibee("review-stats").stdout)
 
     def test_batch_mode_rates_every_reviewed_problem(self):
-        self.ibee("batch-start", "b", "--count", "2")
+        self.ibee("batch-start", "b", "--count", "2", *SPEC)
         (self.db / "ib-0001.yaml").unlink()
         for variant in (0, 1):
             pid = self.ibee("new", "--batch", "b").stdout.split("reserved ")[1].split()[0]
@@ -114,7 +114,7 @@ class RatingGateTest(CliCase):
 
     def setUp(self):
         super().setUp()
-        self.ibee("batch-start", "g", "--count", "1")
+        self.ibee("batch-start", "g", "--count", "1", *SPEC)
         self.ibee("new", "--batch", "g")
         self.write(fixture("ib-0001", 0, author="claude-gen-g", batch="g"))
         (self.db / "tests" / "t.yaml").write_text(yaml.safe_dump(
