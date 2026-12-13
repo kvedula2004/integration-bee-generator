@@ -236,7 +236,7 @@ class TimeLimitTest(CliCase):
         self.assertEqual(self.read()["status"], "draft")
         plan = self.next()
         self.assertEqual(plan["phase"], "fix")
-        self.assertIn("make the problem shorter or replace it", plan["detail"]["ib-0001"])
+        self.assertIn("a shorter version is a new problem, so reject this one", plan["detail"]["ib-0001"])
         path = self.db / "tests" / "f.yaml"  # the test side applies the same rule
         path.write_text(yaml.safe_dump({"title": "F", "style": "live", "time_limit_sec": 250, "problems": ["ib-0001"]}))
         self.assertIn("rater's calibrated time 290s", self.ibee("render", "f", "--tex-only", ok=False).stderr)

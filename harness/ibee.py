@@ -1237,8 +1237,10 @@ def machine_reasons(p: dict) -> list[str]:
         out.append("NOVELTY BLOCK: " + "; ".join(n.get("blocks") or []))
     elif n.get("status") not in ("pass", "warn-justified"):
         out.append("NOVELTY WARN: read each match; add a novelty_note if none is an exact match")
-    out += [f"TIME FAIL: {r}: make the problem shorter, or re-time it honestly with integral-timing; never lower "
-            "the estimate just to pass" for r in batch_time_reasons(p)]
+    out += [f"TIME FAIL: {r}: " + ("the problem is too long; a shorter version is a new problem, so reject this one "
+                                  "and write the replacement; never re-run the rating" if "sealed rater" in r else
+                                  "make the problem shorter, or re-time it honestly with integral-timing; never lower "
+                                  "the estimate just to pass") for r in batch_time_reasons(p)]
     out += [f"SPEC FAIL: {r}: fit the problem to the batch spec (redesign it if the honest labels do not fit)"
             for r in batch_spec_reasons(p)]
     out += [f"lint: {e}" for e in lint_problem(p)]
@@ -1291,7 +1293,7 @@ def time_limit_reasons(p: dict, limit: float | None, whose: str) -> list[str]:
     t = rater_time(p)
     if t is not None and t > limit:
         out.append(f"the sealed rater's calibrated time {t:.0f}s (raw {p['difficulty_review']['est_time_sec']:g}s) is "
-                   f"over {whose} {limit:g}s limit per integral: make the problem shorter or replace it")
+                   f"over {whose} {limit:g}s limit per integral")
     return out
 
 
