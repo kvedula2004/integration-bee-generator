@@ -1392,13 +1392,13 @@ def batch_plan(b: dict) -> dict:
     if unreserved or reopen or ids("unwritten"):
         n = unreserved + len(reopen)
         todo = ids("unwritten")
-        action = []
-        if n:
-            action.append(f"Reserve {n} new id(s): run `ibee new --batch {name}` once per problem; it prints the id and a skeleton.")
-        action.append("Write problems/<id>.yaml for every reserved id that has no file yet"
-                      + (f" ({', '.join(todo)})" if todo else "") + ", following generate-integrals → Write. "
-                      "Then run `ibee next` again.")
-        return plan("write", todo, " ".join(action), [f"ibee new --batch {name}"] * n)
+        if todo:  # finish the reserved problem before reserving another
+            return plan("write", todo, f"Write problems/{todo[0]}.yaml (generate-integrals → Write), then run "
+                        f"`ibee verify {todo[0]}` and `ibee lint {todo[0]}` and fix any machine failure before the "
+                        f"next problem. Then run `ibee next` again.", [])
+        return plan("write", [], f"{n} problem(s) to write, one at a time (generate-integrals → Write): reserve one id "
+                    f"with `ibee new --batch {name}` (it prints the id and a skeleton), write it, run `ibee verify <id>` "
+                    "and `ibee lint <id>`, then run `ibee next` again.", [f"ibee new --batch {name}"])
     if todo := ids("needs-verify"):
         return plan("verify", todo, "Run the machine checks.", [f"ibee verify {' '.join(todo)}", f"ibee lint {' '.join(todo)}"])
     if todo := ids("needs-fix", "review-stuck"):
@@ -1698,9 +1698,20 @@ def cmd_test_next(args):
                    [f"$ .venv/bin/python harness/ibee.py render {name}"] + notes)
     if all(p.get("status") == "used" and name in (p.get("used_in") or []) for p in ps):
         return say("complete", "Rendered and marked used. Nothing left to do.")
-    return say("inspect", f"Inspect tests_out/{name}/{name}.pdf page by page (pdftoppm -r 60) for overfull formulas, "
-               "then report to the user without answers. Only after the user confirms the test will run: "
-               f"`ibee render {name} --mark-used`.", notes)
+    layout = OUT / name / f"{name}.layout.json"
+    boxes = json.loads(layout.read_text()).get("overfull", []) if layout.exists() else None
+    if boxes is None:
+        look = "Inspect the PDF page by page (pdftoppm -r 60) for formulas that run off the page"
+    elif boxes:
+        look = ("LaTeX reported formulas running off the page at: "
+                + "; ".join(f"{b['where']} ({b['pt']:g}pt)" for b in boxes)
+                + ". View those pages (pdftoppm -r 60 -f N -l N) and include each overflow in the report; never edit a "
+                "problem here")
+    else:
+        look = ("LaTeX reported nothing running off the page; view only the first and last pages "
+                "(pdftoppm -r 60 -f N -l N) to confirm the layout")
+    return say("inspect", f"{look} in tests_out/{name}/{name}.pdf, then report to the user without answers. Only "
+               f"after the user confirms the test will run: `ibee render {name} --mark-used`.", notes)
 
 
 # -- feedback: `next --feedback` lists what the integral-feedback workflow still has to do
@@ -1954,9 +1965,10 @@ def sandbox_dir() -> Path:
     return Path(os.environ.get("IBEE_SANDBOX") or Path(tempfile.gettempdir()) / "ibee-review-sandbox")
 
 
-def build_sandbox(p: dict) -> Path:
-    """The reviewer's whole world: public reference material, other statements, and Python. No answers."""
-    box = sandbox_dir()
+def build_sandbox(p: dict, sid: str) -> Path:
+    """The reviewer's whole world: public reference material, other statements, and Python. No answers.
+    Each session gets its own folder under sandbox_dir(), so sessions can run side by side."""
+    box = sandbox_dir() / sid
     shutil.rmtree(box, ignore_errors=True)
     box.mkdir(parents=True)
     shutil.copytree(ROOT / "research", box / "research")
@@ -1974,11 +1986,18 @@ def build_sandbox(p: dict) -> Path:
     return box
 
 
+SESSION_COMMAND_LIMIT_MS = 120_000  # longest Bash command a sealed session may run
+
+
 def _child_env() -> dict:
-    """Claude Code login only: no API key, nothing tying the child to this session, no database paths."""
+    """Claude Code login only: no API key, nothing tying the child to this session, no database paths.
+    A Bash command is killed at SESSION_COMMAND_LIMIT_MS and never moved to the background: a backgrounded
+    check kept a 2026-12-12 review session running about 10 minutes after its verdict."""
     drop = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE")
-    return {k: w for k, w in os.environ.items()
-            if k not in drop and not k.startswith("CLAUDE_CODE_") and not k.startswith("IBEE_")}
+    env = {k: w for k, w in os.environ.items()
+           if k not in drop and not k.startswith("CLAUDE_CODE_") and not k.startswith("IBEE_")}
+    return {**env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+            "BASH_DEFAULT_TIMEOUT_MS": str(SESSION_COMMAND_LIMIT_MS), "BASH_MAX_TIMEOUT_MS": str(SESSION_COMMAND_LIMIT_MS)}
 
 
 def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effort: str,
@@ -2071,6 +2090,13 @@ def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
     return voids, info
 
 
+def session_cost(info1: dict, info2: dict) -> float:
+    """The session's cost. The CLI's total_cost_usd after `--resume` already includes the earlier phase, so the
+    reveal phase's figure is the whole session's (reviews before 2026-12-12 summed both and overstated it)."""
+    c1, c2 = info1["cost_usd_estimate"] or 0, info2["cost_usd_estimate"] or 0
+    return round(c2 if c2 >= c1 else c1 + c2, 4)
+
+
 def _check_output(out, schema: dict) -> list[str]:
     if not isinstance(out, dict):
         return ["no structured output"]
@@ -2131,7 +2157,7 @@ def review_one(pid: str, block: str, args) -> str:
             print(f"{pid}: {block} {outcome.upper()}: {'; '.join(reasons)}", file=sys.stderr)
         return outcome
 
-    box = build_sandbox(p)
+    box = build_sandbox(p, sid)
     logs = []
     try:
         ev1 = run_session(box, sid, blind_packet(p), BLIND_SCHEMA, brief, args.effort, False, args.timeout_min)
@@ -2184,7 +2210,7 @@ def review_one(pid: str, block: str, args) -> str:
                            "blind_vs_stored": out["blind_vs_stored"], "audit": "clean",
                            "denied_tools": info1["denied"] + info2["denied"],
                            "turns": (info1["turns"] or 0) + (info2["turns"] or 0),
-                           "cost_usd_estimate": round((info1["cost_usd_estimate"] or 0) + (info2["cost_usd_estimate"] or 0), 4),
+                           "cost_usd_estimate": session_cost(info1, info2),
                            "duration_sec": round(time.monotonic() - start)}}
     p.setdefault("review_attempts", []).append({**attempt, "outcome": "written"})
     save(path, p)
@@ -2201,8 +2227,8 @@ CALIBRATION_FILE = Path(os.environ.get("IBEE_CALIBRATION")  # fitted correction 
                         or ROOT / "harness" / "calibration.json")
 
 
-def build_rater_sandbox() -> Path:
-    box = sandbox_dir()
+def build_rater_sandbox(sid: str) -> Path:
+    box = sandbox_dir() / sid
     shutil.rmtree(box, ignore_errors=True)
     box.mkdir(parents=True)
     for s in RATER_SKILLS:
@@ -2258,7 +2284,7 @@ def run_rating(p: dict, effort: str, timeout_min: float, log_dir: Path, log_stem
     sid = str(uuid.uuid4())
     brief = brief_text("difficulty_review")
     start = time.monotonic()
-    box = build_rater_sandbox()
+    box = build_rater_sandbox(sid)
     logs = []
     res = {"session_id": sid, "reasons": []}
     try:
@@ -2307,7 +2333,7 @@ def run_rating(p: dict, effort: str, timeout_min: float, log_dir: Path, log_stem
                                    "confidence": blind["confidence"]},
                          "denied_tools": info1["denied"] + info2["denied"],
                          "turns": (info1["turns"] or 0) + (info2["turns"] or 0),
-                         "cost_usd_estimate": round((info1["cost_usd_estimate"] or 0) + (info2["cost_usd_estimate"] or 0), 4),
+                         "cost_usd_estimate": session_cost(info1, info2),
                          "duration_sec": round(time.monotonic() - start)}}
     return {**res, "outcome": "written", "record": record}
 
@@ -2446,14 +2472,50 @@ def _acquire_lock() -> Path:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             os.write(fd, str(os.getpid()).encode())
             os.close(fd)
+            shutil.rmtree(sandbox_dir(), ignore_errors=True)  # folders left by a run that died
             return lock
         except FileExistsError:
             try:
                 os.kill(int(lock.read_text().strip() or 0), 0)
-                sys.exit(f"another review-run is active (pid {lock.read_text().strip()}); reviews run one at a time")
+                sys.exit(f"another review-run is active (pid {lock.read_text().strip()}); one review-run at a time")
             except (ProcessLookupError, ValueError):
                 lock.unlink(missing_ok=True)  # stale lock from a run that died
     sys.exit("could not take the review lock")
+
+
+MAX_JOBS = 4
+
+
+def _review_worker(pid: str, block: str, argd: dict) -> tuple[str, str | None]:
+    """One sealed review in a worker process (its own main thread, so the SIGALRM timeouts work). Returns
+    (outcome, None), or ("stopped", why) on a ReviewStop: plain values, so nothing custom crosses processes."""
+    try:
+        return review_one(pid, block, argparse.Namespace(**argd)), None
+    except ReviewStop as e:
+        return "stopped", str(e)
+
+
+def _run_parallel(ids: list[str], args) -> tuple[Counter, str | None]:
+    """Run up to args.jobs sealed sessions at once, one problem each. On a stop (usage limit, CLI failure)
+    no new session starts; the running ones finish and keep what they wrote."""
+    import concurrent.futures as cf
+    import multiprocessing
+    outcomes, stopped = Counter(), None
+    argd = {k: v for k, v in vars(args).items() if k != "fn"}
+    with cf.ProcessPoolExecutor(max_workers=min(args.jobs, len(ids)),
+                                mp_context=multiprocessing.get_context("spawn")) as ex:
+        futs = [ex.submit(_review_worker, pid, args.block, argd) for pid in ids]
+        for f in cf.as_completed(futs):
+            if f.cancelled():
+                continue
+            outcome, why = f.result()
+            if why is None:
+                outcomes[outcome] += 1
+                continue
+            stopped = stopped or why
+            for g in futs:
+                g.cancel()  # only sessions that have not started yet
+    return outcomes, stopped
 
 
 def cmd_review_run(args):
@@ -2472,17 +2534,25 @@ def cmd_review_run(args):
             sys.exit(f"batch {args.batch} has no problem waiting for {args.block}; see `ibee next {args.batch}`")
     else:
         ids = args.ids
+    if not 1 <= args.jobs <= MAX_JOBS:
+        sys.exit(f"--jobs must be 1-{MAX_JOBS}")
     lock = _acquire_lock()
-    outcomes = Counter()
+    outcomes, stopped = Counter(), None
     try:
-        for pid in ids:  # one at a time: each problem gets its own fresh session
-            outcomes[review_one(pid, args.block, args)] += 1
+        if args.jobs == 1 or len(ids) == 1:
+            for pid in ids:
+                outcomes[review_one(pid, args.block, args)] += 1
+        else:  # every problem still gets its own fresh session; up to --jobs of them run at once
+            outcomes, stopped = _run_parallel(ids, args)
     except ReviewStop as e:
-        print(f"stopped: {e}. Problems already reviewed keep their reviews; run the same command again later.",
-              file=sys.stderr)
-        sys.exit(2)
+        stopped = str(e)
     finally:
         lock.unlink(missing_ok=True)
+        shutil.rmtree(sandbox_dir(), ignore_errors=True)
+    if stopped:
+        print(f"stopped: {stopped}. Problems already reviewed keep their reviews; run the same command again later.",
+              file=sys.stderr)
+        sys.exit(2)
     print(f"-- {args.block}: " + ", ".join(f"{n} {k}" for k, n in outcomes.items()))
     if set(outcomes) - {"written"}:
         sys.exit(1)
@@ -2637,11 +2707,44 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
         problems = validate_pdf(built)
         if problems:
             sys.exit(f"rendered PDF failed validation ({built}): {'; '.join(problems)}")
+        log = build / f"{out_stem}.log"
+        boxes = overfull_boxes(log.read_text(errors="replace") if log.exists() else "", tex)
+        (out_dir / f"{out_stem}.layout.json").write_text(json.dumps({"overfull": boxes}, indent=1) + "\n")
+        for b in boxes:
+            print(f"layout: overfull by {b['pt']:g}pt at {b['where']} (tex line {b['line']})", file=sys.stderr)
         final = out_dir / f"{out_stem}.pdf"
         os.replace(built, final)
         shutil.rmtree(build, ignore_errors=True)
         return final
     return tex_path
+
+
+OVERFULL_MIN_PT = 2.0  # smaller overflows are invisible on the page
+
+
+def overfull_boxes(log: str, tex: str) -> list[dict]:
+    """Overfull boxes LaTeX reported, each placed at the slide or key entry its tex line belongs to, so the
+    inspect step looks at those places only."""
+    lines = tex.splitlines()
+    marks = []  # (tex line, label) for every slide and key entry
+    for n, ln in enumerate(lines, 1):
+        if m := re.search(r"\\liveproblem\{([^}]*)\}", ln):
+            marks.append((n, f"slide '{m.group(1)}'"))
+        elif m := re.search(r"\\metaline\{([^}]*)\}", ln):
+            marks.append((n, f"key entry {m.group(1)}"))
+    out = []
+    for m in re.finditer(r"Overfull \\[hv]box \(([\d.]+)pt too (?:wide|high)\)[^\n]*?lines? (\d+)", log):
+        pt, line = float(m.group(1)), int(m.group(2))
+        if pt < OVERFULL_MIN_PT:
+            continue
+        # a key entry's metaline sits after its \item line, so take the next mark when the box is on the item
+        before = [lab for n, lab in marks if n <= line]
+        after = [lab for n, lab in marks if n > line]
+        where = before[-1] if before else "the problem list"
+        if after and lines[line - 1].lstrip().startswith("\\item") and "key entry" in after[0]:
+            where = after[0]
+        out.append({"pt": round(pt, 1), "line": line, "where": where})
+    return out
 
 
 def validate_pdf(path: Path) -> list[str]:
@@ -2841,6 +2944,7 @@ def main(argv=None):
     s.add_argument("--block", required=True, choices=["novelty_review", "final_audit", "difficulty_review"])
     s.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     s.add_argument("--timeout-min", type=float, default=30, help="per phase of one review")
+    s.add_argument("--jobs", type=int, default=3, help="sealed sessions run at once (each its own session)")
     s.add_argument("--retry", action="store_true", help="run a block whose sealed runs were voided twice")
     s.set_defaults(fn=cmd_review_run)
 

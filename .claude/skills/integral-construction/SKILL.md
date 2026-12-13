@@ -39,12 +39,38 @@ description: How to build new, original integration bee problems and save them s
 >    says why it stands. The briefs are
 >    in `harness/briefs/`.
 
-You **build** problems backwards. Choose the answer and the key idea first, then disguise them.
-Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`
+You **build** problems backwards. Choose the key idea and the answer first, then write the most
+natural integral that carries them. Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`
 skill. Detail lives in:
 - [references/verification.md](references/verification.md): exact verifier behavior and recipes per problem shape (read before writing any `verification:` block)
 - [references/recipes.md](references/recipes.md): parametric families, constant→kernel table, templates
 - [references/examples.md](references/examples.md): 3 complete YAML files that pass verify
+
+## What makes a good bee problem (read this first)
+
+The user's verdict (2026-12-12): problems written plainly in a chat were better than the harness's,
+on all four counts below. Contrived disguise, heavy machinery and long chains were the cause. Aim for:
+
+1. **A natural integrand.** It looks like something a person would write on a board: short,
+   readable in a few seconds, few constants, often symmetric. One layer of disguise at most, and the
+   cue to the idea stays visible to a strong solver. Avoid stitched-together pieces that exist only
+   to cancel, towers of nested functions, and huge parameters or iterate counts unless the general-n
+   idea *is* the problem.
+2. **Real bee style** (`integral-flavors`; for MIT read `references/mit.md`). One clean trick a
+   strong undergraduate can find under the clock, landing on an answer that clicks: π/4, ln 2, a
+   year, a small rational. A live problem must be solvable with undergraduate tools: if the honest
+   justification needs measure theory, probability limit theorems or uniform integrability, it is
+   not a live bee problem.
+3. **A difficulty that fits the round.** Hard through the idea, not through length or machinery,
+   and always within the round's time limit (`integral-timing`, est ≤ L). Finals mean a hidden or
+   unusual idea, not three stacked ideas.
+4. **A real aha.** One moment where the integral collapses, then at most two or three routine steps.
+   If you cannot state the key idea in one plain sentence (the solution's Key idea line), the
+   problem is not ready.
+
+Novelty means *not an exact match*, not exotic. Get it from a fresh setting or a fresh combination
+of a clean idea, never from piling on disguise. A natural problem with a well-used trick beats a
+contrived one with a rare trick. Before saving, ask yourself: would this go on a real MIT slide?
 
 ## Workflow
 
@@ -52,7 +78,8 @@ skill. Detail lives in:
    shock (1–5), format, and 1–2 technique IDs. Check that the techniques are in-syllabus for the
    audience (`integral-techniques` → Syllabus).
 2. **Pick the answer + idea.** Choose a nice answer (below) and a construction method (below).
-3. **Build** the integrand with sympy in a scratch script, not by hand.
+3. **Build** the integrand. Use sympy for any nontrivial algebra (differentiating a chosen answer,
+   expanding a disguise) rather than doing it by hand.
 4. **Audit:** shortcuts, answer form, interval/domain (sections below).
 5. **Write** the YAML. Reserve the id and get the skeleton from
    `.venv/bin/python harness/ibee.py new --batch <batch>` (plain `new` only suggests an id without
@@ -72,7 +99,7 @@ skill. Detail lives in:
 | `C-series-to-constant` | Choose an elementary series target (π²/6, π²/12, π²/8, π⁴/90, ln 2, π/4, 1 − ln 2, …), pick its kernel, then disguise. **Never** ζ(3), G, γ targets | college/kaizo definite |
 | `C-discrete-piecewise` | Encode a telescoping/geometric/Lucas sum as ∫ of a step function | floor, frac, max/min |
 | `C-identity-collapse` | Write 1, x, √x, 4sin³x in an elaborate exact form (trig walls, nested radicals, towers, a³+b³+c³−3abc) | quick qualifier problems, shock 4–5 |
-| `C-combine-tricks` | Chain 2–3 methods where each output feeds the next | QF/SF/finals (D7–9) |
+| `C-combine-tricks` | Chain 2 methods where the first output feeds the second; keep each link natural and the total within est ≤ L | SF/finals (D7–9) |
 
 Seed tables for each are in `references/recipes.md`. Year numbers (2026, 2027) are welcome as
 large parameters: they force a general-n insight. They also mean the printed problem cannot be
@@ -97,11 +124,11 @@ Difficulty and time are separate axes (`integral-difficulty` skill for the rubri
   layers of disguise, and whether a special-constant identity is needed.
 - **Time** rises with mechanical burden: partial-fraction size, surds, number of floor pieces. A
   one-insight problem can be D7/T1.
-- Ladders: qualifier = 1 idea, visible. QF = 1 idea, hidden. SF = 2 ideas. Final = 2–3 ideas,
-  or one non-standard idea.
-- Round limits: MIT qualifier ≈ 60 s per problem, live RS 2 min, QF 2–3 min, finals 4–5 min,
-  HS live 90 s (finals 180 s). If `est_time_sec` is above 630 s (`integral-timing`, real seconds),
-  use `format: [written-qualifier]` or `[practice]` only.
+- Ladders: qualifier = 1 idea, visible. QF = 1 idea, hidden. SF = 1 hidden idea or 2 short ones.
+  Final = one non-standard or well-hidden idea, or 2 short ideas; never a long chain.
+- Round limits: MIT qualifier ≈ 60 s per problem, live RS 2 min, QF 3 min, SF 4 min, final 5 min;
+  HS live 90 s (finals 180 s). `est_time_sec` (real seconds, `integral-timing`) must be at most the
+  batch's limit; a problem over every live limit is `format: [written-qualifier]` or `[practice]`.
 - HS: AP-BC plus at most **one** bee-culture trick, with an elementary answer. Never contour,
   polylog, Catalan, or non-integer Γ.
 

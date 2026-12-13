@@ -6,6 +6,7 @@ temporary directory for every test.
 """
 from __future__ import annotations
 
+import json
 import shutil
 import stat
 import unittest
@@ -187,6 +188,24 @@ class SolutionFormatTest(CliCase):
             self.ibee("render", "--ids", "ib-0001", "--style", style, "--out", f"s-{style}", "--time-limit", "60")
             self.assertTrue((self.tmp / "out" / f"s-{style}" / f"s-{style}.pdf").exists())
             self.assertIn(r"\begin{steps}", (self.tmp / "out" / f"s-{style}" / f"s-{style}.tex").read_text())
+            layout = json.loads((self.tmp / "out" / f"s-{style}" / f"s-{style}.layout.json").read_text())
+            self.assertEqual(layout["overfull"], [])
+
+    def test_a_formula_running_off_the_page_is_placed_at_its_problem(self):
+        if not shutil.which("latexmk"):
+            self.skipTest("latexmk not installed")
+        wide = READABLE.replace(r"\end{steps}", r"\item Wide: \[ " + "+".join([r"\frac{x^{2}}{1+x^{4}}"] * 14)
+                                + r" \] \end{steps}")
+        self.write(dict(FIXTURE, solution=wide))
+        self.review("novelty_review")
+        self.review("final_audit")
+        self.rate()
+        self.ibee("verify", "ib-0001")
+        r = self.ibee("render", "--ids", "ib-0001", "--style", "live", "--out", "w", "--time-limit", "60")
+        self.assertIn("layout: overfull by", r.stderr)
+        boxes = json.loads((self.tmp / "out" / "w" / "w.layout.json").read_text())["overfull"]
+        self.assertTrue(boxes)
+        self.assertEqual({b["where"] for b in boxes}, {"key entry ib-0001"})
 
 
 if __name__ == "__main__":

@@ -26,7 +26,8 @@ class BatchTest(CliCase):
         self.ibee("batch-start", "b1", "--count", "2", *SPEC, ok=False)  # names are unique
         plan = self.next()
         self.assertEqual(plan["phase"], "write")
-        self.assertEqual(plan["commands"], ["ibee new --batch b1"] * 2)
+        self.assertEqual(plan["commands"], ["ibee new --batch b1"])  # one problem at a time
+        self.assertIn("2 problem(s) to write, one at a time", plan["action"])
 
         self.assertIn("reserved ib-0001", self.ibee("new", "--batch", "b1").stdout)
         out = self.ibee("new", "--batch", "b1").stdout
@@ -34,7 +35,10 @@ class BatchTest(CliCase):
         self.assertIn("author: claude-gen-b1", out)
         self.assertIn("no open slot", self.ibee("new", "--batch", "b1", ok=False).stderr)
         self.assertIn("id: ib-0003", self.ibee("new").stdout)  # reserved ids are never handed out twice
-        self.assertEqual(self.next()["ids"], ["ib-0001", "ib-0002"])  # reserved, not yet written
+        plan = self.next()
+        self.assertEqual(plan["ids"], ["ib-0001", "ib-0002"])  # reserved, not yet written
+        self.assertEqual(plan["commands"], [])  # finish a reserved problem before reserving another
+        self.assertIn("Write problems/ib-0001.yaml", plan["action"])
 
         for pid, variant in (("ib-0001", 0), ("ib-0002", 1)):
             self.write(fixture(pid, variant, author="claude-gen-b1", batch="b1"))
