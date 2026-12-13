@@ -26,7 +26,7 @@ class RunnerTest(CliCase):
         blind, reveal = self.calls()
         self.assertEqual((blind["phase"], reveal["phase"]), (1, 2))
         self.assertEqual(blind["sid"], reveal["sid"])  # one session: the reveal resumes the blind phase
-        self.assertEqual(os.path.realpath(blind["cwd"]), os.path.realpath(self.tmp / "sandbox"))
+        self.assertEqual(os.path.realpath(blind["cwd"]), os.path.realpath(self.tmp / "sandbox" / blind["sid"]))
         self.assertEqual(blind["files"], ["known_corpus.json", "py", "research", "skills", "statements.md"])
         self.assertEqual(blind["leaked"], [])  # the stored answer is nowhere in the sandbox
         self.assertNotIn("45}{28", blind["prompt"])
@@ -34,6 +34,8 @@ class RunnerTest(CliCase):
         self.assertIn("they agree", reveal["prompt"])
         for k in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "IBEE_DB", "IBEE_ARCHIVE"):
             self.assertNotIn(k, blind["env"])
+        for k in ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS"):
+            self.assertIn(k, blind["env"])  # a slow check is killed, never left running in the background
         self.assertIn("first reviewer", blind["brief"])
         p = self.read()
         run = p["novelty_review"]["runner"]
@@ -41,6 +43,7 @@ class RunnerTest(CliCase):
         self.assertEqual((run["brief"], run["audit"], run["blind"]["agreement"]), ("reviewer", "clean", "agree"))
         self.assertEqual(p["novelty_review"]["by"], "claude-novelty-reviewer-adhoc")
         self.assertEqual(p["review_attempts"][-1]["outcome"], "written")
+        self.assertEqual(run["cost_usd_estimate"], 0.02)  # the resumed phase's cumulative total, not 0.01 + 0.02
         self.assertTrue((self.db / "review-logs" / f"ib-0001-novelty_review-{blind['sid']}.jsonl").exists())
         self.assertFalse((self.tmp / "sandbox").exists())  # removed after the review
 
@@ -109,6 +112,27 @@ class RunnerTest(CliCase):
         r = self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=False, env={"FAKE_VERDICT": "great"})
         self.assertIn("INVALID", r.stderr)
         self.assertEqual(self.read()["review_attempts"][-1]["outcome"], "invalid")
+
+    def test_a_stop_in_parallel_starts_no_new_session(self):
+        (self.db / "ib-0001.yaml").unlink()
+        self.ibee("batch-start", "p", "--count", "3", *SPEC)
+        for variant in (0, 1, 2):
+            pid = self.ibee("new", "--batch", "p").stdout.split("reserved ")[1].split()[0]
+            self.write(fixture(pid, variant, author="claude-gen-p", batch="p"))
+        self.ibee("verify", "ib-0001", "ib-0002", "ib-0003", ok=False)
+        self.assertIn("--jobs must be 1-4", self.ibee("review-run", "--batch", "p", "--block", "novelty_review",
+                                                      "--jobs", "9", ok=False).stderr)
+        r = self.ibee("review-run", "--batch", "p", "--block", "novelty_review", "--jobs", "2", ok=None,
+                      env={"FAKE_FAIL": "1"})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("stopped: claude -p failed: usage limit reached", r.stderr)
+        self.assertFalse((self.tmp / "sandbox").exists())
+        errors = [a for pid in ("ib-0001", "ib-0002", "ib-0003") for a in self.read(pid).get("review_attempts") or []]
+        self.assertTrue(errors and all(a["outcome"] == "error" for a in errors))
+        self.assertLessEqual(len(errors), 3)
+        r = self.ibee("review-run", "--batch", "p", "--block", "novelty_review", "--jobs", "3")  # later, it resumes
+        self.assertIn("-- novelty_review: 3 written", r.stdout)
+        self.assertEqual(len({c["cwd"] for c in self.calls() if c["phase"] == 2}), 3)  # three separate sandboxes
 
     def test_reviews_run_one_at_a_time(self):
         lock = self.tmp / "sandbox.lock"

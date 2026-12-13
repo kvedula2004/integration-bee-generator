@@ -90,7 +90,8 @@ else:
 failed = os.environ.get("FAKE_FAIL") == str(phase)
 events.append({"type": "result", "subtype": "error" if failed else "success", "is_error": failed,
                "result": "usage limit reached" if failed else "", "session_id": sid,
-               "structured_output": None if failed else out, "num_turns": 2, "total_cost_usd": 0.01,
+               "structured_output": None if failed else out, "num_turns": 2,
+               "total_cost_usd": 0.01 * phase,  # like the real CLI: cumulative over a resumed session
                "permission_denials": []})
 for e in events:
     print(json.dumps(e))

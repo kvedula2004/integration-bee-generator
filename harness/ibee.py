@@ -1954,9 +1954,10 @@ def sandbox_dir() -> Path:
     return Path(os.environ.get("IBEE_SANDBOX") or Path(tempfile.gettempdir()) / "ibee-review-sandbox")
 
 
-def build_sandbox(p: dict) -> Path:
-    """The reviewer's whole world: public reference material, other statements, and Python. No answers."""
-    box = sandbox_dir()
+def build_sandbox(p: dict, sid: str) -> Path:
+    """The reviewer's whole world: public reference material, other statements, and Python. No answers.
+    Each session gets its own folder under sandbox_dir(), so sessions can run side by side."""
+    box = sandbox_dir() / sid
     shutil.rmtree(box, ignore_errors=True)
     box.mkdir(parents=True)
     shutil.copytree(ROOT / "research", box / "research")
@@ -1974,11 +1975,18 @@ def build_sandbox(p: dict) -> Path:
     return box
 
 
+SESSION_COMMAND_LIMIT_MS = 120_000  # longest Bash command a sealed session may run
+
+
 def _child_env() -> dict:
-    """Claude Code login only: no API key, nothing tying the child to this session, no database paths."""
+    """Claude Code login only: no API key, nothing tying the child to this session, no database paths.
+    A Bash command is killed at SESSION_COMMAND_LIMIT_MS and never moved to the background: a backgrounded
+    check kept a 2026-12-12 review session running about 10 minutes after its verdict."""
     drop = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE")
-    return {k: w for k, w in os.environ.items()
-            if k not in drop and not k.startswith("CLAUDE_CODE_") and not k.startswith("IBEE_")}
+    env = {k: w for k, w in os.environ.items()
+           if k not in drop and not k.startswith("CLAUDE_CODE_") and not k.startswith("IBEE_")}
+    return {**env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+            "BASH_DEFAULT_TIMEOUT_MS": str(SESSION_COMMAND_LIMIT_MS), "BASH_MAX_TIMEOUT_MS": str(SESSION_COMMAND_LIMIT_MS)}
 
 
 def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effort: str,
@@ -2071,6 +2079,13 @@ def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
     return voids, info
 
 
+def session_cost(info1: dict, info2: dict) -> float:
+    """The session's cost. The CLI's total_cost_usd after `--resume` already includes the earlier phase, so the
+    reveal phase's figure is the whole session's (reviews before 2026-12-12 summed both and overstated it)."""
+    c1, c2 = info1["cost_usd_estimate"] or 0, info2["cost_usd_estimate"] or 0
+    return round(c2 if c2 >= c1 else c1 + c2, 4)
+
+
 def _check_output(out, schema: dict) -> list[str]:
     if not isinstance(out, dict):
         return ["no structured output"]
@@ -2131,7 +2146,7 @@ def review_one(pid: str, block: str, args) -> str:
             print(f"{pid}: {block} {outcome.upper()}: {'; '.join(reasons)}", file=sys.stderr)
         return outcome
 
-    box = build_sandbox(p)
+    box = build_sandbox(p, sid)
     logs = []
     try:
         ev1 = run_session(box, sid, blind_packet(p), BLIND_SCHEMA, brief, args.effort, False, args.timeout_min)
@@ -2184,7 +2199,7 @@ def review_one(pid: str, block: str, args) -> str:
                            "blind_vs_stored": out["blind_vs_stored"], "audit": "clean",
                            "denied_tools": info1["denied"] + info2["denied"],
                            "turns": (info1["turns"] or 0) + (info2["turns"] or 0),
-                           "cost_usd_estimate": round((info1["cost_usd_estimate"] or 0) + (info2["cost_usd_estimate"] or 0), 4),
+                           "cost_usd_estimate": session_cost(info1, info2),
                            "duration_sec": round(time.monotonic() - start)}}
     p.setdefault("review_attempts", []).append({**attempt, "outcome": "written"})
     save(path, p)
@@ -2201,8 +2216,8 @@ CALIBRATION_FILE = Path(os.environ.get("IBEE_CALIBRATION")  # fitted correction 
                         or ROOT / "harness" / "calibration.json")
 
 
-def build_rater_sandbox() -> Path:
-    box = sandbox_dir()
+def build_rater_sandbox(sid: str) -> Path:
+    box = sandbox_dir() / sid
     shutil.rmtree(box, ignore_errors=True)
     box.mkdir(parents=True)
     for s in RATER_SKILLS:
@@ -2258,7 +2273,7 @@ def run_rating(p: dict, effort: str, timeout_min: float, log_dir: Path, log_stem
     sid = str(uuid.uuid4())
     brief = brief_text("difficulty_review")
     start = time.monotonic()
-    box = build_rater_sandbox()
+    box = build_rater_sandbox(sid)
     logs = []
     res = {"session_id": sid, "reasons": []}
     try:
@@ -2307,7 +2322,7 @@ def run_rating(p: dict, effort: str, timeout_min: float, log_dir: Path, log_stem
                                    "confidence": blind["confidence"]},
                          "denied_tools": info1["denied"] + info2["denied"],
                          "turns": (info1["turns"] or 0) + (info2["turns"] or 0),
-                         "cost_usd_estimate": round((info1["cost_usd_estimate"] or 0) + (info2["cost_usd_estimate"] or 0), 4),
+                         "cost_usd_estimate": session_cost(info1, info2),
                          "duration_sec": round(time.monotonic() - start)}}
     return {**res, "outcome": "written", "record": record}
 
@@ -2446,14 +2461,50 @@ def _acquire_lock() -> Path:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             os.write(fd, str(os.getpid()).encode())
             os.close(fd)
+            shutil.rmtree(sandbox_dir(), ignore_errors=True)  # folders left by a run that died
             return lock
         except FileExistsError:
             try:
                 os.kill(int(lock.read_text().strip() or 0), 0)
-                sys.exit(f"another review-run is active (pid {lock.read_text().strip()}); reviews run one at a time")
+                sys.exit(f"another review-run is active (pid {lock.read_text().strip()}); one review-run at a time")
             except (ProcessLookupError, ValueError):
                 lock.unlink(missing_ok=True)  # stale lock from a run that died
     sys.exit("could not take the review lock")
+
+
+MAX_JOBS = 4
+
+
+def _review_worker(pid: str, block: str, argd: dict) -> tuple[str, str | None]:
+    """One sealed review in a worker process (its own main thread, so the SIGALRM timeouts work). Returns
+    (outcome, None), or ("stopped", why) on a ReviewStop: plain values, so nothing custom crosses processes."""
+    try:
+        return review_one(pid, block, argparse.Namespace(**argd)), None
+    except ReviewStop as e:
+        return "stopped", str(e)
+
+
+def _run_parallel(ids: list[str], args) -> tuple[Counter, str | None]:
+    """Run up to args.jobs sealed sessions at once, one problem each. On a stop (usage limit, CLI failure)
+    no new session starts; the running ones finish and keep what they wrote."""
+    import concurrent.futures as cf
+    import multiprocessing
+    outcomes, stopped = Counter(), None
+    argd = {k: v for k, v in vars(args).items() if k != "fn"}
+    with cf.ProcessPoolExecutor(max_workers=min(args.jobs, len(ids)),
+                                mp_context=multiprocessing.get_context("spawn")) as ex:
+        futs = [ex.submit(_review_worker, pid, args.block, argd) for pid in ids]
+        for f in cf.as_completed(futs):
+            if f.cancelled():
+                continue
+            outcome, why = f.result()
+            if why is None:
+                outcomes[outcome] += 1
+                continue
+            stopped = stopped or why
+            for g in futs:
+                g.cancel()  # only sessions that have not started yet
+    return outcomes, stopped
 
 
 def cmd_review_run(args):
@@ -2472,17 +2523,25 @@ def cmd_review_run(args):
             sys.exit(f"batch {args.batch} has no problem waiting for {args.block}; see `ibee next {args.batch}`")
     else:
         ids = args.ids
+    if not 1 <= args.jobs <= MAX_JOBS:
+        sys.exit(f"--jobs must be 1-{MAX_JOBS}")
     lock = _acquire_lock()
-    outcomes = Counter()
+    outcomes, stopped = Counter(), None
     try:
-        for pid in ids:  # one at a time: each problem gets its own fresh session
-            outcomes[review_one(pid, args.block, args)] += 1
+        if args.jobs == 1 or len(ids) == 1:
+            for pid in ids:
+                outcomes[review_one(pid, args.block, args)] += 1
+        else:  # every problem still gets its own fresh session; up to --jobs of them run at once
+            outcomes, stopped = _run_parallel(ids, args)
     except ReviewStop as e:
-        print(f"stopped: {e}. Problems already reviewed keep their reviews; run the same command again later.",
-              file=sys.stderr)
-        sys.exit(2)
+        stopped = str(e)
     finally:
         lock.unlink(missing_ok=True)
+        shutil.rmtree(sandbox_dir(), ignore_errors=True)
+    if stopped:
+        print(f"stopped: {stopped}. Problems already reviewed keep their reviews; run the same command again later.",
+              file=sys.stderr)
+        sys.exit(2)
     print(f"-- {args.block}: " + ", ".join(f"{n} {k}" for k, n in outcomes.items()))
     if set(outcomes) - {"written"}:
         sys.exit(1)
@@ -2841,6 +2900,7 @@ def main(argv=None):
     s.add_argument("--block", required=True, choices=["novelty_review", "final_audit", "difficulty_review"])
     s.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     s.add_argument("--timeout-min", type=float, default=30, help="per phase of one review")
+    s.add_argument("--jobs", type=int, default=3, help="sealed sessions run at once (each its own session)")
     s.add_argument("--retry", action="store_true", help="run a block whose sealed runs were voided twice")
     s.set_defaults(fn=cmd_review_run)
 
