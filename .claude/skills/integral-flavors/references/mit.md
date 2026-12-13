@@ -104,5 +104,5 @@ functions → 1). Live favourites: deceptive bulk that cancels exactly (2026 RS1
 3. **Finals structure (D7–9).** Start from a named structural fact: Glasser/Boole (measure of
    {|Σaₖ/(x−bₖ)| > t} = Σaₖ·2/t), fixed point + inverse-function area, or Laplace's method. Wrap it in a
    self-similar or limit statement with year-number constants, so that recognising the structure is
-   most of the work and est stays in the finals band (≤ ~2 L, `integral-timing` → Round fit). Apply the
+   most of the work and est stays within the round's limit (est ≤ L, `integral-timing` → Round fit). Apply the
    shortcut audit: no brute-force route under ~4 min.
