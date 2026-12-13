@@ -1392,13 +1392,13 @@ def batch_plan(b: dict) -> dict:
     if unreserved or reopen or ids("unwritten"):
         n = unreserved + len(reopen)
         todo = ids("unwritten")
-        action = []
-        if n:
-            action.append(f"Reserve {n} new id(s): run `ibee new --batch {name}` once per problem; it prints the id and a skeleton.")
-        action.append("Write problems/<id>.yaml for every reserved id that has no file yet"
-                      + (f" ({', '.join(todo)})" if todo else "") + ", following generate-integrals → Write. "
-                      "Then run `ibee next` again.")
-        return plan("write", todo, " ".join(action), [f"ibee new --batch {name}"] * n)
+        if todo:  # finish the reserved problem before reserving another
+            return plan("write", todo, f"Write problems/{todo[0]}.yaml (generate-integrals → Write), then run "
+                        f"`ibee verify {todo[0]}` and `ibee lint {todo[0]}` and fix any machine failure before the "
+                        f"next problem. Then run `ibee next` again.", [])
+        return plan("write", [], f"{n} problem(s) to write, one at a time (generate-integrals → Write): reserve one id "
+                    f"with `ibee new --batch {name}` (it prints the id and a skeleton), write it, run `ibee verify <id>` "
+                    "and `ibee lint <id>`, then run `ibee next` again.", [f"ibee new --batch {name}"])
     if todo := ids("needs-verify"):
         return plan("verify", todo, "Run the machine checks.", [f"ibee verify {' '.join(todo)}", f"ibee lint {' '.join(todo)}"])
     if todo := ids("needs-fix", "review-stuck"):
