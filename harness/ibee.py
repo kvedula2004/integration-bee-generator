@@ -1287,9 +1287,30 @@ def time_limit_reasons(p: dict, limit: float | None, whose: str) -> list[str]:
     est = (p.get("meta") or {}).get("est_time_sec")
     if not isinstance(est, (int, float)) or isinstance(est, bool):
         return [f"meta.est_time_sec is missing, so it cannot be checked against {whose} {limit:g}s limit"]
-    if est > limit:
-        return [f"meta.est_time_sec {est:g}s is over {whose} {limit:g}s limit per integral"]
-    return []
+    out = [f"meta.est_time_sec {est:g}s is over {whose} {limit:g}s limit per integral"] if est > limit else []
+    t = rater_time(p)
+    if t is not None and t > limit:
+        out.append(f"the sealed rater's calibrated time {t:.0f}s (raw {p['difficulty_review']['est_time_sec']:g}s) is "
+                   f"over {whose} {limit:g}s limit per integral: make the problem shorter or replace it")
+    return out
+
+
+def rater_time(p: dict) -> float | None:
+    """The sealed rater's calibrated time for p as it stands, or None without a current clean rating. Both it and
+    meta.est_time_sec must fit a round's limit (user, 2026-12-13: the rater's MIT-calibrated times put most of a
+    finals batch whose estimates all fit 300 s at 5-11 minutes)."""
+    raw = (p.get("difficulty_review") or {}).get("est_time_sec")
+    if not isinstance(raw, (int, float)) or isinstance(raw, bool) or raw <= 0 or not rating_ok(p)[0]:
+        return None
+    return calibrated_time(raw)[0]
+
+
+def rater_raw_ceiling(limit: float) -> float | None:
+    """The largest raw rater time whose calibrated time fits `limit` (None without a fitted correction)."""
+    c = _calibration()
+    if "alpha" not in c or not c.get("beta"):
+        return None
+    return float((limit / math.exp(c["alpha"])) ** (1 / c["beta"]))
 
 
 def batch_time_reasons(p: dict) -> list[str]:
@@ -1396,9 +1417,14 @@ def batch_plan(b: dict) -> dict:
             return plan("write", todo, f"Write problems/{todo[0]}.yaml (generate-integrals → Write), then run "
                         f"`ibee verify {todo[0]}` and `ibee lint {todo[0]}` and fix any machine failure before the "
                         f"next problem. Then run `ibee next` again.", [])
+        lim = _limit(b["spec"].get("time_limit_sec"))
+        cap = rater_raw_ceiling(lim) if lim else None
+        fit = (f" The sealed rater's calibrated time must also fit the {lim:g}s limit: a problem it "
+               f"times above about {cap:.0f}s raw fails, so aim for problems a strong solver finishes well inside "
+               f"the limit." if cap else "")
         return plan("write", [], f"{n} problem(s) to write, one at a time (generate-integrals → Write): reserve one id "
                     f"with `ibee new --batch {name}` (it prints the id and a skeleton), write it, run `ibee verify <id>` "
-                    "and `ibee lint <id>`, then run `ibee next` again.", [f"ibee new --batch {name}"])
+                    "and `ibee lint <id>`, then run `ibee next` again." + fit, [f"ibee new --batch {name}"])
     if todo := ids("needs-verify"):
         return plan("verify", todo, "Run the machine checks.", [f"ibee verify {' '.join(todo)}", f"ibee lint {' '.join(todo)}"])
     if todo := ids("needs-fix", "review-stuck"):
