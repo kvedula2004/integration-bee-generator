@@ -78,11 +78,44 @@ Name the batch with lowercase letters, digits and hyphens (e.g. `mit-final-1210`
 `next` prints the phase, the ids it covers, the exact action and the commands. The guide for each phase:
 
 ### write
-1. **First time in a batch, load the knowledge skills.** Read the SKILL.md of `integral-techniques`, `integral-construction`, `integral-difficulty`, `integral-timing`, `integral-shock-factor`, `integral-flavors` and `integral-audience-format`. Open their `references/` only for the flavor and level you need. Also read `.claude/skills/integral-feedback/references/lessons.md`, because accumulated user preferences override defaults. If `research/` or skill exemplars changed since the last run, refresh the novelty corpus with `ibee corpus`.
-2. **Check the database.** Run `ibee stats` and `ibee query --audience <a> --flavor <f> --min-diff <d-1> --max-diff <d+1>`. Avoid exact matches of existing problems. Prefer techniques that `stats` shows are under-represented unless the user asked for specific ones.
-3. **Reserve ids.** Run `ibee new --batch <name>` once per problem. It reserves the id in a slot and prints a skeleton with `author` and `batch` filled in. Never pick an id yourself.
-4. **Draft.** Follow integral-construction: pick the core idea and an **elementary** target answer first, then **invent** the integrand from scratch (don't recall a famous integral and perturb it). Write out a full solution before saving, in the readable format of integral-construction → Writing the solution (a Key idea line, numbered steps with displayed equations, the answer): if you can't solve it cleanly within the target time, it is mis-rated. Across a batch, vary techniques and answer forms (don't make five π/4 problems), and aim for a high `novelty_score`.
-5. **Save** `problems/<id>.yaml` for each reserved id. Fill every field, keep `status: draft`, and keep the `author` and `batch` lines from the skeleton. `meta.inspiration` names the technique or idea family, never a source problem.
+Cost matters here: on 2026-12-12 a 10-problem batch spent about 70% of its tokens in this phase, because
+it ran inside a long conversation (every call re-read 100–365k tokens) and designed all 10 problems in
+one reasoning pass that hit the output cap. So:
+
+1. **Start each batch in a fresh session.** If this conversation already holds other work, tell the
+   user to run `/clear` and start the batch again there; the batch file keeps the spec, and `ibee next`
+   resumes.
+2. **Read only what writing needs**, once per batch:
+   - `integral-construction` SKILL.md: house rules, the quality bar, the solution format and the
+     `verification:` quick reference. Open `references/verification.md` only for a block shape you
+     have not written before.
+   - The flavor's file `integral-flavors/references/<flavor>.md`.
+   - `.claude/skills/integral-feedback/references/lessons.md`: accumulated user preferences override defaults.
+   - For the labels: the scales in `integral-difficulty`, `integral-timing` (step costs, round fit),
+     `integral-shock-factor` and the IDs in `integral-techniques`.
+
+   Skip `integral-audience-format` and `integral-flavors/SKILL.md` (the spec already fixed audience,
+   round and style) and every other `references/` file unless a specific question comes up.
+   If `research/` or skill exemplars changed since the last run, refresh the corpus with `ibee corpus`.
+3. **Check the database.** Run `ibee stats` and `ibee query --audience <a> --flavor <f> --min-diff <d-1> --max-diff <d+1>`. Avoid exact matches of existing problems. Prefer techniques that `stats` shows are under-represented unless the user asked for specific ones.
+4. **Write one problem at a time**, finishing each before starting the next:
+   1. Reserve one id: `ibee new --batch <name>` (it prints a skeleton with `author` and `batch`
+      filled in; never pick an id yourself).
+   2. **Draft** it, following integral-construction (above all "What makes a good bee problem"):
+      pick the key idea and an **elementary** answer, then write the most natural integral that
+      carries them; **invent** it rather than perturbing a famous one. Decide quickly: one idea, one
+      integrand, one solution. Don't explore many alternatives in your head.
+   3. Write the full solution in the readable format (integral-construction → Writing the solution).
+      If you can't solve it cleanly within the batch's time limit, it is mis-rated or too long.
+   4. **Save** `problems/<id>.yaml`. Fill every field, keep `status: draft`, keep the `author` and
+      `batch` lines, and make `meta.inspiration` name the idea family, never a source problem.
+   5. Run `ibee verify <id>` and `ibee lint <id>`, and fix any machine failure (answer check,
+      TIME, SPEC, NOVELTY, STATEMENT, ELEMENTARY) now, before the next problem.
+
+   Across the batch, vary techniques and answer forms (don't make five π/4 problems).
+5. **Let `verify` check the numbers.** Use a scratch script only to build an integrand or find a
+   closed form, or to support a `symbolic`/`family`/`expression` block that `verify` cannot evaluate
+   directly.
 
 ### verify
 Run the commands `next` prints (`verify` and `lint`). Review fails at this stage and `status` stays `draft`; that is expected. A `SOLUTION WARN` never blocks, but fix it now: the solution text is not part of the review hash, so rewriting it later is allowed but costs another pass.
@@ -113,8 +146,8 @@ Run the commands `next` prints (`verify` and `lint`). Review fails at this stage
 If a problem cannot be fixed, reject it with the command `next` prints; `settle` then reopens its slot. Fix statements and answers only before review (metadata fixes are fine at any point). Editing a statement or answer after a review voids that review. `settle` then moves the problem to a new id with no reviews, which costs the slot an attempt.
 
 ### review-1, review-2
-Run the command `next` prints (`ibee review-run --batch <name> --block novelty_review`, then `--block final_audit` in the next phase). Run it in the background and wait for it to finish, because each problem takes minutes. You never review a problem, and you never spawn a reviewer. Code does the rest:
-- It starts one fresh headless Claude Code session per problem, sealed in a scratch directory that holds no answers, reviews or logs.
+Run the command `next` prints (`ibee review-run --batch <name> --block novelty_review`, then `--block final_audit` in the next phase). Run it in the background and wait for the completion notice without polling: each session takes about a minute, and up to 3 run at once (`--jobs`). You never review a problem, and you never spawn a reviewer. Code does the rest:
+- It starts one fresh headless Claude Code session per problem, sealed in its own scratch directory that holds no answers, reviews or logs. Up to 3 sessions run at once; each still sees only its own problem.
 - The session solves the problem blind, and code records that answer.
 - Code resumes the same session with the stored answer and solution, and the session gives its verdict.
 - Code audits every tool call and writes the review block.
