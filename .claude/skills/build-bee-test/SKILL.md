@@ -63,9 +63,10 @@ Written and calibration renders leave the spares out. Options: `--no-solutions` 
 Output goes to `tests_out/<name>/`, which is gitignored. A render records what it was built from, so `test-next` asks for a new render after any change to the test file or its problems.
 
 ## inspect
-Inspect every page of the PDF (e.g. `pdftoppm -r 60 -png`, then view the pages) for overfull formulas. Then report to the user:
+`render` reads LaTeX's log for formulas that run off the page and names their slide or key entry (`tests_out/<name>/<name>.layout.json`); `test-next` says which pages to view. View only those (`pdftoppm -r 60 -f N -l N -png`) and put each overflow in the report. Then report to the user:
 - the path to the PDF;
 - the problem list with difficulty, time, shock and novelty, without answers;
+- any formula that runs off the page, by problem;
 - the `test-stats` figures against the budget, the novelty target and any blueprint quotas, with every shortfall stated plainly.
 
 Then ask whether the test will actually be used. Only after the user confirms, run `ibee render <name> --mark-used`; it marks the main problems only. Marking used does not make the PDF stale.

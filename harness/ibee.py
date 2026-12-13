@@ -1698,9 +1698,20 @@ def cmd_test_next(args):
                    [f"$ .venv/bin/python harness/ibee.py render {name}"] + notes)
     if all(p.get("status") == "used" and name in (p.get("used_in") or []) for p in ps):
         return say("complete", "Rendered and marked used. Nothing left to do.")
-    return say("inspect", f"Inspect tests_out/{name}/{name}.pdf page by page (pdftoppm -r 60) for overfull formulas, "
-               "then report to the user without answers. Only after the user confirms the test will run: "
-               f"`ibee render {name} --mark-used`.", notes)
+    layout = OUT / name / f"{name}.layout.json"
+    boxes = json.loads(layout.read_text()).get("overfull", []) if layout.exists() else None
+    if boxes is None:
+        look = "Inspect the PDF page by page (pdftoppm -r 60) for formulas that run off the page"
+    elif boxes:
+        look = ("LaTeX reported formulas running off the page at: "
+                + "; ".join(f"{b['where']} ({b['pt']:g}pt)" for b in boxes)
+                + ". View those pages (pdftoppm -r 60 -f N -l N) and include each overflow in the report; never edit a "
+                "problem here")
+    else:
+        look = ("LaTeX reported nothing running off the page; view only the first and last pages "
+                "(pdftoppm -r 60 -f N -l N) to confirm the layout")
+    return say("inspect", f"{look} in tests_out/{name}/{name}.pdf, then report to the user without answers. Only "
+               f"after the user confirms the test will run: `ibee render {name} --mark-used`.", notes)
 
 
 # -- feedback: `next --feedback` lists what the integral-feedback workflow still has to do
@@ -2696,11 +2707,44 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
         problems = validate_pdf(built)
         if problems:
             sys.exit(f"rendered PDF failed validation ({built}): {'; '.join(problems)}")
+        log = build / f"{out_stem}.log"
+        boxes = overfull_boxes(log.read_text(errors="replace") if log.exists() else "", tex)
+        (out_dir / f"{out_stem}.layout.json").write_text(json.dumps({"overfull": boxes}, indent=1) + "\n")
+        for b in boxes:
+            print(f"layout: overfull by {b['pt']:g}pt at {b['where']} (tex line {b['line']})", file=sys.stderr)
         final = out_dir / f"{out_stem}.pdf"
         os.replace(built, final)
         shutil.rmtree(build, ignore_errors=True)
         return final
     return tex_path
+
+
+OVERFULL_MIN_PT = 2.0  # smaller overflows are invisible on the page
+
+
+def overfull_boxes(log: str, tex: str) -> list[dict]:
+    """Overfull boxes LaTeX reported, each placed at the slide or key entry its tex line belongs to, so the
+    inspect step looks at those places only."""
+    lines = tex.splitlines()
+    marks = []  # (tex line, label) for every slide and key entry
+    for n, ln in enumerate(lines, 1):
+        if m := re.search(r"\\liveproblem\{([^}]*)\}", ln):
+            marks.append((n, f"slide '{m.group(1)}'"))
+        elif m := re.search(r"\\metaline\{([^}]*)\}", ln):
+            marks.append((n, f"key entry {m.group(1)}"))
+    out = []
+    for m in re.finditer(r"Overfull \\[hv]box \(([\d.]+)pt too (?:wide|high)\)[^\n]*?lines? (\d+)", log):
+        pt, line = float(m.group(1)), int(m.group(2))
+        if pt < OVERFULL_MIN_PT:
+            continue
+        # a key entry's metaline sits after its \item line, so take the next mark when the box is on the item
+        before = [lab for n, lab in marks if n <= line]
+        after = [lab for n, lab in marks if n > line]
+        where = before[-1] if before else "the problem list"
+        if after and lines[line - 1].lstrip().startswith("\\item") and "key entry" in after[0]:
+            where = after[0]
+        out.append({"pt": round(pt, 1), "line": line, "where": where})
+    return out
 
 
 def validate_pdf(path: Path) -> list[str]:
