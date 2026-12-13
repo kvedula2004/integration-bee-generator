@@ -117,8 +117,9 @@ the intended route is **discoverable** from the statement's structure.
 shortest equivalent form. If identify finds catalan/zeta(3)/euler, the problem violates house rule 1:
 change it until the answer is elementary. Reject RootSum, atan2, I·log and nested surds.
 
-**Human-route audit.** Write the intended solution in `solution` (2–6 lines). If the only route
-is a CAS, a G&R table lookup, or a hypergeometric identity, reject the problem.
+**Human-route audit.** Write the intended solution in `solution`, in the readable format below
+("Writing the solution"). If the only route is a CAS, a G&R table lookup, or a hypergeometric
+identity, reject the problem.
 
 **Statement-shape audit (house rule 3).** Count the integral signs in the statement. More than one
 is fine only when the integrals are separate (added, subtracted or divided) or one is a bound of
@@ -158,7 +159,61 @@ Fubini swap). `verify` reports STATEMENT FAIL on a banned statement.
   factored forms that show structure, e.g. 3 ln(32/27).
 - If a second accepted form is natural, list it in `meta.tags` as `alt:<plain text>` or mention it
   in `solution`.
-- `statement` is LaTeX math without `$`, ending with `\,dx`. `solution` is text with inline `$…$`.
+- `statement` is LaTeX math without `$`, ending with `\,dx`. `solution` is LaTeX text in the
+  format of the next section.
+
+## Writing the solution
+
+The solution is for a person: a moderator reading the key after the round, or a contestant who
+did not solve it. They should be able to follow it at the board, without paper, on a first read.
+Write it for them, not as a proof sketch for a referee. There is no length cap: a clear solution
+of 8 short steps beats a dense one of 3 lines.
+
+**Format** (the renderer and `lint` expect this shape):
+1. `\textbf{Key idea.}` One sentence in plain words naming the trick and why it applies, e.g.
+   "Replace $x$ by $\pi-x$: the integrand keeps its shape, so the $x$ in front can be traded for
+   $\pi/2$." A reader who stops here should know how to start.
+2. `\begin{steps} \item … \end{steps}`: the route, **one move per step**, usually 3–8 steps. Each
+   step opens with a short sentence saying what you do and why ("Put $u=\cos x$, so
+   $du=-\sin x\,dx$."), then shows the result as a displayed equation `\[ … \]`. Show the new
+   integral after every substitution, including its new bounds.
+3. The answer as the last line, e.g. `So $I=\dfrac{\pi^2}{4}$.`
+4. Optional `\textit{Why it's legal.}` One to three plain sentences for convergence, swapping a sum
+   and an integral, a principal value, or a measure-zero set. Keep that rigor here, out of the
+   main route.
+
+**Style:**
+- Short sentences. Define every symbol before using it ($I$, $u$, $F(a)$).
+- Display any formula with a fraction, integral or sum; keep inline math to short expressions.
+  Never chain more than two equalities inline.
+- Say tricks in plain words first, then name them: "the substitution $x\mapsto 1/x$ sends the
+  integral to itself", not just "by symmetry". Avoid jargon the audience may not know (e.g.
+  "Rademacher functions", "uniform integrability") in the main steps: describe the idea, and put
+  the technical name or the justification in *Why it's legal*.
+- Give the accepted alternative form of the answer, if any, after the answer line.
+
+**Example** (a public classic, so this exact integral is never a new problem):
+
+```yaml
+solution: |-
+  \textbf{Key idea.} Replace $x$ by $\pi-x$: the integrand keeps its shape, so the factor $x$ can be
+  traded for its average value $\pi/2$.
+  \begin{steps}
+  \item Call the integral $I$. Since $\sin(\pi-x)=\sin x$ and $\cos^2(\pi-x)=\cos^2 x$, the
+  substitution $x\mapsto\pi-x$ gives
+  \[ I=\int_0^\pi\frac{(\pi-x)\sin x}{1+\cos^2x}\,dx. \]
+  \item Add this to the original integral. The $x$ terms cancel:
+  \[ 2I=\pi\int_0^\pi\frac{\sin x}{1+\cos^2x}\,dx. \]
+  \item Put $u=\cos x$, so $du=-\sin x\,dx$; the bounds $0,\pi$ become $1,-1$:
+  \[ \int_0^\pi\frac{\sin x}{1+\cos^2x}\,dx=\int_{-1}^{1}\frac{du}{1+u^2}=\arctan 1-\arctan(-1)=\frac{\pi}{2}. \]
+  \item So $2I=\pi\cdot\frac{\pi}{2}$.
+  \end{steps}
+  So $I=\dfrac{\pi^2}{4}$.
+```
+
+The same solution written the old way, which is what to avoid: "Sub $x\to\pi-x$, add:
+$2I=\pi\int_0^\pi\sin x/(1+\cos^2x)=\pi[-\arctan\cos x]_0^\pi=\pi^2/2$." Correct, but the reader has
+to reconstruct every step.
 
 ## Novelty rule (house rule 2)
 
@@ -260,7 +315,7 @@ verification: {method: manual, note: "...", status: unverified}
 ## Pre-save checklist
 
 - [ ] The answer was chosen first, and it is nice (≤ 2 constants, or a compact antiderivative); `mp.identify` finds nothing shorter
-- [ ] The intended human solution is written in `solution`. No CAS/table-only route
+- [ ] The intended human solution is written in `solution` in the readable format (Key idea, numbered steps with displayed equations, answer; see "Writing the solution"). No CAS/table-only route
 - [ ] Shortcut audit done. Difficulty, time and shock match the real fastest route
 - [ ] `meta.est_time_sec` is at most the batch's time limit, and audience, flavor, format and difficulty fit its spec (TIME FAIL / SPEC FAIL otherwise)
 - [ ] Techniques use canonical IDs, primary first, in-syllabus for `meta.audience`

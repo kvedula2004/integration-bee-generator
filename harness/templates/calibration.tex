@@ -10,6 +10,8 @@
 \renewcommand{\headrulewidth}{0pt}
 \newcommand{\metaline}[6]{{\footnotesize\color{gray}[#1] difficulty #2/10 \; shock #3/5 \; $\sim$#4s \; techniques: #5 \; flavor: #6}}
 \setlength{\parindent}{0pt}
+% Solutions list their route in a steps environment: one numbered move per item (integral-construction).
+\newenvironment{steps}{\begin{enumerate}[label=\arabic*., leftmargin=*, itemsep=3pt, topsep=4pt]}{\end{enumerate}}
 \begin{document}
 \begin{center}
 {\LARGE\bfseries <<TITLE>>}\\[4pt]

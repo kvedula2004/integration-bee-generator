@@ -6,12 +6,13 @@ temporary directory for every test.
 """
 from __future__ import annotations
 
+import shutil
 import stat
 import unittest
 
 import yaml
 
-from support import FIXTURE, CliCase
+from support import FIXTURE, SPEC, CliCase
 
 
 class GateTest(CliCase):
@@ -130,6 +131,62 @@ class GateTest(CliCase):
         self.review("novelty_review")
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o640)
         self.assertEqual([f.name for f in self.db.iterdir() if f.name.endswith(".tmp")], [])
+
+
+
+READABLE = (r"\textbf{Key idea.} Integrate term by term." "\n"
+            r"\begin{steps}" "\n"
+            r"\item Split the integrand: \[ \frac{x^3+5x}{7}=\frac{x^3}{7}+\frac{5x}{7}. \]" "\n"
+            r"\item Integrate each piece from $1$ to $2$: \[ \frac{1}{7}\cdot\frac{15}{4}+\frac{5}{7}\cdot\frac{3}{2}=\frac{45}{28}. \]" "\n"
+            r"\end{steps}" "\n"
+            r"So the integral is $\dfrac{45}{28}$." "\n"
+            r"\textit{Why it's legal.} The integrand is a polynomial, so nothing can go wrong.")
+
+
+class SolutionFormatTest(CliCase):
+    """Readable solutions: lint and verify warn (never block) on a draft without a Key idea line and numbered
+    steps, and refuse a solution that would break the PDF."""
+
+    def test_unreadable_draft_warns_but_is_not_blocked(self):
+        self.write(dict(FIXTURE))  # its solution is one plain line
+        r = self.ibee("lint", "ib-0001")  # exit 0: warnings only
+        self.assertIn("warn: solution has no \\textbf{Key idea.} line", r.stdout)
+        self.assertIn("warn: solution has fewer than 2 numbered steps", r.stdout)
+        self.assertIn("1 files, 0 issues, 2 warnings", r.stdout)
+        self.assertIn("SOLUTION   WARN", self.ibee("verify", "ib-0001", ok=False).stdout)
+        (self.db / "ib-0001.yaml").unlink()  # so the batch reserves ib-0001 again
+        self.ibee("batch-start", "sw", "--count", "1", *SPEC)
+        self.assertIn("reserved ib-0001", self.ibee("new", "--batch", "sw").stdout)
+        self.write(dict(FIXTURE, batch="sw"))
+        self.ibee("verify", "ib-0001", ok=False)
+        self.assertIn("next: review-1", self.ibee("next", "sw").stdout)  # a warning is not a fix
+        self.write(dict(FIXTURE, solution=READABLE))
+        r = self.ibee("lint", "ib-0001")
+        self.assertNotIn("warn:", r.stdout)
+        self.write(dict(FIXTURE, status="verified"))  # stored problems are not re-checked for format
+        self.assertNotIn("warn:", self.ibee("lint", "ib-0001").stdout)
+
+    def test_a_solution_that_would_break_the_pdf_is_a_lint_error(self):
+        broken = READABLE.replace(r"\end{steps}", "").replace(r"\]", "", 1)
+        self.write(dict(FIXTURE, solution=broken))
+        r = self.ibee("lint", "ib-0001", ok=False)
+        self.assertIn("solution: \\begin{steps} and \\end{steps} do not balance", r.stdout)
+        self.assertIn("solution: \\[ and \\] do not balance", r.stdout)
+        self.write(dict(FIXTURE, solution="Cost \\$5 and $x$ then $y"))
+        self.assertIn("odd number of $ signs", self.ibee("lint", "ib-0001", ok=False).stdout)
+
+    def test_readable_solutions_compile_in_every_template(self):
+        if not shutil.which("latexmk"):
+            self.skipTest("latexmk not installed")
+        self.write(dict(FIXTURE, solution=READABLE))
+        self.review("novelty_review")
+        self.review("final_audit")
+        self.rate()
+        self.ibee("verify", "ib-0001")
+        for style in ("written", "live", "calibration"):
+            self.ibee("render", "--ids", "ib-0001", "--style", style, "--out", f"s-{style}", "--time-limit", "60")
+            self.assertTrue((self.tmp / "out" / f"s-{style}" / f"s-{style}.pdf").exists())
+            self.assertIn(r"\begin{steps}", (self.tmp / "out" / f"s-{style}" / f"s-{style}.tex").read_text())
 
 
 if __name__ == "__main__":
