@@ -3,11 +3,13 @@ holds only the rubrics, the packets never show metadata, ids or the solution, an
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import math
 
 import yaml
 
-from support import SPEC, CliCase, fixture
+from support import ROOT, SPEC, CliCase, fixture
 
 
 class RaterTest(CliCase):
@@ -188,6 +190,23 @@ class RatingGateTest(CliCase):
         self.rate(t=20, d=1)  # raw 20 s agrees with the metadata, but the rater runs 2x short
         why = self.plan()["detail"]["ib-0001"]
         self.assertIn("time: rater 40s (calibrated) vs meta 20s", why)
+
+
+    def test_a_rating_neutral_rubric_edit_is_recorded_instead_of_a_refit(self):
+        cal = self.tmp / "calibration.json"
+        cal.write_text(json.dumps({"alpha": 0.0, "beta": 1.0, "rubric": "000000000000"}))
+        self.rate()
+        self.assertIn("fitted under rubric 000000000000", self.ibee("review-stats").stdout)
+        calib = lambda *a, ok=True: self.assertEqual(subprocess.run(
+            [sys.executable, str(ROOT / "harness" / "calib.py"), *a], cwd=ROOT, capture_output=True, text=True,
+            env={**self.env, "IBEE_CALIB": str(self.tmp / "calib")}).returncode == 0, ok)
+        calib("neutral", "--reason", "  ", ok=False)
+        calib("neutral", "--reason", "round-fit text only")
+        rec = json.loads(cal.read_text())["rubric_equivalent"]
+        self.assertEqual((len(rec), rec[0]["fitted_under"], rec[0]["reason"]), (1, "000000000000", "round-fit text only"))
+        self.assertEqual(rec[0]["rubric"], self.read()["difficulty_review"]["runner"]["rubric_hash"])
+        self.assertNotIn("fitted under rubric", self.ibee("review-stats").stdout)
+        calib("neutral", "--reason", "again", ok=False)  # already covered
 
 
 if __name__ == "__main__":

@@ -2301,6 +2301,13 @@ def _calibration() -> dict:
     return json.loads(CALIBRATION_FILE.read_text()) if CALIBRATION_FILE.exists() else {}
 
 
+def rubrics_covered() -> set[str]:
+    """Rater rubric hashes the fitted correction applies to: the one it was fitted under, plus later edits to the
+    rater's skills recorded as rating-neutral with `calib neutral` (no refit)."""
+    c = _calibration()
+    return ({c.get("rubric")} | {e.get("rubric") for e in c.get("rubric_equivalent") or []}) - {None}
+
+
 def calibrated_time(raw: float) -> tuple[float, bool]:
     """(time, calibrated?) for a rater's raw est_time_sec: the fitted correction if there is one, else raw."""
     c = _calibration()
@@ -2494,12 +2501,13 @@ def cmd_review_stats(_args):
             print(f"  disagrees: {pid}{' (explained in meta.calibration_note)' if noted else ''}: {'; '.join(f)}")
         if CALIBRATION_FILE.exists():
             fitted = json.loads(CALIBRATION_FILE.read_text()).get("rubric")
-            now = rater_sandbox_hash()
-            other = sum(p["difficulty_review"]["runner"].get("rubric_hash") != fitted for p in rated)
-            if fitted != now or other:
+            covered, now = rubrics_covered(), rater_sandbox_hash()
+            other = sum(p["difficulty_review"]["runner"].get("rubric_hash") not in covered for p in rated)
+            if now not in covered or other:
                 print(f"  the time correction was fitted under rubric {fitted}; the rubric is now {now}, and {other} "
-                      f"rating(s) used another one. After editing the rubric skills, refit: `calib rate --split "
-                      f"train`, then `calib calibrate`.")
+                      f"rating(s) used one it does not cover. After editing the rubric skills, refit: `calib rate "
+                      f"--split train`, then `calib calibrate`; or, if the edit cannot change how the rater rates, "
+                      f"record that with `calib neutral --reason \"...\"`.")
 
 
 # ---------------------------------------------------------------- render
