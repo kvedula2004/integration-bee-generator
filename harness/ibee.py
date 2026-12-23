@@ -24,6 +24,7 @@ Commands
   verify [ID ...|--all]    answer check (numeric, or exact/family if unstable) + single-integral statement
                            + elementary-answer + novelty checks
   check [ID ...|--all]     only the single-integral statement, elementary-answer and novelty checks
+  bank CMD                 the private bank of known problems (fetch, read, import, status; see bank.py)
   corpus                   rebuild harness/known_corpus.json (known integrals from research/ and skills)
   archive                  move rejected problems out of the database into problems_archive/
   index                    rebuild problems/INDEX.md and problems/index.json
@@ -1822,7 +1823,7 @@ MAX_REVIEW_FAILS = 2  # voided or invalid runs per block before a person must lo
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 FORBIDDEN_IN_TOOLS = ("problems/", "problems_archive", "tests_out", "index.json", "index.md", "review-packet",
                       "--reveal", "ibee.py", "review-logs", ".claude/projects", "/.claude/", "~/.claude",
-                      "calibration/")
+                      "calibration/", "bank/")
 FORBIDDEN_RE = re.compile(r"\bib-\d{4,}\.ya?ml")
 
 BLIND_SCHEMA = {"type": "object", "additionalProperties": False,
@@ -2854,6 +2855,10 @@ def cmd_render(args):
 
 # ---------------------------------------------------------------- cli
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["bank"]:  # the known-problem bank has its own commands
+        import bank
+        return bank.main(argv[1:])
     ap = argparse.ArgumentParser(prog="ibee", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)

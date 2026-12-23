@@ -231,3 +231,7 @@ tests_out/
 problems_archive/
 submission/
 calibration/
+
+# Private: real contest papers and the problems extracted from them (harness/bank.py)
+bank/
+.DS_Store

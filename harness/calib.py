@@ -173,13 +173,14 @@ def schema_errors(obj, schema: dict, path: str = "$") -> list[str]:
 
 
 def headless(prompt: str, schema: dict, *, box: Path | None = None, tools: str = "", effort: str = DEFAULT_EFFORT,
-             system: str = "", timeout_min: float = 30) -> tuple[dict, dict]:
+             system: str = "", timeout_min: float = 30, model: str = "") -> tuple[dict, dict]:
     """One sealed `claude -p` session on the Claude Code login. Returns (structured output, run info)."""
+    model = model or ibee.REVIEW_MODEL
     own_box = box is None
     box = Path(tempfile.mkdtemp(prefix="ibee-calib-")) if own_box else box
     sid = str(uuid.uuid4())
     allowed = [t for t in tools.split(",") if t]
-    cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", ibee.REVIEW_MODEL, "--effort", effort,
+    cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", model, "--effort", effort,
            "--restricted", "--safe-mode", "--strict-mcp-config", "--tools", tools,
            *(["--allowedTools", *allowed] if allowed else []),
            "--permission-mode", "dontAsk", "--no-session-persistence", "--output-format", "stream-json",
@@ -212,8 +213,8 @@ def headless(prompt: str, schema: dict, *, box: Path | None = None, tools: str =
     problems = []
     if init.get("session_id") != sid:
         problems.append(f"session id {init.get('session_id')} is not the one code assigned")
-    if init.get("model") != ibee.REVIEW_MODEL:
-        problems.append(f"model {init.get('model')} is not {ibee.REVIEW_MODEL}")
+    if init.get("model") != model:
+        problems.append(f"model {init.get('model')} is not {model}")
     extra = set(init.get("tools") or []) - set(allowed) - {"StructuredOutput"}
     if extra:
         problems.append(f"tools beyond the allowed set: {sorted(extra)}")

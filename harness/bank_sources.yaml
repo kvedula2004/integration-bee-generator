@@ -1,0 +1,793 @@
+# Where the known-problem bank comes from (harness/bank.py). The papers themselves, and every problem read out of
+# them, stay in the private bank/ folder; this file holds only names, links and reading notes. Checksums, page counts
+# and problem counts are in bank_lock.yaml.
+#
+# papers    one entry per reading session. tier: bee (an integration bee), guide (a bee's teaching handout) or
+#           contest (a general calculus round, integrals only). `manual` marks a file whose site rules exclude
+#           automated or AI access: `bank fetch` never requests it, a person saves it to bank/papers/<id>/<name>.
+#           `member` is the path inside a downloaded zip. `tile` puts a long slide deck six slides to a page first.
+# datasets  open collections read by code only (`bank import`), with the licence each one is published under.
+# delays    seconds between requests to one host, from the site's robots.txt where it names a delay.
+# unreachable  official papers known to exist that could not be downloaded, with the last attempt.
+
+delays: {integration.soc.srcf.net: 5, ums.math.ufl.edu: 2, web.archive.org: 5, default: 2}
+
+datasets:
+  numina-1.5: {repo: AI-MO/NuminaMath-1.5, licence: Apache-2.0, files: 3, pattern: "data/train-{i:05d}-of-00003.parquet"}
+  numina-cot: {repo: AI-MO/NuminaMath-CoT, licence: Apache-2.0, files: 5, pattern: "data/train-{i:05d}-of-00005.parquet", skip_sources: [synthetic_math, synthetic_amc, orca_math]}
+  mse-preferences: {repo: HuggingFaceH4/stack-exchange-preferences, licence: CC BY-SA 4.0, files: 19, pattern: "data/math.stackexchange.com/train-{i:05d}-of-00019.parquet"}
+  mse-api: {site: math, licence: CC BY-SA 4.0, tags: [definite-integrals, improper-integrals, indefinite-integrals, trigonometric-integrals]}
+
+unreachable:
+  - {what: Berkeley Math Tournament calculus rounds, url: "https://berkeley.mt/archives/", tried: 2026-12-22, why: connection refused}
+  - {what: Johns Hopkins integration bee archive, url: "https://math.jhu.edu/~mathclub/archive.html", tried: 2026-12-22, why: HTTP 403}
+  - {what: Kansas State qualifier 2023, url: "https://www.math.ksu.edu/student-success/ugrad/competitions/bee/", tried: 2026-12-22, why: HTTP 404}
+  - {what: Heidelberg integration guide, url: "https://www.dpg-physik.de/", tried: 2026-12-22, why: HTTP 403}
+  - {what: FAMAT test bank, url: "https://famat.org/test-bank/", tried: 2026-12-22, why: site rules exclude AI crawlers}
+
+papers:
+  - id: mit-2010-q
+    title: "MIT Integration Bee 2010, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2010_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2010_answers.pdf"}
+  - id: mit-2011-q
+    title: "MIT Integration Bee 2011, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2011_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2011_answers.pdf"}
+  - id: mit-2012-q
+    title: "MIT Integration Bee 2012, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2012_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2012_answers.pdf"}
+  - id: mit-2013-q
+    title: "MIT Integration Bee 2013, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2013_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2013_answers.pdf"}
+  - id: mit-2014-q
+    title: "MIT Integration Bee 2014, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2014_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2014_answers.pdf"}
+  - id: mit-2015-q
+    title: "MIT Integration Bee 2015, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2015_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2015_answers.pdf"}
+  - id: mit-2016-q
+    title: "MIT Integration Bee 2016, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2016_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2016_answers.pdf"}
+  - id: mit-2017-q
+    title: "MIT Integration Bee 2017, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2017_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2017_answers.pdf"}
+  - id: mit-2018-q
+    title: "MIT Integration Bee 2018, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2018_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2018_answers.pdf"}
+  - id: mit-2019-q
+    title: "MIT Integration Bee 2019, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2019_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2019_answers.pdf"}
+  - id: mit-2020-q
+    title: "MIT Integration Bee 2020, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2020_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2020_answers.pdf"}
+  - id: mit-2022-q
+    title: "MIT Integration Bee 2022, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2022_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2022_answers.pdf"}
+  - id: mit-2023-q
+    title: "MIT Integration Bee 2023, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2023_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2023_answers.pdf"}
+  - id: mit-2024-q
+    title: "MIT Integration Bee 2024, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2024_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2024_answers.pdf"}
+  - id: mit-2025-q
+    title: "MIT Integration Bee 2025, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2025_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2025_answers.pdf"}
+  - id: mit-2026-q
+    title: "MIT Integration Bee 2026, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2026_test.pdf"}
+      - {as: answers.pdf, url: "https://math.mit.edu/~yyao1/pdf/qualifying_round_2026_answers.pdf"}
+  - id: mit-2022-rs
+    title: "MIT Integration Bee 2022, regular season"
+    tier: bee
+    note: "Slides: each problem slide is followed by its answer slide. Include tiebreakers, lightning and sample problems."
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/2022_regular_season.pdf"}
+  - id: mit-2022-qf
+    title: "MIT Integration Bee 2022, quarterfinal"
+    tier: bee
+    note: "Slides: each problem slide is followed by its answer slide. Include tiebreakers, lightning and sample problems."
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/2022_quarterfinal.pdf"}
+  - id: mit-2022-sf
+    title: "MIT Integration Bee 2022, semifinal"
+    tier: bee
+    note: "Slides: each problem slide is followed by its answer slide. Include tiebreakers, lightning and sample problems."
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/2022_semifinal.pdf"}
+  - id: mit-2022-f
+    title: "MIT Integration Bee 2022, finals"
+    tier: bee
+    note: "Slides: each problem slide is followed by its answer slide. Include tiebreakers, lightning and sample problems."
+    files:
+      - {as: problems.pdf, url: "https://math.mit.edu/~yyao1/pdf/2022_finals.pdf"}
+  - id: uk-sample
+    title: "UK University Integration Bee, sample problems"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Integration_Competition_Sample_problems.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Integration_bee_sample_problems_answers.pdf"}
+  - id: uk-2020-r1
+    title: "UK University Integration Bee, 2020 Round 1"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2020/2020 Integration_Competition_Problems.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2020/Virtual_integration_competition_answers.pdf"}
+  - id: uk-2021-r1
+    title: "UK University Integration Bee, 2021 Round 1"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2021/2021 Round 1 UK University Integration Bee.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2021/Mark Scheme UK_University_Integration_Bee_2021_Round_1.pdf"}
+  - id: uk-2022-r1
+    title: "UK University Integration Bee, 2022 Round 1"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2022/2022_Round_1_UK_University_Integration_Bee.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2022/Mark Scheme 2022_Round_1_UK_University_Integration_Bee (2).pdf"}
+  - id: uk-2022-r1-mit
+    title: "UK University Integration Bee, 2022 Round 1, MIT tiebreaker paper"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2022/MIT Tiebreaker 2022_Round_1_UK_University_Integration_Bee (3).pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2022/MIT Tiebreaker Mark Scheme 2022_Round_1_UK_University_Integration_Bee (4).pdf"}
+  - id: uk-2022-r1-oxford
+    title: "UK University Integration Bee, 2022 Round 1, Oxford paper"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2022/Oxford 2022_Round_1_UK_University_Integration_Bee (1).pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2022/Oxford Mark Scheme 2022_Round_1_UK_University_Integration_Bee (5).pdf"}
+  - id: uk-2022-r1-tb
+    title: "UK University Integration Bee, 2022 Round 1, tiebreaker paper"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2022/Tiebreaker 2022_Round_1_UK_University_Integration_Bee (7).pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2022/Tiebreaker Mark Scheme 2022_Round_1_UK_University_Integration_Bee (6).pdf"}
+  - id: uk-2023-r1
+    title: "UK University Integration Bee, 2023 Round 1"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2023/2023_Round_1_UK_University_Integration_Bee.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2023/Mark Scheme 2023_Round_1_UK_University_Integration_Bee.pdf"}
+  - id: uk-2024-r1
+    title: "UK University Integration Bee, 2024 Round 1"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2024/2024 Round 1 UK University Integration Bee.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2024/Mark Scheme 2024 Round 1 UK University Integration Bee.pdf"}
+  - id: uk-2025-r1
+    title: "UK University Integration Bee, 2025 Round 1"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2025/2025 Online Round 1.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 1/2025/2025 Online Round 1 Mark Scheme.pdf"}
+  - id: uk-2021-r2
+    title: "UK University Integration Bee, 2021 Round 2"
+    tier: bee
+    note: "Crossnumber clues are integrals whose values fill a grid: transcribe every clue that is an integral. Relay and shuttle questions may use an earlier answer as a letter: transcribe them as printed."
+    files:
+      - {as: crossnumber.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2021/Crossnumber 2021 R2 UK_University_Integration_Bee_Round_Two.pdf"}
+      - {as: group.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2021/Group Round 2021 R2 UK_University_Integration_Bee_Round_Two.pdf"}
+      - {as: shuttle.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2021/Shuttle 2021 R2 UK_University_Integration_Bee.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2021/Mark Scheme 2021 R2 UK_University_Integration_Bee.pdf"}
+  - id: uk-2022-r2
+    title: "UK University Integration Bee, 2022 Round 2"
+    tier: bee
+    note: "Crossnumber clues are integrals whose values fill a grid: transcribe every clue that is an integral. Relay and shuttle questions may use an earlier answer as a letter: transcribe them as printed."
+    files:
+      - {as: crossnumber.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2022/Crossnumber R2_2022_UK_University_Integration_Bee.pdf"}
+      - {as: group.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2022/Group Round R2_2022_UK_University_Integration_Bee (1).pdf"}
+      - {as: relay.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2022/Relay R2_2022_UK_University_Integration_Bee.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2022/Mark Scheme R2_2022_UK_University_Integration_Bee (2).pdf"}
+  - id: uk-2023-r2
+    title: "UK University Integration Bee, 2023 Round 2"
+    tier: bee
+    note: "Crossnumber clues are integrals whose values fill a grid: transcribe every clue that is an integral. Relay and shuttle questions may use an earlier answer as a letter: transcribe them as printed."
+    files:
+      - {as: crossnumber.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2023/Crossnumber 2023 R2 UK University Integration Bee.pdf"}
+      - {as: group.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2023/Group Round 2023 R2 UK University Integration Bee.pdf"}
+      - {as: relay.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2023/Relay 2023 R2 UK University Integration Bee.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2023/Mark Scheme 2023 R2 UK University Integration Bee.pdf"}
+  - id: uk-2024-r2
+    title: "UK University Integration Bee, 2024 Round 2"
+    tier: bee
+    note: "Crossnumber clues are integrals whose values fill a grid: transcribe every clue that is an integral. Relay and shuttle questions may use an earlier answer as a letter: transcribe them as printed."
+    files:
+      - {as: across.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2024/Crossnumber Across 2024 R2 UK University Integration Bee.pdf"}
+      - {as: down.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2024/Crossnumber Down 2024 R2 UK University Integration Bee.pdf"}
+      - {as: group.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2024/Group Round R2 2024 UK University Integration Bee.pdf"}
+      - {as: relay.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2024/Relay Round R2 2024 UK University Integration Bee.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2024/Mark Scheme R2 2024 UK University Integration Bee.pdf"}
+  - id: uk-2025-r2
+    title: "UK University Integration Bee, 2025 Round 2 (UK version)"
+    tier: bee
+    note: "Crossnumber clues are integrals whose values fill a grid: transcribe every clue that is an integral. Relay and shuttle questions may use an earlier answer as a letter: transcribe them as printed."
+    files:
+      - {as: across.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/UK Version/2025 Crossnumber Across Round 2.pdf"}
+      - {as: down.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/UK Version/2025 Crossnumber Down Round 2.pdf"}
+      - {as: group.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/UK Version/2025 Group Round 2 Integration Bee.pdf"}
+      - {as: relay.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/UK Version/2025 Relay Round 2.pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/UK Version/2025 Round 2 Mark Scheme.pdf"}
+  - id: uk-2025-r2-sg
+    title: "UK University Integration Bee, 2025 Round 2 (Singapore version)"
+    tier: bee
+    note: "Crossnumber clues are integrals whose values fill a grid: transcribe every clue that is an integral. Relay and shuttle questions may use an earlier answer as a letter: transcribe them as printed."
+    files:
+      - {as: across.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/SG version/2025 R2 Crossnumber across SG.pdf"}
+      - {as: down.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/SG version/2025 R2 Crossnumber Down SG.pdf"}
+      - {as: group.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/SG version/2025 R2 Group Round SG.pdf"}
+      - {as: relay.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/SG version/2025 R2 Relay problems SG.pdf"}
+      - {as: grid-answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 2/2025/SG version/2025 R2 Crossnumber Markers grid.pdf"}
+  - id: uk-2024-r3-chainlink
+    title: "UK University Integration Bee, 2024 Round 3, Chainlink"
+    tier: bee
+    note: "Crossnumber clues are integrals whose values fill a grid: transcribe every clue that is an integral. Relay and shuttle questions may use an earlier answer as a letter: transcribe them as printed."
+    files:
+      - {as: game1.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Chainlink Game 1 2024_Round_3_UK_University_Integration_Bee (6).pdf"}
+      - {as: game2.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Chainlink Game 2 2024_Round_3_UK_University_Integration_Bee (5).pdf"}
+      - {as: game3.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Chainlink Game 3 2024_Round_3_UK_University_Integration_Bee (4).pdf"}
+      - {as: game4.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Chainlink Game 4 2024_Round_3_UK_University_Integration_Bee (3).pdf"}
+      - {as: game5.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Chainlink Game 5 2024_Round_3_UK_University_Integration_Bee (2).pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Chainlink Answers 2024_Round_3_UK_University_Integration_Bee (7).pdf"}
+  - id: uk-2024-r3-dichotomy
+    title: "UK University Integration Bee, 2024 Round 3, Dichotomy"
+    tier: bee
+    files:
+      - {as: segment1.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Dichotomy Segment 1 2024_Round_3_UK_University_Integration_Bee (4).pdf"}
+      - {as: segment2.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Dichotomy Segment 2 2024_Round_3_UK_University_Integration_Bee (3).pdf"}
+      - {as: segment3.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Dichotomy Segment 3 2024_Round_3_UK_University_Integration_Bee (2).pdf"}
+      - {as: answers.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Dichotomy answers 2024_Round_3_UK_University_Integration_Bee (2).pdf"}
+  - id: uk-2024-r3-tiebreakers
+    title: "UK University Integration Bee, 2024 Round 3, tiebreakers"
+    tier: bee
+    files:
+      - {as: tiebreaker1.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Tiebreaker 1 2024_Round_3_UK_University_Integration_Bee (5).pdf"}
+      - {as: tiebreaker2.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Tiebreaker 2 2024_Round_3_UK_University_Integration_Bee (4).pdf"}
+      - {as: tiebreaker3.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Tiebreaker 3 2024_Round_3_UK_University_Integration_Bee (3).pdf"}
+      - {as: tiebreaker4.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Tiebreaker 4 2024_Round_3_UK_University_Integration_Bee (2).pdf"}
+  - id: uk-2024-r3-tournament
+    title: "UK University Integration Bee, 2024 Round 3, tournament"
+    tier: bee
+    note: "A solutions document: transcribe each problem it states (not the integrals inside its working)."
+    files:
+      - {as: solutions.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/Round 3/2024/Problems & Solutions/Tournament Solutions 2024_Round_3_UK_University_Integration_Bee (2).pdf"}
+  - id: uk-techniques-guide
+    title: "UK University Integration Bee, techniques guide"
+    tier: guide
+    note: "A teaching guide: transcribe every worked example and exercise (not intermediate steps of a solution)."
+    files:
+      - {as: guide.pdf, url: "https://integration.soc.srcf.net/Resource%20pack.zip", member: "Resource pack/UK_University_Integration_Bee_Techniques_Guide.pdf"}
+  - id: uf-2021-q
+    title: "University of Florida Integration Bee 2021, qualifying exam"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/2021-Qualifying-Exam.pdf"}
+      - {as: solutions.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/2021-Qualifying-Exam-Solutions.pdf"}
+  - id: uf-2022-q
+    title: "University of Florida Integration Bee 2022, qualifying exam"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/2022-Qualifying-Exam.pdf"}
+      - {as: solutions.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/2022-Qualifying-Exam-Solutions.pdf"}
+  - id: uf-2023-q
+    title: "University of Florida Integration Bee 2023, qualifying exam"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/2023-Qualifying-Exam.pdf"}
+      - {as: solutions.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/2023-Qualifying-Exam-Solutions.pdf"}
+  - id: uf-2024-q
+    title: "University of Florida Integration Bee 2024, qualifying exam"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/2024-Qualifying-Exam-1.pdf"}
+      - {as: solutions.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/2024-Qualifying-Exam-Solutions.pdf"}
+  - id: uf-2025-q
+    title: "University of Florida Integration Bee 2025, qualifying exam"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2026/02/IntegrationBee2025QualifyingExam.pdf"}
+      - {as: solutions.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2026/02/IntegrationBee2025QualifyingSolutions.pdf"}
+  - id: uf-handout
+    title: "University of Florida integration handout"
+    tier: guide
+    note: "A teaching handout: transcribe every worked example and exercise (not intermediate steps of a solution)."
+    files:
+      - {as: handout.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/Integration_Handout.pdf"}
+  - id: uf-bible
+    title: "University of Florida Integration Bible extension"
+    tier: guide
+    note: "A teaching handout: transcribe every worked example and exercise (not intermediate steps of a solution)."
+    files:
+      - {as: handout.pdf, url: "https://ums.math.ufl.edu/wp-content/uploads/sites/135/2025/03/Integration_Bible_Extension.pdf"}
+  - id: uw-2004-prelim
+    title: "University of Wisconsin Integration Bee 2004, preliminary"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://uw.physics.wisc.edu/~reardon/IntegrationBee/intbee2004_prelim.pdf"}
+      - {as: solutions.pdf, url: "https://uw.physics.wisc.edu/~reardon/IntegrationBee/intbee2004_prelim_sol.pdf"}
+  - id: uw-2005-prelim
+    title: "University of Wisconsin Integration Bee 2005, preliminary"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://uw.physics.wisc.edu/~reardon/IntegrationBee/intbee2005_prelim.pdf"}
+      - {as: solutions.pdf, url: "https://uw.physics.wisc.edu/~reardon/IntegrationBee/intbee2005a_prelim_sol.pdf"}
+  - id: uw-2006
+    title: "University of Wisconsin Integration Bee 2006"
+    tier: bee
+    note: "May be a poster with few or no integrals."
+    files:
+      - {as: poster.pdf, url: "https://uw.physics.wisc.edu/~reardon/IntegrationBee/Integration%20Bee%202006.pdf"}
+  - id: uw-2007
+    title: "University of Wisconsin Integration Bee 2007"
+    tier: bee
+    note: "May be a poster with few or no integrals."
+    files:
+      - {as: poster.pdf, url: "https://uw.physics.wisc.edu/~reardon/IntegrationBee/IntegrationBee2007.pdf"}
+  - id: caltech-q
+    title: "Caltech Integration Bee, qualifier solutions"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://www.caltechmathmeet.org/_files/ugd/006423_490385f36a1d491cba7d7495d4cbe980.pdf"}
+  - id: caltech-f
+    title: "Caltech Integration Bee, finals solutions"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://www.caltechmathmeet.org/_files/ugd/006423_b31caea6e1c74a0d918d3f3b1800d65c.pdf"}
+  - id: cmuq-2024
+    title: "CMU-Qatar Integration Bee 2024, used questions"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://www.qatar.cmu.edu/wp-content/uploads/2025/10/integrationbee2024_usedquestions-1_edits.pdf"}
+  - id: umich-2020
+    title: "University of Michigan Math Club Integration Bee 2020"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://web.archive.org/web/20240726141105id_/https://dept.math.lsa.umich.edu/mathclub/winter2020/MCbee.pdf"}
+  - id: scranton-2012-college
+    title: "University of Scranton Integration Bee 2012, college division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20200207215359id_/https://www.scranton.edu/academics/cas/math/bee-archive/2012-college-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20200207215402id_/https://www.scranton.edu/academics/cas/math/bee-archive/2012-college-finals.pdf"}
+  - id: scranton-2012-hs
+    title: "University of Scranton Integration Bee 2012, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20180607141358id_/https://www.scranton.edu/academics/cas/math/bee-archive/2012-high-school-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20180607141405id_/https://www.scranton.edu/academics/cas/math/bee-archive/2012-high-school-finals.pdf"}
+  - id: scranton-2013-college
+    title: "University of Scranton Integration Bee 2013, college division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20200207215351id_/https://www.scranton.edu/academics/cas/math/bee-archive/2013-college-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20200207215355id_/https://www.scranton.edu/academics/cas/math/bee-archive/2013-college-finals.pdf"}
+  - id: scranton-2013-hs
+    title: "University of Scranton Integration Bee 2013, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20180607141331id_/https://www.scranton.edu/academics/cas/math/bee-archive/2013-high-school-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20200207215304id_/https://www.scranton.edu/academics/cas/math/bee-archive/2013-high-school-finals.pdf"}
+  - id: scranton-2014-college
+    title: "University of Scranton Integration Bee 2014, college division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20200207215336id_/https://www.scranton.edu/academics/cas/math/bee-archive/2014-college-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20200207215347id_/https://www.scranton.edu/academics/cas/math/bee-archive/2014-college-finals.pdf"}
+  - id: scranton-2014-hs
+    title: "University of Scranton Integration Bee 2014, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20200207215252id_/https://www.scranton.edu/academics/cas/math/bee-archive/2014-high-school-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20200207215256id_/https://www.scranton.edu/academics/cas/math/bee-archive/2014-high-school-finals.pdf"}
+  - id: scranton-2015-college
+    title: "University of Scranton Integration Bee 2015, college division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20200207215329id_/https://www.scranton.edu/academics/cas/math/bee-archive/2015-college-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20200207215332id_/https://www.scranton.edu/academics/cas/math/bee-archive/2015-college-finals.pdf"}
+  - id: scranton-2015-hs
+    title: "University of Scranton Integration Bee 2015, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20200207215245id_/https://www.scranton.edu/academics/cas/math/bee-archive/2015-high-school-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20180607141251id_/https://www.scranton.edu/academics/cas/math/bee-archive/2015-high-school-finals.pdf"}
+  - id: scranton-2016-college
+    title: "University of Scranton Integration Bee 2016, college division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20180206204150id_/https://www.scranton.edu/academics/cas/math/bee-archive/2016-college-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20180206204154id_/https://www.scranton.edu/academics/cas/math/bee-archive/2016-college-finals.pdf"}
+  - id: scranton-2016-hs
+    title: "University of Scranton Integration Bee 2016, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20180206204050id_/https://www.scranton.edu/academics/cas/math/bee-archive/2016-high-school-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20180206204054id_/https://www.scranton.edu/academics/cas/math/bee-archive/2016-high-school-finals.pdf"}
+  - id: scranton-2017-college
+    title: "University of Scranton Integration Bee 2017, college division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20180206204142id_/https://www.scranton.edu/academics/cas/math/bee-archive/2017-college-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20180206204146id_/https://www.scranton.edu/academics/cas/math/bee-archive/2017-college-finals.pdf"}
+  - id: scranton-2017-hs
+    title: "University of Scranton Integration Bee 2017, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20180206204040id_/https://www.scranton.edu/academics/cas/math/bee-archive/2017-high-school-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20180206204044id_/https://www.scranton.edu/academics/cas/math/bee-archive/2017-high-school-finals.pdf"}
+  - id: scranton-2018-hs
+    title: "University of Scranton Integration Bee 2018, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20180607141135id_/https://www.scranton.edu/academics/cas/math/bee-archive/2018-high-school-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20180607141154id_/https://www.scranton.edu/academics/cas/math/bee-archive/2018-high-school-finals.pdf"}
+  - id: scranton-2019-hs
+    title: "University of Scranton Integration Bee 2019, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20190607051615id_/https://www.scranton.edu/academics/cas/math/bee-archive/2019-high-school-round-one.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20190607051619id_/https://www.scranton.edu/academics/cas/math/bee-archive/2019-high-school-finals.pdf"}
+  - id: scranton-2023-hs
+    title: "University of Scranton Integration Bee 2023, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20240408195804id_/https://www.scranton.edu/academics/cas/math/bee-archive/2023-high-school-round-one.pdf"}
+  - id: scranton-2024-hs
+    title: "University of Scranton Integration Bee 2024, high school division"
+    tier: bee
+    tile: true
+    note: "Slides, tiled six to a page in reading order (left to right, then down). Each problem appears on a problem slide and again on its worked-answer slide: transcribe it once, with the final answer."
+    files:
+      - {as: round-one.pdf, url: "https://web.archive.org/web/20240531213223id_/https://www.scranton.edu/academics/cas/math/bee-archive/2024-high-school-round1.pdf"}
+      - {as: finals.pdf, url: "https://web.archive.org/web/20240528021954id_/https://www.scranton.edu/academics/cas/math/bee-archive/2024-high-school-finalround.pdf"}
+  - id: smt-2025-bee
+    title: "Stanford Math Tournament 2025, integration bee"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2025/integrationbee-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2025/integrationbee-solutions.pdf"}
+  - id: famat-2021-q
+    title: "FAMAT Integration Bee, 2021 qualifier"
+    tier: bee
+    manual: "site rules exclude AI crawlers: a person downloads this file"
+    files:
+      - {as: problems.pdf, url: "https://www.famatdelegates.org/wp-content/uploads/2022/08/2021-Integration-Bee-Qualifier.pdf"}
+  - id: famat-2021-f
+    title: "FAMAT Integration Bee, 2021 finals"
+    tier: bee
+    manual: "site rules exclude AI crawlers: a person downloads this file"
+    files:
+      - {as: problems.pdf, url: "https://www.famatdelegates.org/wp-content/uploads/2022/08/2021-Integration-Bee-Finals.pdf"}
+  - id: famat-2022-f
+    title: "FAMAT Integration Bee, 2022 finals"
+    tier: bee
+    manual: "site rules exclude AI crawlers: a person downloads this file"
+    files:
+      - {as: problems.pdf, url: "https://www.famatdelegates.org/wp-content/uploads/2022/08/2022-Integration-Bee-Finals.pdf"}
+  - id: famat-2023-q
+    title: "FAMAT Integration Bee, 2023 qualifier"
+    tier: bee
+    manual: "site rules exclude AI crawlers: a person downloads this file"
+    files:
+      - {as: problems.pdf, url: "https://www.famatdelegates.org/wp-content/uploads/2024/04/Student_Delegates_2023_Qualifier.pdf"}
+  - id: famat-2023-f
+    title: "FAMAT Integration Bee, 2023 finals"
+    tier: bee
+    manual: "site rules exclude AI crawlers: a person downloads this file"
+    files:
+      - {as: problems.pdf, url: "https://www.famatdelegates.org/wp-content/uploads/2024/04/Student_Delegates_Finals_2023-1.pdf"}
+  - id: kaizo-1
+    title: "Integration Bee Kaizo I"
+    tier: bee
+    manual: "site rules exclude automated access: a person downloads this file"
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/5/5/df4e20dbc8c8abee22ff82e13ce83825bc28f1.pdf"}
+      - {as: answers.pdf, url: "https://cdn.artofproblemsolving.com/attachments/7/1/c6cd30ddf057c9ab47cba0a0b2a04157b4d812.pdf"}
+  - id: kaizo-2
+    title: "Integration Bee Kaizo II"
+    tier: bee
+    manual: "site rules exclude automated access: a person downloads this file"
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/2/9/7db515bab96835945477eed5d8ed415e66187b.pdf"}
+      - {as: answers.pdf, url: "https://cdn.artofproblemsolving.com/attachments/c/2/f5b64990f05fdc76bb94f0740fc8665c0522c2.pdf"}
+  - id: kaizo-3
+    title: "Integration Bee Kaizo III"
+    tier: bee
+    manual: "site rules exclude automated access: a person downloads this file"
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/4/e/6cc7f9ee153ffa08c57164d4e7b4d386f2071b.pdf"}
+      - {as: answers.pdf, url: "https://cdn.artofproblemsolving.com/attachments/2/7/a5a232bb3ce785d9693632bfdf408e40d0e3f8.pdf"}
+  - id: smt-2011-calc
+    title: "Stanford Math Tournament 2011, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2011/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2011/calculus-solutions.pdf"}
+  - id: smt-2012-calc
+    title: "Stanford Math Tournament 2012, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2012/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2012/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2012/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2013-calc
+    title: "Stanford Math Tournament 2013, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2013/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2013/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2013/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2014-calc
+    title: "Stanford Math Tournament 2014, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2014/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2014/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2014/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2018-calc
+    title: "Stanford Math Tournament 2018, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2018/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2018/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2018/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2019-calc
+    title: "Stanford Math Tournament 2019, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2019/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2019/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2019/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2020-calc
+    title: "Stanford Math Tournament 2020, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2020/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2020/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2020/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2022-calc
+    title: "Stanford Math Tournament 2022, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2022/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2022/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2022/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2023-calc
+    title: "Stanford Math Tournament 2023, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2023/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2023/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2023/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2024-calc
+    title: "Stanford Math Tournament 2024, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2024/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2024/calculus-solutions.pdf"}
+      - {as: tiebreaker.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2024/calculus-tiebreaker-problems.pdf"}
+  - id: smt-2025-calc
+    title: "Stanford Math Tournament 2025, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2025/calculus-problems.pdf"}
+      - {as: solutions.pdf, url: "https://www.stanfordmathtournament.org/pdfs/smt2025/calculus-solutions.pdf"}
+  - id: hmmt-1998-calc
+    title: "Harvard-MIT Mathematics Tournament February 1998, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/1998/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/1998/feb/calc/solutions.pdf"}
+  - id: hmmt-1999-calc
+    title: "Harvard-MIT Mathematics Tournament February 1999, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/1999/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/1999/feb/calc/solutions.pdf"}
+  - id: hmmt-2000-calc
+    title: "Harvard-MIT Mathematics Tournament February 2000, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2000/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2000/feb/calc/solutions.pdf"}
+  - id: hmmt-2001-calc
+    title: "Harvard-MIT Mathematics Tournament February 2001, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2001/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2001/feb/calc/solutions.pdf"}
+  - id: hmmt-2002-calc
+    title: "Harvard-MIT Mathematics Tournament February 2002, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2002/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2002/feb/calc/solutions.pdf"}
+  - id: hmmt-2003-calc
+    title: "Harvard-MIT Mathematics Tournament February 2003, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2003/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2003/feb/calc/solutions.pdf"}
+  - id: hmmt-2004-calc
+    title: "Harvard-MIT Mathematics Tournament February 2004, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2004/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2004/feb/calc/solutions.pdf"}
+  - id: hmmt-2005-calc
+    title: "Harvard-MIT Mathematics Tournament February 2005, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2005/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2005/feb/calc/solutions.pdf"}
+  - id: hmmt-2006-calc
+    title: "Harvard-MIT Mathematics Tournament February 2006, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2006/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2006/feb/calc/solutions.pdf"}
+  - id: hmmt-2007-calc
+    title: "Harvard-MIT Mathematics Tournament February 2007, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2007/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2007/feb/calc/solutions.pdf"}
+  - id: hmmt-2008-calc
+    title: "Harvard-MIT Mathematics Tournament February 2008, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2008/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2008/feb/calc/solutions.pdf"}
+  - id: hmmt-2009-calc
+    title: "Harvard-MIT Mathematics Tournament February 2009, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2009/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2009/feb/calc/solutions.pdf"}
+  - id: hmmt-2010-calc
+    title: "Harvard-MIT Mathematics Tournament February 2010, calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2010/feb/calc/problems.pdf"}
+      - {as: solutions.pdf, url: "https://hmmt-archive.s3.amazonaws.com/tournaments/2010/feb/calc/solutions.pdf"}
+  - id: mao-2025-integration
+    title: "Mu Alpha Theta 2025 nationals, Mu Integration"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2025_Nationals_Mu_Integration.pdf"}
+      - {as: solutions.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2025_Nationals_Mu_Integration_Solutions.pdf"}
+  - id: mao-2026-integration
+    title: "Mu Alpha Theta 2026 nationals, Mu Integration"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2026/2026_Nationals_Mu_Integration.pdf"}
+      - {as: solutions.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2026/2026_Nationals_Mu_Integration_Solutions.pdf"}
+  - id: mao-2026-hustle
+    title: "Mu Alpha Theta 2026 nationals, Hustle Calculus"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2026/2026_Nationals_Hustle_Calculus.pdf"}
+      - {as: solutions.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2026/2026_Nationals_Hustle_Calculus_Solutions.pdf"}
+  - id: mao-2026-mu-individual
+    title: "Mu Alpha Theta 2026 nationals, Mu Individual"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2026/2026_Nationals_Mu_Individual.pdf"}
+      - {as: solutions.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2026/2026_Nationals_Mu_Individual_Solutions.pdf"}
+  - id: mao-2026-mu-ciphering
+    title: "Mu Alpha Theta 2026 nationals, Mu Ciphering"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2026/2026_Nationals_Mu_Ciphering.pdf"}
+      - {as: solutions.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/2026/2026_Nationals_Mu_Ciphering_Solutions.pdf"}
+  - id: mao-integration
+    title: "Mu Alpha Theta, Mu Integration (undated)"
+    tier: contest
+    note: "A general calculus round: transcribe only questions that ask for an integral, an antiderivative, or whose statement contains an integral sign; list the others in skipped."
+    files:
+      - {as: problems.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/mu_integration.pdf"}
+      - {as: solutions.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/mu_integration_solutions.pdf"}
