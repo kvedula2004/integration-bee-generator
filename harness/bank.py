@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import concurrent.futures.process
 import datetime as dt
 import fcntl
 import fnmatch
@@ -453,6 +454,34 @@ def describe(data: dict) -> str:
             + (f"; COUNT: the paper numbers {data['printed_count']} problems, {short} not accounted for" if short > 0 else ""))
 
 
+def isolated(fn, *args):
+    """Run an answer check in a process of its own: a formula that crashes sympy costs one retry, not the whole run."""
+    for last in (False, True):
+        with concurrent.futures.ProcessPoolExecutor(1) as one:
+            try:
+                return one.submit(fn, *args).result()
+            except concurrent.futures.process.BrokenProcessPool:
+                if last:
+                    raise calib.CalibInvalid(f"the answer check {fn.__name__} crashed twice")
+
+
+def entries_of(pid: str, problems: list[dict]) -> list[dict]:
+    """`to_entries`, one problem at a time if the paper crashes; a problem that crashes alone goes unchecked."""
+    try:
+        return isolated(to_entries, pid, problems)
+    except calib.CalibInvalid:
+        rows = []
+        for i, q in enumerate(problems, 1):
+            try:
+                rows.append(isolated(to_entry, pid, i, q))
+            except calib.CalibInvalid:
+                blank = {k: "" for k in q if k.endswith("_sympy")}
+                row = isolated(to_entry, pid, i, {**q, **blank})
+                row["check"] = {"status": "error", "message": "checking the answer crashed sympy"}
+                rows.append(row)
+        return rows
+
+
 def cmd_read(args) -> None:
     known, todo, resume = lock(), [], {}
     order = {"bee": 0, "guide": 1, "contest": 2}
@@ -473,23 +502,22 @@ def cmd_read(args) -> None:
           f"{args.jobs} at once", flush=True)
     cost, stopped, failed = 0.0, "", []
 
-    def session(p, checks, first=None):
+    def session(p, first=None):
         """One reading plus its answer checks. The checks use an alarm clock, so each runs in a worker process."""
         labels = [f"{r['label']} ({r['file']} page {r['page']})" for r in first[0] if r["check"]["status"] != "pass"] \
             if first else None
         out, info = read_paper(p, args.effort, args.second_model if first else args.model, args.timeout_min, labels)
         if first:
-            return out, info, checks.submit(cross_checked, first[0], out["problems"], info["session_id"]).result()
-        return out, info, checks.submit(to_entries, p["id"], out["problems"]).result()
+            return out, info, isolated(cross_checked, first[0], out["problems"], info["session_id"])
+        return out, info, entries_of(p["id"], out["problems"])
 
-    with concurrent.futures.ProcessPoolExecutor(args.jobs) as checks, \
-            concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         waiting, running = list(todo), {}
         while waiting or running:
             while waiting and len(running) < args.jobs and not stopped:
                 p = waiting.pop(0)
                 first = resume.get(p["id"])
-                running[pool.submit(session, p, checks, first)] = (p, first)
+                running[pool.submit(session, p, first)] = (p, first)
             if not running:
                 break
             for fut in concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED).done:
@@ -508,7 +536,7 @@ def cmd_read(args) -> None:
                     continue
                 cost += info.get("cost_usd_estimate") or 0
                 if first is None and any(r["check"]["status"] != "pass" for r in rows) and not stopped:
-                    running[pool.submit(session, p, checks, (rows, info, out))] = (p, (rows, info, out))
+                    running[pool.submit(session, p, (rows, info, out))] = (p, (rows, info, out))
                     continue
                 data = finish_paper(p, rows, info, out, None, known) if first is None else \
                     finish_paper(p, rows, first[1], first[2], info, known)
@@ -730,6 +758,9 @@ def all_entries() -> list[dict]:
     return sorted(out, key=lambda e: TIERS.index(e["tier"]))
 
 
+CHUNK = 10_000
+
+
 def cmd_build(args) -> None:
     """Analyze every known problem once and write the searchable index. Unchanged problems come from a cache."""
     import pickle
@@ -747,13 +778,22 @@ def cmd_build(args) -> None:
             continue
         seen[e["text"]] = e
         entries.append(e)
-    key = lambda e: hashlib.sha256(json.dumps([e["statement"], e.get("sympy"), e.get("var")]).encode()).hexdigest()[:24]  # noqa: E731
+    key = lambda e: hashlib.sha256(json.dumps([e["statement"], e.get("sympy"), e.get("var"), e["tier"] in dedupe.OFFICIAL]).encode()).hexdigest()[:24]  # noqa: E731
     keys = [key(e) for e in entries]
     todo = [k for k, name in enumerate(keys) if name not in cache]
     print(f"{len(entries)} distinct known problems, {len(todo)} new to analyze", flush=True)
-    found = dedupe.analyze_many([(entries[k]["statement"], entries[k].get("sympy"), entries[k].get("var") or "x") for k in todo],
-                                progress=lambda n: print(f"  {n} analyzed", flush=True))
-    cache |= {keys[k]: a for k, a in zip(todo, found)}
+    def put(path: Path, data: bytes) -> None:
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+
+    for at in range(0, len(todo), CHUNK):   # saved as it goes: an interrupted build continues where it stopped
+        part = todo[at:at + CHUNK]
+        found = dedupe.analyze_many([(entries[k]["statement"], entries[k].get("sympy"), entries[k].get("var") or "x",
+                                       entries[k]["tier"] in dedupe.OFFICIAL) for k in part])
+        cache |= {keys[k]: a for k, a in zip(part, found)}
+        put(cache_file, pickle.dumps(cache, 5))
+        print(f"  {at + len(part)}/{len(todo)} analyzed", flush=True)
     for e in entries:
         if e.get("answer"):
             z = calib._sympy_value((e.get("sympy") or {}).get("answer", ""), e.get("var"))
@@ -767,9 +807,7 @@ def cmd_build(args) -> None:
                 "tiers": dict(Counter(e["tier"] for e in entries)), "missing": missing}
     for name, data in (("index.pkl", pickle.dumps(index, 5)), (cache_file.name, pickle.dumps({k: cache[k] for k in keys}, 5)),
                        ("manifest.json", json.dumps(manifest, indent=1).encode())):
-        tmp = INDEX / (name + ".tmp")
-        tmp.write_bytes(data)
-        os.replace(tmp, INDEX / name)
+        put(INDEX / name, data)
     print(f"bank {version}: {len(entries)} known problems, {index.parsed} read as formulas, {manifest['fingerprinted']} fingerprinted; "
           f"{', '.join(f'{n} {t}' for t, n in manifest['tiers'].items())}")
     if missing:
@@ -799,14 +837,17 @@ def cmd_exam(args) -> None:
         items = [(e, *it) for e, its in zip(chosen, ex.map(_exam_one, [(e, args.seed) for e in chosen], chunksize=4)) for it in its]
     print(f"{len(chosen)} known problems, {len(items)} disguised copies", flush=True)
     tally, blocked, missed, unread = Counter(), Counter(), [], Counter()
-    analyses = dedupe.analyze_many([(st,) for _, _, _, st in items])
+    analyses = dedupe.analyze_many([(st, None, "x", True) for _, _, _, st in items])
     same: dict[str, set] = {}   # a known problem often sits in the bank several times: finding any copy counts
+    number = {e["src"]: i for i, e in enumerate(index.entries)}
     for (e, kind, name, st), found in zip(items, analyses):
-        hits = dedupe.compare(index, st, found, [a["value"] for a in found if a["value"]])
+        # a real problem always comes with its exact answer, and no substitution changes that
+        known = index.value[number[e["src"]]] if kind != "numbers" else float("nan")
+        hits = dedupe.compare(index, st, found, [v for v in (known, *(a["value"] for a in found)) if v and v == v])
         if e["src"] not in same:
-            same[e["src"]] = {e["src"]} | {h.src for h in hits if h.level == "block"}
-        hit = next((h for k, h in enumerate(hits) if h.src in same[e["src"]] and (h.level == "block" or k < dedupe.LINEUP
-                                                                                 and h.level == "adjudicate")), None)
+            same[e["src"]] = {index.group[number[e["src"]]]} | {h.group for h in hits if h.level == "block"}
+        shown = [h for h in hits if h.level == "block"] + [h for h in dedupe.lineup(hits) if h.level == "adjudicate"]
+        hit = next((h for h in shown if h.group in same[e["src"]]), None)
         tally[kind, name, bool(hit)] += 1
         blocked[kind, name] += bool(hit) and hit.level == "block"
         unread[kind, name] += not found and name != "same text"
@@ -865,7 +906,7 @@ def cmd_find(args) -> None:
     """Search the bank by formula, words or value."""
     import dedupe
     index = load_index(partial=True)
-    found = dedupe.analyze_many([(args.latex,)], workers=1)[0] if args.latex else []
+    found = dedupe.analyze_many([(args.latex, None, "x", True)], workers=1)[0] if args.latex else []
     if args.latex and not found:
         print("the formula could not be read, so only its wording was compared")
     values = [a["value"] for a in found if a["value"]]
@@ -879,12 +920,12 @@ def cmd_find(args) -> None:
         hits = [dedupe.Hit("near", "text", e["src"], e["statement"], "contains the words", 1) for e in index.entries
                 if all(w in e["text"] for w in want)]
     else:
-        hits = dedupe.compare(index, args.latex or "", found, values)
+        hits = dedupe.lineup(dedupe.compare(index, args.latex or "", found, values), 10 ** 6)
     by_src = {e["src"]: e for e in index.entries}
     print(f"{len(hits)} known problems match" + (f"; the closest {args.limit}:" if len(hits) > args.limit else ":"))
     for h in hits[:args.limit]:
         e = by_src[h.src]
-        print(f"[{h.level}] {e.get('title') or h.src}: {' '.join(h.statement.split())[:260]}\n      {h.why}")
+        print(f"[{h.level}] {e.get('title') or h.src}: {' '.join(h.statement.split())[:260]}\n      {h.why}" + (f" (+{h.more} more like it)" if h.more else ""))
 
 
 # ---------------------------------------------------------------- status

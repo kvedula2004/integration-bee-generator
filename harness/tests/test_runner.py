@@ -27,7 +27,7 @@ class RunnerTest(CliCase):
         self.assertEqual((blind["phase"], reveal["phase"]), (1, 2))
         self.assertEqual(blind["sid"], reveal["sid"])  # one session: the reveal resumes the blind phase
         self.assertEqual(os.path.realpath(blind["cwd"]), os.path.realpath(self.tmp / "sandbox" / blind["sid"]))
-        self.assertEqual(blind["files"], ["known_corpus.json", "py", "research", "skills", "statements.md"])
+        self.assertEqual(blind["files"], ["find", "py", "research", "skills", "statements.md"])
         self.assertEqual(blind["leaked"], [])  # the stored answer is nowhere in the sandbox
         self.assertNotIn("45}{28", blind["prompt"])
         self.assertIn("45}{28", reveal["prompt"])

@@ -5,7 +5,7 @@ The database is a directory of YAML files (problems/<id>.yaml, one per problem;
 problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
 
 Two independent frameworks use it. Question creation (batch-start, next, new, verify, check, settle,
-supersede, batch-finish, review-run, review-packet, review-stats, corpus, archive, lint, stamp-legacy, index,
+supersede, batch-finish, review-run, review-packet, review-stats, archive, lint, stamp-legacy, index,
 feedback, feedback-import) puts reviewed problems into the database. Test generation (test-next, query, stats,
 test-stats, render) only reads them, except that render --mark-used marks a test's problems as used.
 The database is the only link between the two.
@@ -25,7 +25,6 @@ Commands
                            + elementary-answer + novelty checks
   check [ID ...|--all]     only the single-integral statement, elementary-answer and novelty checks
   bank CMD                 the private bank of known problems (fetch, read, import, status; see bank.py)
-  corpus                   rebuild harness/known_corpus.json (known integrals from research/ and skills)
   archive                  move rejected problems out of the database into problems_archive/
   index                    rebuild problems/INDEX.md and problems/index.json
   query [filters]          list problems matching metadata filters
@@ -61,6 +60,7 @@ import math
 import os
 import random
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -148,7 +148,6 @@ meta:
   answer_form: log-pi    # e.g. rational, pi, log, log-pi, sqrt, zeta, catalan, elementary-fn
   tags: []
   inspiration: ""        # technique/idea it draws on; must NOT be a copy or re-parametrization of a known problem
-novelty_note: ""         # required if the novelty check warns: why this is genuinely new
 author: ""               # who generated it (e.g. claude-gen-<batch>)
 novelty_review: {{}}       # written only by `ibee review-run` (sealed first reviewer); never edit
 final_audit: {{}}          # written only by `ibee review-run` (sealed adversarial auditor); never edit
@@ -627,6 +626,38 @@ def multiple_integral_reasons(stmt) -> list[str]:
     return sorted(set(reasons))
 
 
+BANK = Path(os.environ.get("IBEE_BANK", ROOT / "bank"))
+NOVELTY_OK = ("pass", "adjudicate")   # adjudicate: possible matches, which the two sealed reviewers must rule on
+
+
+def bank_version() -> str | None:
+    """The version of the complete known-problem bank, or None when there is none (then nothing can be called novel)."""
+    try:
+        m = json.loads((BANK / "index" / "manifest.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return None if m.get("missing") else m.get("version")
+
+
+def novelty_report(p: dict, others: list[dict]) -> dict:
+    """Search the known-problem bank and the rest of the database for p, disguises included. No author can clear a hit."""
+    import bank
+    import dedupe
+    try:
+        known, version = bank.load_index(), bank.manifest()["version"]
+    except bank.BankMissing as e:
+        return {"status": "no-bank", "bank": None, "blocks": [], "matches": 0, "lineup": [], "reasons": [str(e)]}
+    PROBLEMS.mkdir(parents=True, exist_ok=True)
+    r = dedupe.check_problem(p, known, dedupe.database_index(others, PROBLEMS / ".analysis-cache.pkl"))
+    title = {e["src"]: e.get("title") for e in known.entries} if r.lineup else {}
+    return {"status": r.status, "bank": version,
+            "blocks": [f"{h.why} ~ {title.get(h.src) or h.src}: {' '.join(h.statement.split())[:160]}"
+                       for h in r.hits if h.level == "block"][:5],
+            "matches": len(r.hits),
+            "lineup": [{"src": h.src, **({"title": title[h.src]} if title.get(h.src) else {}), "level": h.level,
+                        "statement": " ".join(h.statement.split())[:700], "why": h.why[:300]} for h in r.lineup]}
+
+
 def run_checks(p: dict) -> dict:
     """Statement-shape, elementary-answer and novelty checks; stores and returns p['checks']."""
     import novelty
@@ -636,9 +667,7 @@ def run_checks(p: dict) -> dict:
     shape = multiple_integral_reasons(p.get("statement"))
     est, reasons = novelty.elementary_check(p, parse)
     others = comparison_pool(p)  # database + archive (never regenerate a rejected problem), minus its own earlier versions
-    nov = novelty.novelty_check(p, others, parse, x)
-    if nov["status"] == "warn" and str(p.get("novelty_note") or "").strip():
-        nov["status"] = "warn-justified"
+    nov = novelty_report(p, others)
     p["checks"] = {"statement": {"status": "fail" if shape else "pass", "reasons": shape},
                    "elementary": {"status": est, "reasons": reasons}, "novelty": nov,
                    "time": {"status": "fail" if (tr := batch_time_reasons(p)) else
@@ -718,8 +747,14 @@ def ready_reasons(p: dict) -> list[str]:
         reasons.append("statement is not a single integral")
     if (c.get("elementary") or {}).get("status") != "pass":
         reasons.append("elementary check has not passed")
-    if (c.get("novelty") or {}).get("status") not in ("pass", "warn-justified"):
-        reasons.append("novelty check has not passed")
+    n = c.get("novelty") or {}
+    if n.get("status") not in NOVELTY_OK:
+        reasons.append("the search for known problems has not passed")
+    elif (bank := bank_version()) is None:
+        reasons.append("there is no complete known-problem bank (`ibee bank status`)")
+    elif n.get("bank") != bank:
+        reasons.append(f"last compared with an older known-problem bank ({n.get('bank')}, now {bank}): question "
+                       "creation must run `ibee check --all`")
     ok, why = review_ok(p)
     if not ok:
         reasons.append(why)
@@ -745,7 +780,7 @@ def checks_ok(p: dict) -> bool:
     c = p.get("checks") or {}
     return (not multiple_integral_reasons(p.get("statement"))  # recomputed: a stored pass can go stale
             and (c.get("elementary") or {}).get("status") == "pass"
-            and (c.get("novelty") or {}).get("status") in ("pass", "warn-justified")
+            and (c.get("novelty") or {}).get("status") in NOVELTY_OK
             and review_ok(p)[0] and rating_ok(p)[0]
             and not batch_time_reasons(p) and not batch_spec_reasons(p))
 
@@ -754,7 +789,8 @@ def _print_checks(pid: str, c: dict) -> None:
     s, e, n = c["statement"], c["elementary"], c["novelty"]
     print(f"{pid:10} STATEMENT  {s['status'].upper()}" + (f"  {'; '.join(s['reasons'])}" if s["reasons"] else ""))
     print(f"{pid:10} ELEMENTARY {e['status'].upper()}" + (f"  {'; '.join(e['reasons'])}" if e["reasons"] else ""))
-    print(f"{pid:10} NOVELTY    {n['status'].upper()}")
+    print(f"{pid:10} NOVELTY    {n['status'].upper()}" + (f"  {'; '.join(n['reasons'])}" if n.get("reasons") else "")
+          + (f"  {n['matches']} possible match(es) for the reviewers" if n["status"] == "adjudicate" else ""))
     tm = c.get("time") or {"status": "no-limit", "reasons": []}
     print(f"{pid:10} TIME       {tm['status'].upper()}" + (f"  {'; '.join(tm['reasons'])}" if tm["reasons"] else "")
           + ("  (no batch time limit)" if tm["status"] == "no-limit" else ""))
@@ -766,8 +802,9 @@ def _print_checks(pid: str, c: dict) -> None:
     print(f"{pid:10} RATING     {'PASS' if rt == 'ok' else 'MISSING/FAIL  ' + rt}")
     for b in n["blocks"]:
         print(f"{'':10}   block: {b}")
-    for w in n["warns"]:
-        print(f"{'':10}   warn:  {w}")
+    for h in n["lineup"][:5] if n["status"] == "adjudicate" else []:
+        if h["level"] == "adjudicate":
+            print(f"{'':10}   close: {h['why']} ~ {h.get('title') or h['src']}: {h['statement'][:120]}")
 
 
 def cmd_verify(args):
@@ -832,11 +869,6 @@ def next_id_including_archive() -> str:
     ids = [q.stem for d in (PROBLEMS, ARCHIVE) for q in d.glob("ib-*.yaml")] + sorted(reserved_ids())
     nums = [int(m.group(1)) for i in ids if (m := ID_RE.match(i))]
     return f"ib-{(max(nums) + 1 if nums else 1):04d}"
-
-
-def cmd_corpus(_args):
-    import novelty
-    novelty.build_corpus(verbose=True)
 
 
 # ---------------------------------------------------------------- lint
@@ -1196,7 +1228,7 @@ CALIBRATION_EVERY = 25    # feedback entries between calibration reviews (integr
 def input_hash(p: dict) -> str:
     """Everything `verify` reads. A mismatch means the problem changed after its last verify run."""
     v = {k: w for k, w in (p.get("verification") or {}).items() if k not in ("status", "message", "checked", "input_hash")}
-    core = {"content": content_hash(p), "verification": v, "novelty_note": str(p.get("novelty_note") or "").strip()}
+    core = {"content": content_hash(p), "verification": v}
     return hashlib.sha256(json.dumps(core, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
@@ -1235,9 +1267,13 @@ def machine_reasons(p: dict) -> list[str]:
         out.append("ELEMENTARY FAIL: " + "; ".join((c.get("elementary") or {}).get("reasons") or []))
     n = c.get("novelty") or {}
     if n.get("status") == "block":
-        out.append("NOVELTY BLOCK: " + "; ".join(n.get("blocks") or []))
-    elif n.get("status") not in ("pass", "warn-justified"):
-        out.append("NOVELTY WARN: read each match; add a novelty_note if none is an exact match")
+        out.append("NOVELTY BLOCK: a known problem, or one in disguise: " + "; ".join(n.get("blocks") or [])
+                   + ". Rewording, rescaling or substituting will not clear it: drop the integrand and start from another idea")
+    elif n.get("status") == "uncheckable":
+        out.append("NOVELTY UNCHECKABLE: the statement's integral could not be read, so it cannot be compared with known "
+                   "problems. Write it in plain LaTeX, or give verification.integrand with its bounds")
+    elif n.get("status") not in NOVELTY_OK:
+        out.append("NOVELTY " + str(n.get("status")).upper() + ": " + "; ".join(n.get("reasons") or ["not checked"]))
     out += [f"TIME FAIL: {r}: " + ("the problem is too long; a shorter version is a new problem, so reject this one "
                                   "and write the replacement; never re-run the rating" if "sealed rater" in r else
                                   "make the problem shorter, or re-time it honestly with integral-timing; never lower "
@@ -1349,6 +1385,8 @@ def problem_state(pid: str) -> tuple[str, str]:
     v = p.get("verification") or {}
     if v.get("input_hash") != input_hash(p) or not p.get("checks"):
         return "needs-verify", "not verified since its last edit"
+    if ((p["checks"].get("novelty") or {}).get("bank")) != bank_version():
+        return "needs-verify", "the known-problem bank changed since its last check"
     machine = machine_reasons(p)
     if machine:
         return "needs-fix", " | ".join(machine)
@@ -1803,7 +1841,7 @@ def feedback_next(args):
 # ---------------------------------------------------------------- sealed review runner
 # Every review is written by code from a fresh headless Claude Code session (`claude -p`, the user's own
 # login, no API key). The session runs in a scratch directory holding only research/, the reference
-# skills, the novelty corpus, other problems' statements and a sympy wrapper: never answers, reviews or
+# skills, a search of the known-problem bank (./find), other problems' statements and a sympy wrapper: never answers, reviews or
 # logs. Phase 1 is blind (code records the answer), phase 2 resumes the same session with the reveal.
 # Code audits every tool call and voids the review if one reached for the database ("detect and void").
 REVIEW_MODEL = "claude-opus-5-5"
@@ -1884,16 +1922,19 @@ def comparison_pool(p: dict) -> list[dict]:
     return [q for q in all_problems() if q.get("id") != p.get("id")] + [a for a in archived if a.get("id") not in earlier]
 
 
+def lineup(p: dict) -> list[dict]:
+    """The known problems a reviewer is shown, as found by the last verify run."""
+    return ((p.get("checks") or {}).get("novelty") or {}).get("lineup") or []
+
+
 def blind_packet(p: dict) -> str:
-    import novelty
     v = p.get("verification") or {}
     m = p.get("meta") or {}
     lines = [f"Problem {p['id']}: phase 1 of 2 (blind).", "",
              f"Statement ({p.get('kind')}; audience {m.get('audience')}; variable {v.get('var', 'x')}):",
              str(p.get("statement")), "",
-             "Closest statements found by the machine novelty check (similarity with digits masked):"]
-    lines += [f"  {score:.2f}  {src}: {raw[:160]}" for score, src, raw in novelty.closest_candidates(p, comparison_pool(p))] \
-        or ["  (none)"]
+             "Closest known problems found by the matching engine, with what connects each one:"]
+    lines += [f"  {k}. [{h.get('title') or h['src']}] {h['statement']}\n     {h['why']}" for k, h in enumerate(lineup(p), 1)] or ["  (none)"]
     unsafe = instability_reasons(p)
     if unsafe:
         lines += ["", f"Do not evaluate this integral numerically at its printed size: {'; '.join(unsafe)}."]
@@ -1913,7 +1954,6 @@ def reveal_packet(p: dict, agreement: str = "") -> str:
     v = p.get("verification") or {}
     lines = [f"Problem {p['id']}: phase 2 of 2 (reveal). Your blind answer is recorded.", "",
              f"Stored answer: {p.get('answer')}", "Stored solution:", str(p.get("solution")), "",
-             f"novelty_note: {p.get('novelty_note') or ''}",
              f"inspiration: {(p.get('meta') or {}).get('inspiration') or ''}",
              "verification block: " + json.dumps({k: w for k, w in v.items()
                                                    if k not in ("status", "message", "checked", "input_hash")}, default=str)]
@@ -2003,16 +2043,21 @@ def build_sandbox(p: dict, sid: str) -> Path:
     shutil.copytree(ROOT / "research", box / "research")
     for s in REFERENCE_SKILLS:
         shutil.copytree(ROOT / ".claude" / "skills" / s, box / "skills" / s)
-    shutil.copy(ROOT / "harness" / "known_corpus.json", box / "known_corpus.json")
     rows = ["# Other problems (statements only)", ""]
     for q in comparison_pool(p):
         where = "archive" if (ARCHIVE / f"{q.get('id')}.yaml").exists() else "database"
         rows.append(f"- {q.get('id')} ({where}): `{' '.join(str(q.get('statement')).split())}`")
     (box / "statements.md").write_text("\n".join(rows) + "\n")
-    py = box / "py"
-    py.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
-    py.chmod(0o755)
+    wrapper(box / "py")
+    wrapper(box / "find", ROOT / "harness" / "bank.py", "find")
     return box
+
+
+def wrapper(path: Path, *fixed) -> None:
+    """A command the sealed session may run: Python itself, or one program with its first arguments fixed."""
+    parts = " ".join(shlex.quote(str(a)) for a in (sys.executable, *fixed))
+    path.write_text(f"#!/bin/sh\n" + (f"export IBEE_BANK={shlex.quote(str(BANK))}\n" if fixed else "") + f'exec {parts} "$@"\n')
+    path.chmod(0o755)
 
 
 SESSION_COMMAND_LIMIT_MS = 120_000  # longest Bash command a sealed session may run
@@ -2030,10 +2075,10 @@ def _child_env() -> dict:
 
 
 def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effort: str,
-                resume: bool, timeout_min: float) -> list[dict]:
+                resume: bool, timeout_min: float, search: bool = False) -> list[dict]:
     cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", REVIEW_MODEL, "--effort", effort,
            "--restricted", "--safe-mode", "--strict-mcp-config",
-           "--tools", ",".join(REVIEW_TOOLS), "--allowedTools", "Read", "Grep", "Glob", "Bash(./py *)",
+           "--tools", ",".join(REVIEW_TOOLS), "--allowedTools", "Read", "Grep", "Glob", "Bash(./py *)", *(["Bash(./find *)"] if search else []),
            "--permission-mode", "dontAsk", "--output-format", "stream-json", "--verbose",
            "--json-schema", json.dumps(schema), "--append-system-prompt", brief,
            *(["--resume", sid] if resume else ["--session-id", sid])]
@@ -2189,7 +2234,7 @@ def review_one(pid: str, block: str, args) -> str:
     box = build_sandbox(p, sid)
     logs = []
     try:
-        ev1 = run_session(box, sid, blind_packet(p), BLIND_SCHEMA, brief, args.effort, False, args.timeout_min)
+        ev1 = run_session(box, sid, blind_packet(p), BLIND_SCHEMA, brief, args.effort, False, args.timeout_min, search=True)
         logs.append(ev1)
         voids, info1 = audit_events(ev1, sid)
         if voids:
@@ -2198,7 +2243,7 @@ def review_one(pid: str, block: str, args) -> str:
         if errs := _check_output(blind, BLIND_SCHEMA):
             return record("invalid", [f"blind phase: {e}" for e in errs])
         agreement, note = blind_agreement(p, blind["answer_sympy"] if blind["solved"] else "")
-        ev2 = run_session(box, sid, reveal_packet(p, agreement), VERDICT_SCHEMA, brief, args.effort, True, args.timeout_min)
+        ev2 = run_session(box, sid, reveal_packet(p, agreement), VERDICT_SCHEMA, brief, args.effort, True, args.timeout_min, search=True)
         logs.append(ev2)
         voids, info2 = audit_events(ev2, sid)
         if voids:
@@ -2262,9 +2307,7 @@ def build_rater_sandbox(sid: str) -> Path:
     box.mkdir(parents=True)
     for s in RATER_SKILLS:
         shutil.copytree(ROOT / ".claude" / "skills" / s, box / "skills" / s)
-    py = box / "py"
-    py.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
-    py.chmod(0o755)
+    wrapper(box / "py")
     return box
 
 
@@ -2918,7 +2961,6 @@ def main(argv=None):
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_check)
 
-    sub.add_parser("corpus").set_defaults(fn=cmd_corpus)
 
     s = sub.add_parser("archive")
     s.add_argument("--dry-run", action="store_true")

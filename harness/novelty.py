@@ -1,17 +1,8 @@
-"""Novelty and elementary-answer checks for the ibee harness.
+"""Elementary-answer check, and helpers that read integrals out of notes.
 
-Known-problem corpus
-  Every integral that appears in research/*.md and .claude/skills/**/references/*.md (real contest
-  problems, exemplars, anchors) is extracted into harness/known_corpus.json by `ibee.py corpus`.
-  Each entry keeps the raw statement, a normalized string, and (when the LaTeX parses) a sympy
-  integrand, bounds and numeric value.
-
-A candidate problem is compared against the corpus AND every other problem in the database:
-  text    normalized-statement similarity (difflib): >= BLOCK_TEXT blocks, >= WARN_TEXT warns
-  shape   integrand fingerprint on the same interval: equal up to a constant factor, or equal after
-          the reflection x -> a+b-x  => block (it is the same integral in disguise)
-  value   same numeric value as a known definite integral => warn (common for pi/4, ln 2, ...);
-          the problem must then carry a `novelty.note` explaining why it is genuinely different.
+The search for known problems lives in dedupe.py (the matching engine) and bank.py (the problems it searches).
+`extract_statements` and `normalize` pull integrals out of research/ and the skills for the bank and for calib.py;
+`_analyze_all` and `problem_signature` serve calib.py's check that no benchmark problem is quoted in a rater skill.
 """
 from __future__ import annotations
 
@@ -22,11 +13,9 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CORPUS = ROOT / "harness" / "known_corpus.json"
 SOURCES = ["research/*.md", ".claude/skills/*/references/*.md", ".claude/skills/*/SKILL.md"]
 
 BLOCK_TEXT = 0.92
-WARN_TEXT = 0.80
 
 # ------------------------------------------------------------------ elementary answers
 # Elementary = built from integers/rationals, pi, e (and algebraic numbers such as the golden ratio)
@@ -346,34 +335,6 @@ def _analyze_all(stmts: list[str], timeout=8.0, workers=8) -> list[dict]:
     return results
 
 
-def build_corpus(verbose=False) -> list[dict]:
-    seen, entries = set(), []
-    for pattern in SOURCES:
-        for path in sorted(ROOT.glob(pattern)):
-            for lineno, line in enumerate(path.read_text().splitlines(), 1):
-                for stmt in extract_statements(line):
-                    norm = normalize(stmt)
-                    if len(norm) < 8 or norm in seen:
-                        continue
-                    seen.add(norm)
-                    entries.append({"src": f"{path.relative_to(ROOT)}:{lineno}", "raw": stmt, "norm": norm})
-    for e, extra in zip(entries, _analyze_all([e["raw"] for e in entries])):
-        e.update(extra)
-    CORPUS.write_text(json.dumps(entries, indent=0))
-    if verbose:
-        n_fp = sum("fp" in e for e in entries)
-        n_val = sum("value" in e for e in entries)
-        print(f"corpus: {len(entries)} known integrals ({n_fp} fingerprinted, {n_val} with values) -> {CORPUS.relative_to(ROOT)}")
-    return entries
-
-
-def load_corpus() -> list[dict]:
-    if not CORPUS.exists():
-        return build_corpus()
-    return json.loads(CORPUS.read_text())
-
-
-# ------------------------------------------------------------------ novelty check
 def problem_signature(p: dict, sym_parse, x):
     """(norm, bounds_key, fingerprint, value) for a database problem using its verification block."""
     import sympy as sp
@@ -397,57 +358,3 @@ def problem_signature(p: dict, sym_parse, x):
         except Exception:  # noqa: BLE001
             val = definite_value(f, x, a, b)
     return norm, _bounds_key(a, b), fingerprint(f, x, a, b), val
-
-
-def closest_candidates(p: dict, others: list[dict], k: int = 8) -> list[tuple[float, str, str]]:
-    """Top statements by similarity with digits masked, for a reviewer to read by hand.
-
-    Masking makes a changed constant, year or bound score as a near-copy, which grep cannot find.
-    """
-    mask = lambda s: re.sub(r"\d+", "#", normalize(str(s)))
-    target = mask(p.get("statement", ""))
-    pool = [(e["src"], e["raw"]) for e in load_corpus()]
-    pool += [(f"database:{q.get('id')}", str(q.get("statement", ""))) for q in others]
-    matcher = difflib.SequenceMatcher(None, autojunk=False)
-    matcher.set_seq2(target)
-    scored = []
-    for src, raw in pool:
-        matcher.set_seq1(mask(raw))
-        if matcher.real_quick_ratio() >= 0.3 and matcher.quick_ratio() >= 0.3:
-            scored.append((matcher.ratio(), src, " ".join(raw.split())))
-    return sorted(scored, reverse=True)[:k]
-
-
-def novelty_check(p: dict, others: list[dict], sym_parse, x) -> dict:
-    """Compare problem p to the known corpus and to `others` (other database problems)."""
-    norm, bkey, fp, val = problem_signature(p, sym_parse, x)
-    pool = [dict(e, kind="known") for e in load_corpus()]
-    for q in others:
-        n2, b2, f2, v2 = problem_signature(q, sym_parse, x)
-        e = {"src": f"database:{q.get('id')}", "raw": str(q.get("statement", "")).strip(), "norm": n2, "kind": "db"}
-        if b2:
-            e["bounds"] = b2
-        if f2:
-            e["fp"] = f2
-        if v2 is not None:
-            e["value"] = v2
-        pool.append(e)
-    blocks, warns = [], []
-    for e in pool:
-        r = difflib.SequenceMatcher(None, norm, e["norm"]).ratio() if e.get("norm") else 0
-        if r >= BLOCK_TEXT:
-            blocks.append(f"text {r:.2f} ~ {e['src']}: {e['raw'][:90]}")
-            continue
-        huge = _has_huge_power(p.get("statement", "")) or _has_huge_power(e["raw"])
-        if fp and e.get("fp") and e.get("bounds") == bkey and not huge:
-            same = _proportional(fp["vals"], e["fp"]["vals"])
-            refl = fp.get("refl") and _proportional(fp["refl"], e["fp"]["vals"])
-            if same or refl:
-                blocks.append(f"same integrand{' (reflected)' if refl and not same else ''} up to scale ~ {e['src']}: {e['raw'][:90]}")
-                continue
-        if r >= WARN_TEXT:
-            warns.append(f"text {r:.2f} ~ {e['src']}: {e['raw'][:90]}")
-        if val is not None and e.get("value") is not None and abs(val - e["value"]) <= 1e-9 * max(1, abs(val)):
-            warns.append(f"same value {val:.10g} as {e['src']}: {e['raw'][:90]}")
-    status = "block" if blocks else ("warn" if warns else "pass")
-    return {"status": status, "blocks": blocks[:10], "warns": warns[:15]}

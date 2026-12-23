@@ -670,6 +670,72 @@ files:
     sha256: 7befaa0253c248723c8bc23be8f587b9c0accd9ab09e4eaa1baa551efb16978a
     pages: 1
 problems:
+  caltech-f:
+    problems: 10
+    skipped: 0
+  caltech-q:
+    problems: 14
+    skipped: 0
+  cmuq-2024:
+    problems: 29
+    skipped: 0
+  hmmt-1998-calc:
+    problems: 1
+    skipped: 9
+  hmmt-1999-calc:
+    problems: 1
+    skipped: 9
+  hmmt-2000-calc:
+    problems: 1
+    skipped: 9
+  hmmt-2001-calc:
+    problems: 1
+    skipped: 9
+  hmmt-2002-calc:
+    problems: 2
+    skipped: 8
+  hmmt-2003-calc:
+    problems: 2
+    skipped: 8
+  hmmt-2004-calc:
+    problems: 1
+    skipped: 9
+  hmmt-2005-calc:
+    problems: 3
+    skipped: 7
+  hmmt-2006-calc:
+    problems: 3
+    skipped: 7
+  hmmt-2007-calc:
+    problems: 2
+    skipped: 8
+  hmmt-2008-calc:
+    problems: 3
+    skipped: 7
+  hmmt-2009-calc:
+    problems: 3
+    skipped: 7
+  hmmt-2010-calc:
+    problems: 0
+    skipped: 10
+  mao-2025-integration:
+    problems: 30
+    skipped: 0
+  mao-2026-hustle:
+    problems: 8
+    skipped: 17
+  mao-2026-integration:
+    problems: 22
+    skipped: 8
+  mao-2026-mu-ciphering:
+    problems: 5
+    skipped: 10
+  mao-2026-mu-individual:
+    problems: 6
+    skipped: 24
+  mao-integration:
+    problems: 21
+    skipped: 9
   mit-2010-q:
     problems: 25
     skipped: 0
@@ -724,6 +790,90 @@ problems:
   mit-2026-q:
     problems: 20
     skipped: 0
+  scranton-2012-college:
+    problems: 27
+    skipped: 0
+  scranton-2012-hs:
+    problems: 27
+    skipped: 0
+  scranton-2013-college:
+    problems: 27
+    skipped: 0
+  scranton-2013-hs:
+    problems: 30
+    skipped: 0
+  scranton-2014-college:
+    problems: 30
+    skipped: 0
+  scranton-2014-hs:
+    problems: 25
+    skipped: 0
+  scranton-2015-college:
+    problems: 20
+    skipped: 0
+  scranton-2015-hs:
+    problems: 24
+    skipped: 1
+  scranton-2016-college:
+    problems: 28
+    skipped: 0
+  scranton-2016-hs:
+    problems: 32
+    skipped: 0
+  scranton-2017-college:
+    problems: 28
+    skipped: 2
+  scranton-2017-hs:
+    problems: 40
+    skipped: 0
+  scranton-2018-hs:
+    problems: 38
+    skipped: 0
+  scranton-2019-hs:
+    problems: 40
+    skipped: 0
+  scranton-2023-hs:
+    problems: 15
+    skipped: 0
+  scranton-2024-hs:
+    problems: 30
+    skipped: 0
+  smt-2011-calc:
+    problems: 4
+    skipped: 6
+  smt-2012-calc:
+    problems: 7
+    skipped: 6
+  smt-2013-calc:
+    problems: 8
+    skipped: 5
+  smt-2014-calc:
+    problems: 4
+    skipped: 9
+  smt-2018-calc:
+    problems: 7
+    skipped: 6
+  smt-2019-calc:
+    problems: 4
+    skipped: 9
+  smt-2020-calc:
+    problems: 5
+    skipped: 8
+  smt-2022-calc:
+    problems: 4
+    skipped: 9
+  smt-2023-calc:
+    problems: 3
+    skipped: 10
+  smt-2024-calc:
+    problems: 6
+    skipped: 7
+  smt-2025-bee:
+    problems: 20
+    skipped: 0
+  smt-2025-calc:
+    problems: 3
+    skipped: 8
   uf-2021-q:
     problems: 30
     skipped: 0
@@ -738,6 +888,12 @@ problems:
     skipped: 0
   uf-2025-q:
     problems: 25
+    skipped: 0
+  uf-bible:
+    problems: 78
+    skipped: 4
+  uf-handout:
+    problems: 84
     skipped: 0
   uk-2020-r1:
     problems: 40
@@ -798,6 +954,18 @@ problems:
     skipped: 14
   uk-sample:
     problems: 20
+    skipped: 0
+  uk-techniques-guide:
+    problems: 36
+    skipped: 0
+  umich-2020:
+    problems: 0
+    skipped: 0
+  uw-2004-prelim:
+    problems: 50
+    skipped: 0
+  uw-2005-prelim:
+    problems: 50
     skipped: 0
   uw-2006:
     problems: 0
