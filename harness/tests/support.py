@@ -5,9 +5,11 @@ database (problems/) is never touched.
 """
 from __future__ import annotations
 
+import atexit
 import copy
 import json
 import os
+import pickle
 import shutil
 import subprocess
 import sys
@@ -34,7 +36,6 @@ FIXTURE = {
     "meta": {"audience": "college", "difficulty": 1, "est_time_sec": 20, "techniques": ["power-rule"],
              "flavor": ["college-generic"], "format": ["practice"], "shock_factor": 1,
              "answer_form": "rational", "tags": [], "inspiration": "test fixture"},
-    "novelty_note": "test fixture: a deliberately plain integral; any WARN is a shared value, not a match",
     "author": "test-author",
     "novelty_review": {}, "final_audit": {}, "feedback": [],
 }
@@ -46,6 +47,39 @@ VARIANTS = [
     (r"\int_0^1\frac{6x^5+2x}{3}\,dx", "(6*x**5 + 2*x)/3", "0", "1", r"\frac23", "2/3"),
     (r"\int_0^2\frac{x^2+3}{5}\,dx", "(x**2 + 3)/5", "0", "2", r"\frac{26}{15}", "26/15"),
 ]
+
+
+# A tiny complete known-problem bank (public problems), so tests never read the private one.
+BANK_ENTRIES = [
+    {"src": "mit-2023-sf2-3", "tier": "bee", "title": "MIT 2023 Semifinal 2 #3",
+     "statement": r"\int_0^\infty \frac{\tanh x}{x\cosh 2x}\,dx"},
+    {"src": "sine-power", "tier": "contest", "title": "a made-up contest",
+     "statement": r"\int_0^{\pi/2} \frac{\sin^{2018} x}{\sin^{2018}x+\cos^{2018}x}\,dx"},
+    {"src": "uk-x", "tier": "bee", "statement": r"\int_0^1 \frac{\ln(1+x)}{1+x^2}\,dx"},
+]
+_bank = None
+
+
+def tiny_bank() -> Path:
+    """Built once per test run and shared: tests only read it (make your own copy to change it)."""
+    global _bank
+    if _bank is None:
+        sys.path.insert(0, str(ROOT / "harness"))
+        import dedupe
+        _bank = Path(tempfile.mkdtemp(prefix="ibee-test-bank-"))
+        atexit.register(shutil.rmtree, _bank, ignore_errors=True)
+        write_bank(_bank, "bank-one", dedupe.Index([dict(e) for e in BANK_ENTRIES],
+                                                   [dedupe.analyze(e["statement"]) for e in BANK_ENTRIES]))
+    return _bank
+
+
+def write_bank(root: Path, version: str, index=None, missing=()) -> None:
+    import dedupe
+    (root / "index").mkdir(parents=True, exist_ok=True)
+    if index is not None:
+        (root / "index" / "index.pkl").write_bytes(pickle.dumps(index, 5))
+    (root / "index" / "manifest.json").write_text(json.dumps(
+        {"version": version, "engine": dedupe.ENGINE, "missing": list(missing), "entries": len(BANK_ENTRIES)}))
 
 
 # Every batch-start needs an explicit spec; this one fits the fixture's metadata (college, college-generic,
@@ -75,7 +109,7 @@ class CliCase(unittest.TestCase):
         claude.chmod(0o755)
         self.fake = self.tmp / "fake"
         self.env = {**os.environ, "IBEE_DB": str(self.db), "IBEE_ARCHIVE": str(self.tmp / "archive"),
-                    "IBEE_OUT": str(self.tmp / "out"), "IBEE_CLAUDE": str(claude),
+                    "IBEE_OUT": str(self.tmp / "out"), "IBEE_BANK": str(tiny_bank()), "IBEE_CLAUDE": str(claude),
                     "IBEE_SANDBOX": str(self.tmp / "sandbox"), "FAKE_STATE": str(self.fake),
                     "IBEE_CALIBRATION": str(self.tmp / "calibration.json")}  # absent unless a test writes one
 

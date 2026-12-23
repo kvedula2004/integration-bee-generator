@@ -1,0 +1,2 @@
+# Extra packages for building the known-problem bank (harness/bank.py import). Everything else runs without them.
+pyarrow

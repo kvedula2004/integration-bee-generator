@@ -125,7 +125,7 @@ class BatchTest(CliCase):
         self.assertEqual(self.batch("b3")["slots"], [["ib-0001", "ib-0002"]])
         self.assertEqual(self.next("b3")["phase"], "verify")
         self.ibee("verify", "ib-0002", ok=False)  # reviews missing, but no NOVELTY BLOCK from its own old id
-        self.assertIn(self.read("ib-0002")["checks"]["novelty"]["status"], ("pass", "warn-justified"))
+        self.assertIn(self.read("ib-0002")["checks"]["novelty"]["status"], ("pass", "adjudicate"))
         plan = self.next("b3")
         self.assertEqual((plan["phase"], plan["ids"]), ("review-1", ["ib-0002"]))
 

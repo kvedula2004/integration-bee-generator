@@ -1,0 +1,143 @@
+"""The matching engine: disguised copies of real problems are recognized, different problems are not.
+
+Every statement here is public (MIT and UK Integration Bee papers) or made up for the test.
+"""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import dedupe  # noqa: E402
+import texmath  # noqa: E402
+
+TANH = r"\int_0^\infty \frac{\tanh x}{x\cosh 2x}\,dx"   # MIT 2023, Semifinal 2, Problem 3: once handed out as new
+KNOWN = {
+    "mit-2023-sf2-3": TANH,
+    "mit-2018-q-17": r"\int \frac{dx}{(1+x^2)^{3/2}}",
+    "sine-power": r"\int_0^{\pi/2} \frac{\sin^{2018} x}{\sin^{2018}x+\cos^{2018}x}\,dx",
+    "log-quadratic": r"\int_0^\infty \frac{dx}{(x+1)\left(\log^2 x+\pi^2\right)}",
+    "trig-product": r"\int \sin^4 x\cos^4 x(\cos x+\sin x)(\cos x-\sin x)\,dx",
+    "two-integrals": r"\int_0^1 \frac{\ln(1+x)}{1+x^2}\,dx + \int_0^1 \frac{\arctan x}{1+x}\,dx",
+    "general-n": r"\lim_{n\to\infty} n\int_0^1 (1-x^3)^n\,dx",
+    "short": r"\int_0^1 \frac{dx}{1+x^2}",
+}
+INDEX = None
+
+
+def index():
+    global INDEX
+    if INDEX is None:
+        INDEX = dedupe.Index([{"src": k, "statement": s} for k, s in KNOWN.items()],
+                             [dedupe.analyze(s) for s in KNOWN.values()])
+    return INDEX
+
+
+def hits(statement: str) -> dict:
+    found = dedupe.analyze(statement)
+    assert found, f"not readable: {statement}"
+    return {h.src: h for h in dedupe.compare(index(), statement, found, [a["value"] for a in found if a["value"]])}
+
+
+class RealMisses(unittest.TestCase):
+    """The two copies that passed every gate before this engine existed."""
+
+    def test_a_verbatim_copy_is_blocked(self):
+        for s in (TANH, r"\int_{0}^{\infty}\dfrac{\tanh(t)}{t\,\cosh(2t)}\;\mathrm{d}t"):
+            self.assertEqual(hits(s)["mit-2023-sf2-3"].level, "block", s)
+
+    def test_a_generalized_exponent_goes_to_the_reviewers(self):
+        """The same one-line trick with 2 made into 50: too short a formula to block by code, so it must be shown."""
+        s = r"\int_0^1 \frac{dx}{(1+x^{50})^{51/50}}"
+        self.assertEqual(hits(s)["mit-2018-q-17"].level, "adjudicate")
+
+
+class Disguises(unittest.TestCase):
+    def blocked(self, src, *statements):
+        for s in statements:
+            h = hits(s).get(src)
+            self.assertIsNotNone(h, f"missed: {s}")
+            self.assertEqual(h.level, "block", f"{s}: {h}")
+
+    def test_substitutions_of_the_copied_problem(self):
+        self.blocked("mit-2023-sf2-3",
+                     r"\int_0^\infty \frac{\tanh 3x}{x\cosh 6x}\,dx",                                # x -> 3x
+                     r"\int_0^\infty \frac{\tanh(1/x)}{x\cosh(2/x)}\,dx",                            # x -> 1/x
+                     r"\int_0^\infty \frac{\tanh(x^2)}{x\cosh(2x^2)}\,dx",                           # x -> x^2
+                     r"\int_1^\infty \frac{x^2-1}{x^2+1}\cdot\frac{2x}{(x^4+1)\ln x}\,dx",           # x -> ln x, simplified
+                     r"\int_{-\infty}^{\infty} \frac{\tanh(e^x)}{\cosh(2e^x)}\,dx",                  # x -> e^x
+                     r"\int_{-\infty}^{\infty} \frac{\tanh x}{x\cosh 2x}\,dx")                       # the even extension
+
+    def test_a_changed_year_is_blocked(self):
+        self.blocked("sine-power", r"\int_0^{\pi/2} \frac{\sin^{2026} x}{\sin^{2026}x+\cos^{2026}x}\,dx")
+
+    def test_an_indefinite_problem_is_matched_without_bounds(self):
+        self.blocked("trig-product", r"\int \sin^4(3x)\cos^4(3x)\left(\cos^2(3x)-\sin^2(3x)\right)dx",
+                     r"\int \frac{x^4(1-x^2)}{(1+x^2)^6}\,dx")                                       # x -> tan x
+
+    def test_new_bounds_do_not_hide_an_integrand(self):
+        self.blocked("log-quadratic", r"\int_1^e \frac{dx}{(x+1)(\pi^2+\ln^2 x)}")
+
+    def test_one_half_of_a_two_integral_statement(self):
+        self.blocked("two-integrals", r"\int_0^1 \frac{\arctan x}{1+x}\,dx")
+
+    def test_a_general_exponent_against_a_printed_one(self):
+        self.assertIn("general-n", hits(r"\int_0^1 (1-x^3)^{2026}\,dx"))
+
+
+class NotTheSame(unittest.TestCase):
+    def test_nearby_but_different_problems_pass(self):
+        for s in (r"\int_0^\infty \frac{\tanh x}{x\cosh^2 x+x}\,dx", r"\int_0^1 \frac{x\,\ln(1+x)}{(1+x^2)\sqrt{1-x^2}}\,dx",
+                  r"\int_0^{\pi} \frac{x\sin x}{1+\cos^2 x+\sin^4 x}\,dx"):
+            self.assertEqual([h for h in hits(s).values() if h.level == "block"], [], s)
+
+    def test_a_small_formula_goes_to_the_reviewers_instead(self):
+        h = hits(r"\int_0^2 \frac{dx}{1+x^2}")["short"]
+        self.assertEqual(h.level, "adjudicate")
+
+    def test_a_constant_integrand_has_no_fingerprint(self):
+        self.assertEqual([a["rows"] for a in dedupe.analyze(r"\int_0^1 5\,dx")], [])
+
+    def test_a_plain_power_never_blocks(self):
+        for s in (r"\int_0^3 (2x+1)\,dx", r"\int_0^2 x^5\,dx"):
+            self.assertEqual([h for h in hits(s).values() if h.level == "block"], [], s)
+
+
+class Problems(unittest.TestCase):
+    def problem(self, statement, **v):
+        return {"id": "ib-9001", "statement": statement, "verification": {"var": "x", **v}}
+
+    def test_the_answer_check_is_compared_too(self):
+        """A statement in words cannot hide the integrand its own answer check evaluates."""
+        p = self.problem(r"\text{Evaluate the area under } y=\frac{\tanh x}{x\cosh 2x}\text{ for }x>0",
+                         method="definite", integrand="tanh(x)/(x*cosh(2*x))", lower="0", upper="oo", answer="log(2)")
+        self.assertEqual(dedupe.check_problem(p, index()).status, "block")
+
+    def test_what_cannot_be_read_is_not_waved_through(self):
+        self.assertEqual(dedupe.check_problem(self.problem(r"\text{Find the integral.}"), index()).status, "uncheckable")
+
+    def test_a_problem_is_not_compared_with_itself(self):
+        s = r"\int_0^1 \frac{x^2\,e^{x}}{(x^3+2)\sqrt{1+x}}\,dx"
+        me, twin = {"id": "ib-9001", "statement": s}, {"id": "ib-9002", "statement": s.replace("x", "u").replace("e^{u}", "e^{u}")}
+        self.assertNotEqual(dedupe.check_problem(me, index(), dedupe.database_index([me])).status, "block")
+        self.assertEqual(dedupe.check_problem(me, index(), dedupe.database_index([me, twin])).status, "block")
+
+    def test_the_lineup_is_short_and_ordered(self):
+        r = dedupe.check_problem(self.problem(TANH), index())
+        self.assertLessEqual(len(r.lineup), dedupe.LINEUP)
+        self.assertEqual(r.lineup[0].src, "mit-2023-sf2-3")
+
+
+class Reading(unittest.TestCase):
+    def test_powers_of_functions(self):
+        import sympy as sp
+        x = dedupe.X
+        for s, want in ((r"\int \log^2 x\,dx", sp.log(x) ** 2), (r"\int \log{\left(x\right)}^{2}\,dx", sp.log(x) ** 2),
+                        (r"\int (\ln(x))^2\,dx", sp.log(x) ** 2), (r"\int \sin^{-1} x\,dx", sp.asin(x)),
+                        (r"\int \operatorname{acot}{\left(x\right)}\,dx", sp.acot(x)),
+                        (r"\int \sin 2x\cos x\,dx", sp.sin(2 * x) * sp.cos(x))):
+            self.assertEqual(sp.simplify(texmath.parse_integral(s).f - want), 0, s)
+
+
+if __name__ == "__main__":
+    unittest.main()
