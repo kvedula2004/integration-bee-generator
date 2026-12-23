@@ -12,11 +12,16 @@ import yaml
 from support import SPEC, CliCase, fixture
 
 
+RATED = {"FAKE_RATE_T": "20", "FAKE_RATE_D": "1"}  # agrees with the fixture's metadata
+
+
 class RunnerTest(CliCase):
     def setUp(self):
         super().setUp()
         self.write(fixture("ib-0001", 0, author="claude-gen-b"))
         self.ibee("verify", "ib-0001", ok=False)  # machine checks pass; reviews missing
+        self.rate()
+        self.forget_calls()
 
     def test_one_sealed_session_blind_then_reveal(self):
         r = self.ibee("review-run", "ib-0001", "--block", "novelty_review",
@@ -43,6 +48,8 @@ class RunnerTest(CliCase):
         self.assertEqual((run["brief"], run["audit"], run["blind"]["agreement"]), ("reviewer", "clean", "agree"))
         self.assertEqual(p["novelty_review"]["by"], "claude-novelty-reviewer-adhoc")
         self.assertEqual(p["review_attempts"][-1]["outcome"], "written")
+        self.assertEqual({c["model"] for c in self.calls()}, {"claude-opus-5-6"})
+        self.assertIn("Bash(./find *)", blind["allowed"])
         self.assertEqual(run["cost_usd_estimate"], 0.02)  # the resumed phase's cumulative total, not 0.01 + 0.02
         self.assertTrue((self.db / "review-logs" / f"ib-0001-novelty_review-{blind['sid']}.jsonl").exists())
         self.assertFalse((self.tmp / "sandbox").exists())  # removed after the review
@@ -120,6 +127,7 @@ class RunnerTest(CliCase):
             pid = self.ibee("new", "--batch", "p").stdout.split("reserved ")[1].split()[0]
             self.write(fixture(pid, variant, author="claude-gen-p", batch="p"))
         self.ibee("verify", "ib-0001", "ib-0002", "ib-0003", ok=False)
+        self.ibee("review-run", "--batch", "p", "--block", "difficulty_review", env=RATED)
         self.assertIn("--jobs must be 1-4", self.ibee("review-run", "--batch", "p", "--block", "novelty_review",
                                                       "--jobs", "9", ok=False).stderr)
         r = self.ibee("review-run", "--batch", "p", "--block", "novelty_review", "--jobs", "2", ok=None,
@@ -127,12 +135,18 @@ class RunnerTest(CliCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("stopped: claude -p failed: usage limit reached", r.stderr)
         self.assertFalse((self.tmp / "sandbox").exists())
-        errors = [a for pid in ("ib-0001", "ib-0002", "ib-0003") for a in self.read(pid).get("review_attempts") or []]
+        self.assertNotIn("decoys", yaml.safe_load((self.db / "batches" / "p.yaml").read_text()))  # it failed on the decoy
+        self.assertEqual([a["block"] for a in self.read().get("review_attempts")], ["difficulty_review"])
+        r = self.ibee("review-run", "--batch", "p", "--block", "novelty_review", "--jobs", "2", ok=None,
+                      env={"FAKE_FAIL": "2"})
+        errors = [a for pid in ("ib-0001", "ib-0002", "ib-0003") for a in self.read(pid).get("review_attempts") or []
+                  if a["block"] == "novelty_review"]
         self.assertTrue(errors and all(a["outcome"] == "error" for a in errors))
         self.assertLessEqual(len(errors), 3)
         r = self.ibee("review-run", "--batch", "p", "--block", "novelty_review", "--jobs", "3")  # later, it resumes
         self.assertIn("-- novelty_review: 3 written", r.stdout)
-        self.assertEqual(len({c["cwd"] for c in self.calls() if c["phase"] == 2}), 3)  # three separate sandboxes
+        written = [c for c in self.calls() if c["phase"] == 2 and "novelty_score" in c["brief"]][-3:]
+        self.assertEqual(len({c["cwd"] for c in written}), 3)  # three separate sandboxes
 
     def test_reviews_run_one_at_a_time(self):
         lock = self.tmp / "sandbox.lock"
@@ -168,10 +182,11 @@ class RunnerTest(CliCase):
             pid = self.ibee("new", "--batch", "b").stdout.split("reserved ")[1].split()[0]
             self.write(fixture(pid, variant, author="claude-gen-b", batch="b"))
         self.ibee("verify", "ib-0001", "ib-0002", ok=False)
+        self.forget_calls()
+        self.ibee("review-run", "--batch", "b", "--block", "difficulty_review", env=RATED)
         r = self.ibee("review-run", "--batch", "b", "--block", "novelty_review")
         self.assertIn("-- novelty_review: 2 written", r.stdout)
         self.assertIn("ib-0002: final_audit", self.ibee("review-run", "--batch", "b", "--block", "final_audit").stdout)
-        self.ibee("review-run", "--batch", "b", "--block", "difficulty_review", env={"FAKE_RATE_T": "20", "FAKE_RATE_D": "1"})
         self.ibee("verify", "ib-0001", "ib-0002")
         self.assertEqual(len({c["sid"] for c in self.calls()}), 6)  # four reviews and two ratings, six sessions
         out = self.ibee("review-stats").stdout

@@ -85,7 +85,33 @@ class Disguises(unittest.TestCase):
         self.assertIn("general-n", hits(r"\int_0^1 (1-x^3)^{2026}\,dx"))
 
 
+    def test_tails_that_die_out_slowly(self):
+        """x -> ln x or e^x turns a power tail into a logarithmic one, which plain quadrature never finishes."""
+        for known, copy in ((r"\int_0^\infty \frac{1}{(1+x)(1+(\ln x)^2)}\,dx", r"\int_{-\infty}^{\infty} \frac{e^x}{(1+e^x)(1+x^2)}\,dx"),
+                            (r"\int_0^\infty \frac{\sqrt[3]{x}}{1+x^2}\,dx", r"\int_1^\infty \frac{\sqrt[3]{\ln x}}{x(\ln^2 x+1)}\,dx"),
+                            (r"\int_1^\infty \ln\left(1+\frac{1}{x}\right)-\frac{1}{x+1}\,dx",
+                             r"\int_0^\infty e^x\ln(1+e^{-x})-\frac{e^x}{e^x+1}\,dx"),
+                            (r"\int_0^\infty \frac{d}{dx}\left[e^{1+x-x^2}\right]dx", r"\int_0^\infty (1-2x)e^{1+x-x^2}\,dx")):
+            a, b = dedupe.analyze(known), dedupe.analyze(copy)
+            index = dedupe.Index([{"src": "k", "statement": known, "tier": "bee"}], [a])
+            self.assertAlmostEqual(a[0]["value"], b[0]["value"], 10, copy)
+            self.assertIn("block", [h.level for h in dedupe.compare(index, copy, b, [])], copy)
+
+
 class NotTheSame(unittest.TestCase):
+    def test_a_shared_standard_kernel_is_not_a_copy(self):
+        """Both are du/u^3 after one substitution; that is a familiar trick, not the same problem."""
+        known = [r"\int_1^4 \frac{6}{\sqrt{x}\,(1+\sqrt{x})^3}\,dx", r"\int_1^2 \frac{dx}{x^3}"]
+        index = dedupe.Index([{"src": f"k{i}", "statement": s, "tier": "bee"} for i, s in enumerate(known)], [dedupe.analyze(s) for s in known])
+        s = r"\int_0^{\pi/2} \frac{18\cos x}{(1+\sin x)^3}\,dx"
+        self.assertNotIn("block", [h.level for h in dedupe.compare(index, s, dedupe.analyze(s), [])])
+
+    def test_one_family_cannot_fill_the_line_up(self):
+        many = [dedupe.Hit("adjudicate", "fingerprint", f"f{i}", "", "", 3, group=i, family="f") for i in range(30)]
+        shown = dedupe.lineup([*many, dedupe.Hit("adjudicate", "structure", "other", "", "", 1, group="o")])
+        self.assertEqual([h.src for h in shown], ["f0", "f1", "f2", "other"])
+        self.assertEqual(shown[0].more, 27)
+
     def test_nearby_but_different_problems_pass(self):
         for s in (r"\int_0^\infty \frac{\tanh x}{x\cosh^2 x+x}\,dx", r"\int_0^1 \frac{x\,\ln(1+x)}{(1+x^2)\sqrt{1-x^2}}\,dx",
                   r"\int_0^{\pi} \frac{x\sin x}{1+\cos^2 x+\sin^4 x}\,dx"):

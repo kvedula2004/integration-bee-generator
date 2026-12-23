@@ -24,6 +24,8 @@ unreachable:
   - {what: Kansas State qualifier 2023, url: "https://www.math.ksu.edu/student-success/ugrad/competitions/bee/", tried: 2026-12-22, why: HTTP 404}
   - {what: Heidelberg integration guide, url: "https://www.dpg-physik.de/", tried: 2026-12-22, why: HTTP 403}
   - {what: FAMAT test bank, url: "https://famat.org/test-bank/", tried: 2026-12-22, why: site rules exclude AI crawlers}
+  - {what: West Virginia University qualifiers 2014 to 2017, url: "https://math.wvu.edu/~capantea/pdf/qualifier14.pdf", tried: 2026-12-23, why: no answer from the server}
+  - {what: UNSW MathSoc bee 2014, url: "https://www.maths.unsw.edu.au/sites/default/files/mathsoc-integration_bee-solutions.pdf", tried: 2026-12-23, why: the link no longer returns a PDF}
 
 papers:
   - id: mit-2010-q
@@ -791,3 +793,317 @@ papers:
     files:
       - {as: problems.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/mu_integration.pdf"}
       - {as: solutions.pdf, url: "https://mualphatheta.org/sites/default/files/convention_past_tests/mu_integration_solutions.pdf"}
+  - id: columbia-2022-q
+    title: "Columbia Integration Bee 2022, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://georg271828.github.io/Columbia-Integration-Bee/2022/2022_qualifying.pdf"}
+  - id: columbia-2023-q
+    title: "Columbia Integration Bee 2023, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://georg271828.github.io/Columbia-Integration-Bee/2022/2023_qualifying.pdf"}
+  - id: columbia-2024-q
+    title: "Columbia Integration Bee 2024, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://georg271828.github.io/Columbia-Integration-Bee/2022/2024_qualifying.pdf"}
+  - id: columbia-2025-q
+    title: "Columbia Integration Bee 2025, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://georg271828.github.io/Columbia-Integration-Bee/2022/2025_qualifying.pdf"}
+  - id: columbia-2026-q
+    title: "Columbia Integration Bee 2026, qualifying round"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://georg271828.github.io/Columbia-Integration-Bee/2022/2026_qualifying.pdf"}
+  - id: innopolis-2023
+    title: "Innopolis University Integration Bee 2023"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://innopolis.university/filespublic/Sols_10.12.2023.pdf"}
+  - id: utm-2023
+    title: "University of Toronto Mississauga Integration Bee 2023"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://utm.utoronto.ca/math-cs-stats/media/1984/download"}
+  - id: kent-2025
+    title: "Kent State Integration Bee 2025, practice problems"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://www-s3-live.kent.edu/s3fs-root/s3fs-public/file/Int-Bee-2025.pdf?VersionId=u4rA5zEtxoQZBcCNqUykljiouPSG4ZPl"}
+      - {as: solutions.pdf, url: "https://www-s3-live.kent.edu/s3fs-root/s3fs-public/file/Int-Bee-Solutions-2025_0.pdf?VersionId=B2N6URn4TnDM0bC7BparkPJnoVCrCr_u"}
+  - id: swinbee-practice
+    title: "Swinburne Integration Bee, practice paper"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://swinbee.github.io/pdf/swinbee-practice.pdf"}
+      - {as: solutions.pdf, url: "https://swinbee.github.io/pdf/swinbee-practice-solutions.pdf"}
+  - id: swinbee-2018
+    title: "Swinburne Integration Bee 2018"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://swinbee.github.io/pdf/swinbee2018questions.pdf"}
+      - {as: solutions.pdf, url: "https://swinbee.github.io/pdf/swinbee2018solutions.pdf"}
+  - id: swinbee-2019
+    title: "Swinburne Integration Bee 2019"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://swinbee.github.io/pdf/swinbee2019questions.pdf"}
+      - {as: solutions.pdf, url: "https://swinbee.github.io/pdf/swinbee2019solutions.pdf"}
+  - id: swinbee-2022
+    title: "Swinburne Integration Bee 2022"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://swinbee.github.io/pdf/swinbee2022questions.pdf"}
+      - {as: solutions.pdf, url: "https://swinbee.github.io/pdf/swinbee2022solutions.pdf"}
+  - id: swinbee-2023
+    title: "Swinburne Integration Bee 2023"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://swinbee.github.io/pdf/swinbee2023questions.pdf"}
+      - {as: solutions.pdf, url: "https://swinbee.github.io/pdf/swinbee2023solutions.pdf"}
+  - id: swinbee-2024
+    title: "Swinburne Integration Bee 2024"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://swinbee.github.io/pdf/swinbee2024questions.pdf"}
+      - {as: solutions.pdf, url: "https://swinbee.github.io/pdf/swinbee2024solutions.pdf"}
+  - id: swinbee-2025
+    title: "Swinburne Integration Bee 2025"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://swinbee.github.io/pdf/swinbee2025questions.pdf"}
+      - {as: solutions.pdf, url: "https://swinbee.github.io/pdf/swinbee2025solutions.pdf"}
+  - id: swinbee-2026
+    title: "Swinburne Integration Bee 2026"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://swinbee.github.io/pdf/swinbee2026questions.pdf"}
+      - {as: solutions.pdf, url: "https://swinbee.github.io/pdf/swinbee2026solutions.pdf"}
+  - id: unsw-2022
+    title: "UNSW MathSoc Integration Bee 2022"
+    tier: bee
+    files:
+      - {as: answers.pdf, url: "https://assets.ctfassets.net/xv1hr0zszyo1/1Bui41TER2cQ6aUqTIuHbO/cd46c2114f0b5083102d5cdfef6b0536/Integration_Bee_Questions_and_Answers.pdf"}
+  - id: unsw-2023
+    title: "UNSW MathSoc Integration Bee 2023"
+    tier: bee
+    files:
+      - {as: answers.pdf, url: "https://assets.ctfassets.net/xv1hr0zszyo1/WpJabhIHOmOEkW9JBWcwv/711f1a82b3c2947d50db577b0a4d4a94/23T1_Integration_Bee_Questions_and_Answers-2.pdf"}
+  - id: cca-2019
+    title: "CCA Integration Bee 2019"
+    tier: bee
+    files:
+      - {as: packet.pdf, url: "https://ccamathteam.wordpress.com/wp-content/uploads/2019/03/2019fullpacket.pdf"}
+      - {as: preliminary.pdf, url: "https://ccamathteam.wordpress.com/wp-content/uploads/2019/03/2019preliminary.pdf"}
+  - id: upc-2023-r1
+    title: "Polytechnic University of Catalonia Integration Bee, paper firsroundsolved"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://espaiestudiantat.cfis.upc.edu/ca/integration-bee/recursos/firsroundsolved.pdf"}
+  - id: upc-2024-r1
+    title: "Polytechnic University of Catalonia Integration Bee, paper primerarondasolus"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://espaiestudiantat.cfis.upc.edu/ca/integration-bee/recursos/primerarondasolus.pdf"}
+  - id: upc-2024-r2
+    title: "Polytechnic University of Catalonia Integration Bee, paper segona-ronda-2024"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://espaiestudiantat.cfis.upc.edu/ca/integration-bee/recursos/segona-ronda-2024.pdf"}
+  - id: upc-r2-b
+    title: "Polytechnic University of Catalonia Integration Bee, paper segonarondasolus"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://espaiestudiantat.cfis.upc.edu/ca/integration-bee/recursos/segonarondasolus.pdf"}
+  - id: upc-2025-r1
+    title: "Polytechnic University of Catalonia Integration Bee, paper 2ibeefirstroundsolved"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://espaiestudiantat.cfis.upc.edu/ca/integration-bee/recursos/2ibeefirstroundsolved.pdf"}
+  - id: upc-2025-r2
+    title: "Polytechnic University of Catalonia Integration Bee, paper 2025ibeesecondroundsolved"
+    tier: bee
+    files:
+      - {as: solutions.pdf, url: "https://espaiestudiantat.cfis.upc.edu/ca/integration-bee/recursos/2025ibeesecondroundsolved.pdf"}
+  - id: uf-2012
+    title: "University of Florida Integration Bee 2012-13, qualifying tests"
+    tier: bee
+    files:
+      - {as: test1.pdf, url: "https://universitymathsociety.weebly.com/uploads/1/3/5/1/13518336/qt.pdf"}
+      - {as: test2.pdf, url: "https://universitymathsociety.weebly.com/uploads/1/3/5/1/13518336/qt2.pdf"}
+  - id: uf-2012-practice
+    title: "University of Florida Integration Bee 2012-13, practice integrals"
+    tier: bee
+    files:
+      - {as: set1.pdf, url: "https://universitymathsociety.weebly.com/uploads/1/3/5/1/13518336/integrals1.pdf"}
+      - {as: set2.pdf, url: "https://universitymathsociety.weebly.com/uploads/1/3/5/1/13518336/integrals2.pdf"}
+  - id: uf-2013-tricks
+    title: "University of Florida Integration Bee 2013, tricks and advanced techniques"
+    tier: guide
+    note: "A teaching handout: transcribe every worked example and exercise (not intermediate steps of a solution)."
+    files:
+      - {as: tricks.pdf, url: "https://universitymathsociety.weebly.com/uploads/1/3/5/1/13518336/ufib2013_tricks.pdf"}
+      - {as: advanced.pdf, url: "https://universitymathsociety.weebly.com/uploads/1/3/5/1/13518336/advanced_integration_techniques.pdf"}
+  - id: fresno-2018-practice
+    title: "Fresno State Integration Bee, practice problems"
+    tier: bee
+    files:
+      - {as: problems.pdf, url: "https://zimmer.fresnostate.edu/~mnogin/math75Bspring18/integration-bee-practice.pdf"}
+  - id: hmmt-2023-bee-q
+    title: "HMMT Integration Bee 2023, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/1/2/a29f55ed4d1d89a41655a0676c2101d9eba800.pdf"}
+  - id: hmmt-2024-bee-q
+    title: "HMMT Integration Bee 2024, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/c/3/af6b0806fc73d2ecfc02236c26dbc1dc76adeb.pdf"}
+  - id: berkeley-2020-q
+    title: "UC Berkeley Integration Bee 2020, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/c/4/2897d7b7df373a014addd5e079d83ab6149d7a.pdf"}
+  - id: berkeley-2020-b
+    title: "UC Berkeley Integration Bee 2020, brackets"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/5/a/0d4b0ad46318c919d37f19c247dd810acaac62.pdf"}
+  - id: berkeley-2021-q
+    title: "UC Berkeley Integration Bee 2021, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/2/6/422a27de2ac63d8d98379f8d17c5034357bb99.pdf"}
+  - id: berkeley-2021-b
+    title: "UC Berkeley Integration Bee 2021, brackets"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/c/4/8b7e51f1762b1646a8aff8ab2b2751baaaaaaf.pdf"}
+  - id: berkeley-2022-q
+    title: "UC Berkeley Integration Bee 2022, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/2/f/435d3dc6b976d35f1f345bfab02f62a23fc6e4.pdf"}
+  - id: berkeley-2022-b
+    title: "UC Berkeley Integration Bee 2022, brackets"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/5/5/7dd569e63eac050014e6b314f9506c7b807766.pdf"}
+  - id: berkeley-2023-q
+    title: "UC Berkeley Integration Bee 2023, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/e/7/5349a524f164629391ae6f8c077c9652a647b4.pdf"}
+  - id: berkeley-2023-b
+    title: "UC Berkeley Integration Bee 2023, brackets"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/a/d/914b16c922ee09c86db3d7e1ef5db6ee041ba5.pdf"}
+  - id: berkeley-2024-q
+    title: "UC Berkeley Integration Bee 2024, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/e/a/6459bf7ddc626afadb3491096247a471ca4a05.pdf"}
+  - id: berkeley-2024-b
+    title: "UC Berkeley Integration Bee 2024, brackets"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/3/e/bd0b942c036eaaffd3db150fde79dcb6b39ebd.pdf"}
+  - id: berkeley-2025-q
+    title: "UC Berkeley Integration Bee 2025, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/9/e/0fdab925f6d94216883086b9eb9a70d76d2267.pdf"}
+  - id: berkeley-2025-b
+    title: "UC Berkeley Integration Bee 2025, brackets"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/1/f/9335636780b8edc4131460693cad24ae010698.pdf"}
+  - id: bmt-2022-bee
+    title: "BMT Integration Bee 2022"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/4/5/42e67706288ace7e3032d9d8ed3ddf3ca1f21a.pdf"}
+  - id: bmt-2023-bee
+    title: "BMT Integration Bee 2023"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/e/3/2686969bf242f465257fc80b4a06a219dece77.pdf"}
+  - id: smt-2022-bee
+    title: "SMT Integration Bee 2022"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/6/e/fe22efe392426ea33f193de5aaa5030eace845.pdf"}
+  - id: smt-2023-bee
+    title: "SMT Integration Bee 2023"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/d/5/5c03ffbc8db863620afdd82f72e8031042aad5.pdf"}
+  - id: smt-2024-bee
+    title: "SMT Integration Bee 2024"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/e/e/9ab2021b048fcd75a33f8944f253ad6e7d2ab2.pdf"}
+  - id: unsw-2024
+    title: "UNSW MathSoc Integration Bee 2024"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/9/6/be6b09aad50973d7f7409cafd998784246e021.pdf"}
+  - id: iiith-2024-q
+    title: "IIIT Hyderabad Integration Bee 2024, qualifier"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/4/8/4eda2e0152aa4e25ee3f6f3c6657324ac62147.pdf"}
+  - id: austria-2024-fall
+    title: "Austria Integration Bee, fall 2024"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/3/4/10faba1f913b79486309a192fb387e8679371d.pdf"}
+  - id: chula-2025
+    title: "Chulalongkorn University Integration Bee 2025"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://cdn.artofproblemsolving.com/attachments/9/4/9c3f0ef49f0772d99e989368cb36bdcdc51734.pdf"}
+  - id: kniff-kaizo
+    title: "Kniff's Kaizo Integration Bee"
+    tier: bee
+    manual: true
+    files:
+      - {as: qualifier.pdf, url: "https://cdn.artofproblemsolving.com/attachments/2/3/5950a719a47167efd0e173fdf73fd784c64c0a.pdf"}
+      - {as: quarterfinal1.pdf, url: "https://cdn.artofproblemsolving.com/attachments/1/8/44d2a6ba58620967d839f596bbea7ee92d786d.pdf"}
+      - {as: quarterfinal2.pdf, url: "https://cdn.artofproblemsolving.com/attachments/0/9/bded65c989d6356f58b9b375d76301120b1aae.pdf"}
+      - {as: semifinals.pdf, url: "https://cdn.artofproblemsolving.com/attachments/4/d/1d5586566fa4f3727ce1abb7800089cb91c409.pdf"}
+      - {as: third-place.pdf, url: "https://cdn.artofproblemsolving.com/attachments/8/c/67e74a08dc482dbfc5dee7b02709b5e2f1abbe.pdf"}
+      - {as: finals.pdf, url: "https://cdn.artofproblemsolving.com/attachments/2/3/2ebdbddec79a3d87cde37041c10727cf54dff0.pdf"}
+  - id: prairie-practice
+    title: "Prairie State College Integration Bee, practice integrals"
+    tier: bee
+    manual: true
+    files:
+      - {as: problems.pdf, url: "https://prairiestate.edu/assets/global/mathematics/pdf/intbeepracticeintegrals.pdf"}

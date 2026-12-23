@@ -816,7 +816,8 @@ def cmd_build(args) -> None:
 
 # ---------------------------------------------------------------- the recall exam
 REQUIRED = {"verbatim": 1.0, "numbers": 0.98, "simple": 0.98, "substitution": 0.95}   # share of disguised copies caught
-MAX_FALSE_BLOCK = 0.10
+MAX_FALSE_BLOCK = 0.10   # share of real, distinct problems that the substitution signal alone may block
+_exam_index = None       # shared with the forked workers of the exam
 
 
 def _exam_one(args):
@@ -825,29 +826,63 @@ def _exam_one(args):
     return dedupe.exam_items(e, seed)
 
 
+def _exam_compare(args) -> list:
+    import dedupe
+    statement, found, values = args
+    return dedupe.compare(_exam_index, statement, found, values)
+
+
+def false_blocks(index, n: int, rng, pool) -> tuple[int, list[dict]]:
+    """Real problems that would be blocked by a different real problem although no text, integrand or structure agrees.
+    Some of these are true disguises, so the share is an upper bound; the list is for a person to look at."""
+    import dedupe
+    known = [i for i, e in enumerate(index.entries) if e["tier"] in ("bee", "calibration") and index.size[i]]
+    chosen = rng.sample(known, min(n, len(known)))
+    found = dedupe.analyze_many([(index.entries[i]["statement"], None, "x", True) for i in chosen])
+    jobs = [(index.entries[i]["statement"], a, [v for v in (index.value[i], *(b["value"] for b in a)) if v and v == v])
+            for i, a in zip(chosen, found)]
+    out = []
+    for i, hits in zip(chosen, pool.map(_exam_compare, jobs, chunksize=8)):
+        e = index.entries[i]
+        blocks = [h for h in hits if h.level == "block" and h.src not in (e["src"], *e.get("also", []))]
+        if blocks and all(h.signal == "fingerprint" and h.group != index.group[i] for h in blocks):
+            out.append({"src": e["src"], "statement": e["statement"], "blocked_by": blocks[0].src,
+                        "known": blocks[0].statement, "why": blocks[0].why})
+    return len(chosen), out
+
+
 def cmd_exam(args) -> None:
     """Disguise known problems by code and count how many the engine still recognizes. Nothing here uses a model."""
+    import multiprocessing
     import random
     import dedupe
-    index = load_index(partial=args.partial)
+    global _exam_index
+    index = _exam_index = load_index(partial=args.partial)
     rng = random.Random(args.seed)
     pool = [e for e in index.entries if e["tier"] in ("bee", "calibration", "contest")]
     chosen = rng.sample(pool, min(args.n, len(pool)))
     with concurrent.futures.ProcessPoolExecutor(6) as ex:
         items = [(e, *it) for e, its in zip(chosen, ex.map(_exam_one, [(e, args.seed) for e in chosen], chunksize=4)) for it in its]
     print(f"{len(chosen)} known problems, {len(items)} disguised copies", flush=True)
-    tally, blocked, missed, unread = Counter(), Counter(), [], Counter()
+    tally, blocked, elsewhere, missed, unread = Counter(), Counter(), Counter(), [], Counter()
     analyses = dedupe.analyze_many([(st, None, "x", True) for _, _, _, st in items])
     same: dict[str, set] = {}   # a known problem often sits in the bank several times: finding any copy counts
     number = {e["src"]: i for i, e in enumerate(index.entries)}
-    for (e, kind, name, st), found in zip(items, analyses):
-        # a real problem always comes with its exact answer, and no substitution changes that
-        known = index.value[number[e["src"]]] if kind != "numbers" else float("nan")
-        hits = dedupe.compare(index, st, found, [v for v in (known, *(a["value"] for a in found)) if v and v == v])
+    # a real problem always comes with its exact answer, and no substitution changes that
+    jobs = [(st, found, [v for v in (index.value[number[e["src"]]] if kind != "numbers" else float("nan"),
+                                     *(a["value"] for a in found)) if v and v == v])
+            for (e, kind, _, st), found in zip(items, analyses)]
+    with concurrent.futures.ProcessPoolExecutor(6, multiprocessing.get_context("fork")) as ex:
+        compared = list(ex.map(_exam_compare, jobs, chunksize=16))
+        distinct, wrong = false_blocks(index, args.others, rng, ex)
+    for (e, kind, name, st), found, hits in zip(items, analyses, compared):
         if e["src"] not in same:
             same[e["src"]] = {index.group[number[e["src"]]]} | {h.group for h in hits if h.level == "block"}
         shown = [h for h in hits if h.level == "block"] + [h for h in dedupe.lineup(hits) if h.level == "adjudicate"]
-        hit = next((h for h in shown if h.group in same[e["src"]]), None)
+        # a line-up shows three of a family that all equal this problem: a reviewer who sees those has seen the original
+        family = {h.family for h in hits if h.group in same[e["src"]] and h.family is not None}
+        hit = next((h for h in shown if h.group in same[e["src"]] or h.family in family), None)
+        elsewhere[kind, name] += not hit and any(h.level == "block" for h in hits)
         tally[kind, name, bool(hit)] += 1
         blocked[kind, name] += bool(hit) and hit.level == "block"
         unread[kind, name] += not found and name != "same text"
@@ -860,13 +895,19 @@ def cmd_exam(args) -> None:
         k[0] += ok
         k[1] += ok + no
         print(f"  {name:32} {ok:4}/{ok + no:<4} {ok / (ok + no):6.1%}  blocked outright {blocked[kind, name] / (ok + no):6.1%}"
+              + (f"  (+{elsewhere[kind, name]} blocked as another known problem)" if elsewhere[kind, name] else "")
               + (f"  ({unread[kind, name]} not readable)" if unread[kind, name] else ""))
     good = True
     for kind, (ok, n) in kinds.items():
         fine = ok / n >= REQUIRED[kind]
         good &= fine
         print(f"{kind:14} {ok / n:6.1%} caught (required {REQUIRED[kind]:.0%}) {'ok' if fine else 'BELOW THE REQUIREMENT'}")
+    fine = len(wrong) <= MAX_FALSE_BLOCK * distinct
+    good &= fine
+    print(f"{'false blocks':14} at most {len(wrong)} of {distinct} real problems ({len(wrong) / max(1, distinct):.1%}) blocked by the "
+          f"substitution signal alone (allowed {MAX_FALSE_BLOCK:.0%}) {'ok' if fine else 'ABOVE THE LIMIT'}")
     INDEX.mkdir(parents=True, exist_ok=True)
+    (INDEX / "exam-false-blocks.json").write_text(json.dumps(wrong, indent=1, ensure_ascii=False))
     (INDEX / "exam-missed.json").write_text(json.dumps(missed, indent=1, ensure_ascii=False))
     print(f"misses listed in {INDEX / 'exam-missed.json'}")
     if not good:
@@ -983,6 +1024,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("build")
     p = sub.add_parser("exam")
     p.add_argument("--n", type=int, default=250, help="how many known problems to disguise")
+    p.add_argument("--others", type=int, default=200, help="how many distinct real problems to test for false blocks")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--partial", action="store_true", help="allow an unfinished bank")
     p = sub.add_parser("find", help="search the bank")

@@ -6,9 +6,33 @@ files:
   caltech-q/solutions.pdf:
     sha256: cb79888dbdec09dcafe0b0d83a19fe5e6769428cfbb344cfdad3ad4834c2fc12
     pages: 7
+  cca-2019/packet.pdf:
+    sha256: b4007445aeee0e234e7511c26d6125085ace2b45f19852f6575cda0e2a82619b
+    pages: 18
+  cca-2019/preliminary.pdf:
+    sha256: 2202b40007db88f54987e208aa78bd57dda1be7cfdcf52cbcf2b48034fdafc9f
+    pages: 2
   cmuq-2024/problems.pdf:
     sha256: c1a66ba2d0947b846151467f239be71a7d47256a85fcffc11b9aca7c3fc2650a
     pages: 7
+  columbia-2022-q/problems.pdf:
+    sha256: 6124f6c0caba1b42f1595aeb49f42302fc093598ebfd0641e4a5f4ad089d18fa
+    pages: 2
+  columbia-2023-q/problems.pdf:
+    sha256: 887e45cfe54152daeebbca3c5956c2aec415931553be82ce1641e56a9467b5e0
+    pages: 3
+  columbia-2024-q/problems.pdf:
+    sha256: b9568786a361cb9875536593d3fa5ff2c3eedc63c986da601d496d927b14925b
+    pages: 2
+  columbia-2025-q/problems.pdf:
+    sha256: 7b614d5a2001c9574b2f958817c2af301ff222d342f97c456516ce217b24ede0
+    pages: 2
+  columbia-2026-q/problems.pdf:
+    sha256: 88b97697bfcbfca0cc7ec48e5937f6202f0833ed6fbc525e895f092e81a61718
+    pages: 2
+  fresno-2018-practice/problems.pdf:
+    sha256: 272c79b01f282f97d1bc8f176b5ec3dc4f10f8651a8ce841978ae6b4b03f0e4b
+    pages: 2
   hmmt-1998-calc/problems.pdf:
     sha256: 17a2799e68e15bc6a6419c71e4c2e269edacb397140bd3fe639fe6cfaeae27c2
     pages: 3
@@ -87,6 +111,15 @@ files:
   hmmt-2010-calc/solutions.pdf:
     sha256: e8d07bb2489049d7a16c1a087061076432a9618f6cd599f032fecb24e98ed0b0
     pages: 3
+  innopolis-2023/solutions.pdf:
+    sha256: a17c4acb43f0e555c9a349793baccf9707a9ed06e73d80a619b2f36e950421bc
+    pages: 2
+  kent-2025/problems.pdf:
+    sha256: 2d47b9c7cbee9fd6dea10ee5ff61f8f45a0088cc7824046b71c78cf31a99934d
+    pages: 1
+  kent-2025/solutions.pdf:
+    sha256: 9c3dd159a2ff4f662b102cfa13d138a5d4b3ae5b1bf10d9dca72e9e30111863b
+    pages: 4
   mao-2025-integration/problems.pdf:
     sha256: 8d38e3a0408f3b1dcb0fde14a3d3a1b93948be3180449d26258c59c2cceb3a0c
     pages: 6
@@ -423,6 +456,72 @@ files:
   smt-2025-calc/solutions.pdf:
     sha256: 3277bd7e367060902a7a96b195b204808e7a0d1e69485da90a5581a0f31140c0
     pages: 10
+  swinbee-2018/problems.pdf:
+    sha256: 9c33d96603ac705cd092285c4a09773957a470d7d841d6f3e1ac2cd066646c45
+    pages: 2
+  swinbee-2018/solutions.pdf:
+    sha256: 22ea90823ffd6444204588d7a273c7a84d508ce9a908beb0c067eb894dfeb10d
+    pages: 2
+  swinbee-2019/problems.pdf:
+    sha256: 4a9c5a4ad45c6d7bfa9fdb15a8afd9b20f8cf98d8dd79de7db02e934142ff73f
+    pages: 2
+  swinbee-2019/solutions.pdf:
+    sha256: b270070db47f0eb17856d822ef1b8e22dfeabd916bf12a32b1c11e35f8592748
+    pages: 3
+  swinbee-2022/problems.pdf:
+    sha256: b159b72fd60fe77aab46491dd849901318d7ac802c21f7761fa4c260bf675fe0
+    pages: 2
+  swinbee-2022/solutions.pdf:
+    sha256: f99793a5dc2192ad3c8ed94d8edd8efe627f5f14a6ff06d9d2c0391dc8660d6f
+    pages: 2
+  swinbee-2023/problems.pdf:
+    sha256: 361701534fbb8cd444e874c0856822d8f037f13750f7c56d59007ff80fb5f67b
+    pages: 2
+  swinbee-2023/solutions.pdf:
+    sha256: 9c778b3802adafa210177349cac39d2275e632deb26e0fef83de1bd0d6de73b0
+    pages: 3
+  swinbee-2024/problems.pdf:
+    sha256: 503413200225f3eb4a7bb747f137f687764cb5988609f3785ba7a1f2182fab75
+    pages: 2
+  swinbee-2024/solutions.pdf:
+    sha256: 12eb3eb5c06e01f60b49fb6c692d4318e70d2bb57da7e94b6b0e63b64e8f5238
+    pages: 3
+  swinbee-2025/problems.pdf:
+    sha256: bbc554e1081b4c683dd0910ad81ef0c8a8855e85dc78a16194e673d94d383d7d
+    pages: 2
+  swinbee-2025/solutions.pdf:
+    sha256: e4086e0716a98dde18863d736ffa9e890522046ac32856dda67703558dc47e9d
+    pages: 3
+  swinbee-2026/problems.pdf:
+    sha256: 86d477cb36db657bd2e98bf050a7475f7c8a37fb9097153c92aece1e3b6aafd0
+    pages: 2
+  swinbee-2026/solutions.pdf:
+    sha256: e6fc08126424dcc2f02dc58a8445375743ab261d35bf607ad7744a37b14a5af3
+    pages: 4
+  swinbee-practice/problems.pdf:
+    sha256: f99d359e9561c87b6bd3dd272cb512643f7535bca4c72ec811ea0ff04c30d885
+    pages: 11
+  swinbee-practice/solutions.pdf:
+    sha256: fa0bd55501ba5b6eccbfc8418d3306391d01d4d318c94ffa79f9f754e8c66004
+    pages: 5
+  uf-2012-practice/set1.pdf:
+    sha256: dbbfe6acaa9a06f2cddf5f58261c6f22bfb807034b5904e1397754becacdc189
+    pages: 7
+  uf-2012-practice/set2.pdf:
+    sha256: 491554676d150e43aacf096028b367834910ae4066d5343263ffb1626faeb4bb
+    pages: 3
+  uf-2012/test1.pdf:
+    sha256: 6597f1a97fc567324165004e74b74bd2411545db8ef3ae4df18e4afbf4c41a79
+    pages: 9
+  uf-2012/test2.pdf:
+    sha256: 6b5de410d9e11c133fd6fef860f8703128df7cf143e1badb4071d5d8753342be
+    pages: 10
+  uf-2013-tricks/advanced.pdf:
+    sha256: 2c88ca7126b24c0e9c0163a1302bf5d92c225e483ff4c31ff608807c11a98d94
+    pages: 10
+  uf-2013-tricks/tricks.pdf:
+    sha256: d202cab5faa9e74ef4a4b8e113ed9275d7e0b7a74471f9a27ceece3cc61e7940
+    pages: 2
   uf-2021-q/problems.pdf:
     sha256: df02aa415bebe9b0114cfba7e7646706158f03c08d375c10ce7c7e1dd0a0c3cb
     pages: 3
@@ -651,6 +750,33 @@ files:
   umich-2020/problems.pdf:
     sha256: 3e8f6628813a7d3968d2bfdc898921e9ebe1f0a2ae7659991f8ea9abd0797235
     pages: 1
+  unsw-2022/answers.pdf:
+    sha256: 962d058cc71ee36523c43feaa4ee746cc1d5cf3dc1233160badf606519a89fc1
+    pages: 5
+  unsw-2023/answers.pdf:
+    sha256: da8470deaf0ff5082b5f311c7c045111c08bd421eab74fc51955794bb0d9c6b6
+    pages: 6
+  upc-2023-r1/solutions.pdf:
+    sha256: 2f971dee237aa92306ab794d3282d93ccc552babee7cc87b06b90fe7439999dd
+    pages: 3
+  upc-2024-r1/solutions.pdf:
+    sha256: 83618461957d1da804b5e204ae557d2fd9f0dcd95b6e7aec8bb361334c55a760
+    pages: 2
+  upc-2024-r2/solutions.pdf:
+    sha256: f75da33511eb79285c9da5da9bf5584a87cf381b1659cea98ee13d95fc7d0165
+    pages: 3
+  upc-2025-r1/solutions.pdf:
+    sha256: a060fe0f1cc914ecdc7612dac207da7c5c3affa2563f5a8b813663bc401803b0
+    pages: 3
+  upc-2025-r2/solutions.pdf:
+    sha256: 15058425628ab3d52e9b962b158d82312947076a83db33436a82d0bb5d9bc136
+    pages: 4
+  upc-r2-b/solutions.pdf:
+    sha256: f9a016c451780c75cfc40f27eb69ee21c900377bda931a5c4c18e3dd601ffce7
+    pages: 4
+  utm-2023/problems.pdf:
+    sha256: c33347c71eaa683e0d0d4cd907e4b64f060dfc53886f6150983874ee98acdd6f
+    pages: 3
   uw-2004-prelim/problems.pdf:
     sha256: 0ed3f242aeb46a367f53c4cf57d0253b06bdb13a16b4430e1ba0c06bd7b4067a
     pages: 10
@@ -676,8 +802,29 @@ problems:
   caltech-q:
     problems: 14
     skipped: 0
+  cca-2019:
+    problems: 60
+    skipped: 0
   cmuq-2024:
     problems: 29
+    skipped: 0
+  columbia-2022-q:
+    problems: 29
+    skipped: 0
+  columbia-2023-q:
+    problems: 24
+    skipped: 0
+  columbia-2024-q:
+    problems: 24
+    skipped: 0
+  columbia-2025-q:
+    problems: 24
+    skipped: 0
+  columbia-2026-q:
+    problems: 24
+    skipped: 0
+  fresno-2018-practice:
+    problems: 24
     skipped: 0
   hmmt-1998-calc:
     problems: 1
@@ -718,6 +865,12 @@ problems:
   hmmt-2010-calc:
     problems: 0
     skipped: 10
+  innopolis-2023:
+    problems: 25
+    skipped: 0
+  kent-2025:
+    problems: 15
+    skipped: 0
   mao-2025-integration:
     problems: 30
     skipped: 0
@@ -874,6 +1027,39 @@ problems:
   smt-2025-calc:
     problems: 3
     skipped: 8
+  swinbee-2018:
+    problems: 20
+    skipped: 0
+  swinbee-2019:
+    problems: 20
+    skipped: 0
+  swinbee-2022:
+    problems: 18
+    skipped: 0
+  swinbee-2023:
+    problems: 20
+    skipped: 0
+  swinbee-2024:
+    problems: 20
+    skipped: 0
+  swinbee-2025:
+    problems: 20
+    skipped: 0
+  swinbee-2026:
+    problems: 20
+    skipped: 0
+  swinbee-practice:
+    problems: 30
+    skipped: 0
+  uf-2012:
+    problems: 48
+    skipped: 0
+  uf-2012-practice:
+    problems: 400
+    skipped: 0
+  uf-2013-tricks:
+    problems: 95
+    skipped: 0
   uf-2021-q:
     problems: 30
     skipped: 0
@@ -960,6 +1146,33 @@ problems:
     skipped: 0
   umich-2020:
     problems: 0
+    skipped: 0
+  unsw-2022:
+    problems: 38
+    skipped: 0
+  unsw-2023:
+    problems: 52
+    skipped: 0
+  upc-2023-r1:
+    problems: 21
+    skipped: 0
+  upc-2024-r1:
+    problems: 21
+    skipped: 0
+  upc-2024-r2:
+    problems: 20
+    skipped: 1
+  upc-2025-r1:
+    problems: 21
+    skipped: 0
+  upc-2025-r2:
+    problems: 34
+    skipped: 0
+  upc-r2-b:
+    problems: 33
+    skipped: 0
+  utm-2023:
+    problems: 12
     skipped: 0
   uw-2004-prelim:
     problems: 50

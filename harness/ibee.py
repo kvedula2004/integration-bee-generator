@@ -93,7 +93,10 @@ READY_STATUSES = ("verified", "approved", "used")  # the only statuses a test ma
 CONTENT_FIELDS = ("kind", "statement", "answer", "choices", "correct_choice")
 # Reviews written before content hashes existed may be stamped once with `stamp-legacy`.
 LEGACY_CUTOFF = "2026-12-10"
-NOVELTY_TARGET = 3.5  # test-level mean of final_audit.novelty_score
+# How original a round's problems must be (user, 2026-12-22). `each`: the lowest novelty_score either reviewer may give;
+# `mean`: of final_audit.novelty_score over a batch or test; `at_floor`: the largest share of problems at `each`.
+NOVELTY_BARS = {"live-final": {"each": 3, "mean": 3.5}, "practice": None}
+DEFAULT_BAR = {"each": 2, "mean": 2.75, "at_floor": 1 / 3}   # written-qualifier, and every other live round
 # A problem that crosses any of these must not be checked in floating point at its printed size.
 LARGE_EXPONENT = 100
 MAX_MAGNITUDE = 10 ** 300
@@ -678,6 +681,67 @@ def run_checks(p: dict) -> dict:
 
 
 REVIEW_FIELDS = ("by", "verdict", "closest_known", "why_different")
+SAME = ("same", "disguised")            # rulings that make a problem a duplicate in every round
+RULINGS = (*SAME, "same-path", "different")
+
+
+def novelty_bar(fmt: str | None) -> dict | None:
+    return NOVELTY_BARS.get(fmt, DEFAULT_BAR) if fmt else None
+
+
+def round_of(p: dict) -> str | None:
+    """The round p was made for: its batch's format, or live-final if its own metadata claims it."""
+    fmts = (p.get("meta") or {}).get("format") or []
+    return _batch_spec(p).get("format") or ("live-final" if "live-final" in fmts else None)
+
+
+def bar_reasons(scores: list[int], fmt: str | None, what: str) -> list[str]:
+    """Why a set of problems is not original enough as a whole (empty when it is, or the round has no bar)."""
+    bar = novelty_bar(fmt)
+    if not bar or not scores:
+        return []
+    out, mean = [], sum(scores) / len(scores)
+    if mean < bar["mean"] - 1e-9:
+        out.append(f"{what}'s mean novelty score is {mean:.2f}; {fmt} needs {bar['mean']}")
+    low = sum(s <= bar["each"] for s in scores)
+    if "at_floor" in bar and low > bar["at_floor"] * len(scores) + 1e-9:
+        out.append(f"{low} of {what}'s {len(scores)} problems score {bar['each']}; {fmt} allows a third")
+    return out
+
+
+def rulings(p: dict) -> list[dict]:
+    """Every ruling a sealed session made on p's current content: {src, title, ruling, why, block}."""
+    blocks = [(n, p.get(n) or {}) for n in ("novelty_review", "final_audit")] + \
+             [("late_ruling", b) for b in p.get("late_rulings") or []]
+    return [{**r, "block": n} for n, b in blocks if b and not _stale(b, p) for r in b.get("rulings") or []]
+
+
+def unruled(p: dict) -> list[dict]:
+    """Possible matches found since the reviews (the bank grew) that no sealed session has ruled on yet."""
+    if any((p.get(b) or {}).get("legacy") for b in ("novelty_review", "final_audit")):
+        return []
+    seen = {r["src"] for r in rulings(p)}
+    return [h for h in lineup(p) if h["level"] == "adjudicate" and h["src"] not in seen]
+
+
+def rejection(p: dict, fmt: str | None = None) -> tuple[str, str] | None:
+    """(block, reason) when a review rules p out of its round: not novel, the same path as a known problem in a
+    final, or a novelty score under the round's floor. None when nothing does."""
+    fmt = fmt or round_of(p)
+    bar = novelty_bar(fmt)
+    for name in ("novelty_review", "final_audit"):
+        b = p.get(name) or {}
+        if _filled(b) and str(b["verdict"]).strip().lower() != "novel":
+            return name, str(b["verdict"])
+    for r in rulings(p):
+        if r["ruling"] in SAME or r["ruling"] == "same-path" and fmt == "live-final":
+            return r["block"], (f"{r['ruling']} as {r.get('title') or r['src']}: {r['why']}"
+                                + (" (a final needs its own solution path)" if r["ruling"] == "same-path" else ""))
+    for name in ("novelty_review", "final_audit"):
+        b = p.get(name) or {}
+        if bar and _filled(b) and _valid_score(b) and b["novelty_score"] < bar["each"]:
+            return name, f"novelty score {b['novelty_score']}, below the {bar['each']} that {fmt} needs"
+    return None
 
 
 def content_hash(p: dict) -> str:
@@ -758,9 +822,10 @@ def ready_reasons(p: dict) -> list[str]:
     ok, why = review_ok(p)
     if not ok:
         reasons.append(why)
-    else:
-        reasons += rating_gate(p)
-    return reasons
+    elif new := unruled(p):
+        reasons.append(f"{len(new)} possible match(es) found since its reviews: question creation must run "
+                       f"`ibee review-run {p.get('id')} --block late_ruling`")
+    return reasons + rating_gate(p)
 
 
 def rating_gate(p: dict) -> list[str]:
@@ -781,7 +846,7 @@ def checks_ok(p: dict) -> bool:
     return (not multiple_integral_reasons(p.get("statement"))  # recomputed: a stored pass can go stale
             and (c.get("elementary") or {}).get("status") == "pass"
             and (c.get("novelty") or {}).get("status") in NOVELTY_OK
-            and review_ok(p)[0] and rating_ok(p)[0]
+            and review_ok(p)[0] and not unruled(p) and not rejection(p) and rating_ok(p)[0]
             and not batch_time_reasons(p) and not batch_spec_reasons(p))
 
 
@@ -1069,7 +1134,9 @@ def cmd_test_stats(args):
     if err := test_limit_error(t):
         print(f"  limit      {err}")
     print(f"  difficulty mean {sum(m.get('difficulty') or 0 for m in metas) / max(n, 1):.2f}")
-    print(f"  novelty    mean {sum(known) / max(len(known), 1):.2f} over {len(known)} scored (target >= {NOVELTY_TARGET})")
+    bar = novelty_bar(t.get("format"))
+    print(f"  novelty    mean {sum(known) / max(len(known), 1):.2f} over {len(known)} scored"
+          + (f" ({t['format']} needs a mean of {bar['mean']} and at least {bar['each']} each)" if bar else " (no bar for this round)"))
     print(f"  shock >= 4 {sum((m.get('shock_factor') or 0) >= 4 for m in metas)}")
     print(f"  kinds      {dict(Counter(p.get('kind') for p in ps))}")
     print(f"  primary    {', '.join(f'{k}:{v}' for k, v in primary.most_common())}")
@@ -1086,6 +1153,8 @@ def cmd_test_stats(args):
               f"novelty mean {sum(s_scores) / max(len(s_scores), 1):.2f} over {len(s_scores)} scored)")
     bad = [(p.get("id"), ready_reasons(p) + test_time_reasons(t, p)) for p in ps + sps]
     bad = [(pid, why) for pid, why in bad if why]
+    for why in test_novelty_reasons(t, ps, sps)[0]:
+        print(f"  novelty    BELOW THE BAR: {why}")
     print(f"  not ready  {', '.join(pid for pid, _ in bad) if bad else 'none'}  (problems and spares)")
     for pid, why in bad:
         print(f"    {pid}: {'; '.join(why)}")
@@ -1100,23 +1169,33 @@ def cmd_review_packet(args):
             print("\n" + reveal_packet(p))
 
 
+def reserve(name: str) -> str:
+    """Take the next free id for the batch's next open slot."""
+    b, pid = load_batch(name), next_id_including_archive()
+    if b.get("finished"):
+        sys.exit(f"batch {name} is finished")
+    slot = next((i for i, s, _, st, _ in slot_states(b) if st == "archived" and len(s) < b["max_attempts"]), None)
+    if slot is None:
+        if len(b["slots"]) >= b["spec"]["count"]:
+            sys.exit(f"batch {name} has no open slot; run `ibee next {name}`")
+        b["slots"].append([pid])
+    else:
+        b["slots"][slot].append(pid)
+    save(batch_path(name), b)
+    return pid
+
+
 def cmd_new(args):
     """Print the next free id and a skeleton. With --batch, reserve the id in one of the batch's slots."""
     pid = next_id_including_archive()
     skeleton = SKELETON.format(id=pid, date=dt.date.today().isoformat())
     if args.batch:
         b = load_batch(args.batch)
-        if b.get("finished"):
-            sys.exit(f"batch {args.batch} is finished")
-        slot = next((i for i, s, _, st, _ in slot_states(b) if st == "archived" and len(s) < b["max_attempts"]), None)
-        if slot is None:
-            if len(b["slots"]) >= b["spec"]["count"]:
-                sys.exit(f"batch {args.batch} has no open slot; run `ibee next {args.batch}`")
-            b["slots"].append([pid])
-            slot = len(b["slots"]) - 1
-        else:
-            b["slots"][slot].append(pid)
-        save(batch_path(args.batch), b)
+        if b["spec"].get("writer") == "sealed":
+            sys.exit(f"batch {args.batch} is written by sealed sessions from chosen ideas; run `ibee next {args.batch}`")
+        pid = reserve(args.batch)
+        b = load_batch(args.batch)
+        slot = next(i for i, s in enumerate(b["slots"]) if s[-1] == pid)
         line = 'author: ""               # who generated it (e.g. claude-gen-<batch>)'
         assert skeleton.count(line) == 1
         sess = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
@@ -1368,19 +1447,18 @@ def problem_state(pid: str) -> tuple[str, str]:
     r, f = p.get("novelty_review") or {}, p.get("final_audit") or {}
     if any(_filled(b) and _stale(b, p) for b in (r, f)):
         return "changed", "statement or answer changed after review"
-    bad = [(name, b) for name, b in (("novelty_review", r), ("final_audit", f))
-           if _filled(b) and str(b["verdict"]).strip().lower() != "novel"]
-    if bad:
-        name, b = bad[0]
-        return "to-reject", f"{name} by {b.get('by')}: {b.get('verdict')}"
+    if bad := rejection(p):
+        return "to-reject", ": ".join(bad)
     if p.get("status") in READY_STATUSES:
         why = ready_reasons(p)
         if over := batch_time_reasons(p) + batch_spec_reasons(p):
             return "needs-fix", "outside the batch spec: " + "; ".join(over) + " (then run verify)"
         if not why:
             return "done", ""
-        if review_ok(p)[0] and (step := _rating_step(p, pid)):  # e.g. verified before the rating gate
+        if step := _rating_step(p, pid):  # e.g. verified before the rating gate
             return step
+        if review_ok(p)[0] and unruled(p) and p["checks"]["novelty"].get("bank") == bank_version():
+            return "late-ruling", f"{len(unruled(p))} possible match(es) found since its reviews"
         return "needs-verify", "; ".join(why)
     v = p.get("verification") or {}
     if v.get("input_hash") != input_hash(p) or not p.get("checks"):
@@ -1390,6 +1468,8 @@ def problem_state(pid: str) -> tuple[str, str]:
     machine = machine_reasons(p)
     if machine:
         return "needs-fix", " | ".join(machine)
+    if step := _rating_step(p, pid):   # rated first: a problem too long for its round never costs two reviews
+        return step
     for block, phase in (("novelty_review", "review-1"), ("final_audit", "review-2")):
         if not _filled(p.get(block)):
             if (n := _failed_runs(p, block)) >= MAX_REVIEW_FAILS:
@@ -1400,15 +1480,15 @@ def problem_state(pid: str) -> tuple[str, str]:
     ok, why = review_ok(p)
     if not ok:  # e.g. a hand-edited block: without this, `next` would ask for verify forever
         return "needs-fix", f"review gate: {why}; a fresh reviewer must redo that block"
-    if step := _rating_step(p, pid):
-        return step
+    if new := unruled(p):
+        return "late-ruling", f"{len(new)} possible match(es) found since its reviews"
     if v.get("status") == "manual":
         return "awaiting-user", "manual answer check: only the user can approve it (`feedback --status approved --by user`)"
-    return "needs-verify", "both reviews and the rating are in: verify promotes it"
+    return "needs-verify", "the rating and both reviews are in: verify promotes it"
 
 
 def _rating_step(p: dict, pid: str) -> tuple[str, str] | None:
-    """What a reviewed problem still needs from the difficulty rating, or None when the rating is settled."""
+    """What a problem still needs from the difficulty rating, or None when the rating is settled."""
     d = p.get("difficulty_review") or {}
     if not d or _stale(d, p):
         if _failed_runs(p, "difficulty_review") >= MAX_REVIEW_FAILS:
@@ -1426,6 +1506,8 @@ def slot_states(b: dict) -> list[tuple[int, list, str, str, str]]:
     out = []
     for i, slot in enumerate(b.get("slots") or []):
         st, why = problem_state(slot[-1])
+        if slot[-1] in (b.get("released") or []):   # a sound problem moved out to raise the batch's originality
+            st, why = "archived", ""
         if st == "archived" and len(slot) >= b["max_attempts"]:
             st, why = "exhausted", f"no attempts left ({len(slot)} used)"
         out.append((i, slot, slot[-1], st, why))
@@ -1446,12 +1528,31 @@ def batch_plan(b: dict) -> dict:
                                                   "progress": progress}
     if b.get("finished"):
         return plan("complete", [], f"Batch finished {b['finished']}. Nothing left to do.", [])
+    if (missed := decoy_misses(b)) >= 2 and missed > (b.get("decoys_accepted") or 0):
+        return plan("stopped", [], f"The sealed reviewers missed {missed} hidden decoys (known problems in disguise) in this "
+                    "batch, so their other reviews cannot be trusted. Tell the user which ones (`decoys` in the batch file) and "
+                    "wait. Only the user can continue: `ibee review-run --batch <name> --block <block> --retry`.", [])
     if todo := ids("rejected", "to-reject", "changed"):
         return plan("settle", todo, "Code settles these: a non-novel or rejected problem is archived with the "
                     "reviewer's reason and its slot reopens; a problem changed after review moves to a new id "
                     "with no reviews.", [f"ibee settle {name}"])
-    reopen = ids("archived")
-    if unreserved or reopen or ids("unwritten"):
+    reopen, dry = ids("archived"), ""     # dry: slots stay open because the batch ran out of ideas
+    if b["spec"].get("writer") == "sealed" and (n := unreserved + len(reopen)):
+        import creativity
+        phase, why = creativity.next_step(b, n)
+        wait = " Run it in the background and wait for it to finish; never do the step yourself."
+        dry = why if phase == "out-of-ideas" else ""
+        action, commands = {
+            "out-of-ideas": ("", []),
+            "ideate": (f"{why}. Sealed inventors, each with its own seed cards, hand in raw ideas, and code checks every one against "
+                       "the known-problem bank." + wait, [f"ibee ideate --batch {name}"]),
+            "judge": (f"{why}. One sealed judge scores the anonymous ideas; code picks the best and keeps them varied." + wait,
+                      [f"ibee judge --batch {name}"]),
+            "write": (f"{why}. Each is written in its own sealed session, and code saves only what passes the machine checks." + wait,
+                      [f"ibee write-run --batch {name}"])}[phase]
+        if not dry:
+            return plan(phase, [], action, commands)
+    elif unreserved or reopen or ids("unwritten"):
         n = unreserved + len(reopen)
         todo = ids("unwritten")
         if todo:  # finish the reserved problem before reserving another
@@ -1474,19 +1575,71 @@ def batch_plan(b: dict) -> dict:
     run = ("Run the sealed reviewer: code starts one fresh headless Claude Code session per problem (blind solve, "
            "then reveal), audits every tool call and writes the review itself. It takes minutes per problem, so run "
            "it in the background and wait for it to finish. Never review a problem yourself.")
-    if todo := ids("review-1"):
-        return plan("review-1", todo, run, [f"ibee review-run --batch {name} --block novelty_review"])
-    if todo := ids("review-2"):
-        return plan("review-2", todo, run.replace("sealed reviewer", "sealed adversarial auditor"),
-                    [f"ibee review-run --batch {name} --block final_audit"])
     if todo := ids("rate"):
         return plan("rate", todo, "Run the sealed difficulty rater: code starts one fresh headless Claude Code "
                     "session per problem (blind solve and rating from the rubric skills alone, then reveal), audits "
                     "every tool call and writes the rating itself. It takes minutes per problem, so run it in the "
                     "background and wait for it to finish. Never rate a problem yourself.",
                     [f"ibee review-run --batch {name} --block difficulty_review"])
+    if todo := ids("review-1"):
+        return plan("review-1", todo, run, [f"ibee review-run --batch {name} --block novelty_review"])
+    if todo := ids("review-2"):
+        return plan("review-2", todo, run.replace("sealed reviewer", "sealed adversarial auditor"),
+                    [f"ibee review-run --batch {name} --block final_audit"])
+    if todo := ids("late-ruling"):
+        return plan("late-ruling", todo, "The bank grew after these were reviewed. One short sealed session per problem rules "
+                    "on the new possible matches only.", [f"ibee review-run --batch {name} --block late_ruling"])
+    if dry:   # said last, so that the problems already written are still rated and reviewed
+        return plan("out-of-ideas", [], f"{dry}. Tell the user, and wait for their choice: another round of ideas "
+                    f"(`ibee ideate --batch {name} --more`), or fewer problems (`ibee batch-finish {name}`).", [])
+    if weak := weakest(b, states):
+        return plan("raise", weak, "Each problem is sound, but the batch as a whole is not original enough: "
+                    + "; ".join(batch_bar_reasons(b, states)) + ". Settling keeps these problems in the database and reopens "
+                    "their slots for more original ones.", [f"ibee settle {name}"])
     return plan("finish", [], "Every slot is settled. Index the database and print the report.",
                 [f"ibee batch-finish {name}"])
+
+
+def open_slots(b: dict) -> int:
+    """How many problems the batch still needs written."""
+    return b["spec"]["count"] - len(b.get("slots") or []) + sum(st == "archived" for *_, st, _ in slot_states(b))
+
+
+def _slot_scores(states: list) -> dict[str, int]:
+    """final_audit scores of the finished problems now filling the batch's slots."""
+    out = {}
+    for _, _, pid, st, _ in states:
+        if st in ("done", "awaiting-user"):
+            score = (load(PROBLEMS / f"{pid}.yaml").get("final_audit") or {}).get("novelty_score")
+            if isinstance(score, int):
+                out[pid] = score
+    return out
+
+
+def batch_bar_reasons(b: dict, states: list) -> list[str]:
+    return bar_reasons(list(_slot_scores(states).values()), b["spec"].get("format"), "the batch")
+
+
+def weakest(b: dict, states: list) -> list[str]:
+    """The least original problems to replace so that the batch can reach its bar, while their slots have attempts left."""
+    fmt, scores = b["spec"].get("format"), _slot_scores(states)
+    if not batch_bar_reasons(b, states):
+        return []
+    bar = novelty_bar(fmt)
+    left = {pid: b["max_attempts"] - len(slot) for _, slot, pid, _, _ in states}
+    out, now = [], dict(scores)
+    for pid in sorted(scores, key=lambda i: (scores[i], -left[i])):
+        if left[pid] <= 0:
+            continue
+        if not bar_reasons(list(now.values()), fmt, "the batch"):
+            break
+        now[pid] = max(scores[pid], bar["each"]) + 1   # what a more original replacement would score
+        out.append(pid)
+    return out
+
+
+def decoy_misses(b: dict) -> int:
+    return sum(not d["caught"] for d in b.get("decoys") or [])
 
 
 def _print_plan(plan: dict) -> None:
@@ -1515,7 +1668,7 @@ def cmd_batch_start(args):
     if not 1 <= args.min_diff <= args.max_diff <= 10:
         sys.exit("--min-diff and --max-diff must satisfy 1 <= min <= max <= 10")
     spec = {"count": args.count, "audience": args.audience, "flavor": args.flavor, "format": args.format,
-            "time_limit_sec": args.time_limit,
+            "time_limit_sec": args.time_limit, "writer": args.writer,
             "min_diff": args.min_diff, "max_diff": args.max_diff, "min_shock": args.min_shock,
             "techniques": args.technique or [], "notes": args.notes or ""}
     b = {"name": args.name, "created": dt.datetime.now().isoformat(timespec="seconds"),
@@ -1581,7 +1734,7 @@ def supersede(pid: str, b: dict | None) -> tuple[str, str]:
         next(slot for slot in b["slots"] if slot and slot[-1] == pid).append(new)
     save(batch_path(b["name"]), b)  # reserve the id before writing its file
     q = copy.deepcopy(p)
-    for k in ("checks", "used_in", "superseded_by", "difficulty_review", "review_attempts"):
+    for k in ("checks", "used_in", "superseded_by", "difficulty_review", "review_attempts", "late_rulings"):
         q.pop(k, None)  # a new id starts with no reviews, rating or attempts: they vouched for the old content
     v = q.setdefault("verification", {})
     for k in ("message", "checked", "input_hash"):
@@ -1615,21 +1768,35 @@ def cmd_settle(args):
     b = load_batch(args.batch)
     ARCHIVE.mkdir(exist_ok=True)
     n = 0
-    for i, slot, pid, st, why in slot_states(b):
+    states = slot_states(b)
+    if batch_plan(b)["phase"] == "raise":
+        why = "; ".join(batch_bar_reasons(b, states))
+        for i, slot, pid, _, _ in states:
+            if pid in weakest(b, states):
+                b.setdefault("released", []).append(pid)
+                b.setdefault("rejections", []).append({"id": pid, "slot": i + 1, "date": dt.date.today().isoformat(), "by": "harness",
+                                                       "verdict": "released", "reason": f"kept in the database, but {why}"})
+                print(f"{pid}: stays in the database; slot {i + 1} reopened for a more original problem "
+                      f"({b['max_attempts'] - len(slot)} attempt(s) left)")
+                n += 1
+        save(path, b)
+        print(f"released {n} problem(s); next: `ibee next {args.batch}`")
+        return
+    for i, slot, pid, st, why in states:
         if st not in ("rejected", "to-reject", "changed"):
             continue
         ppath = PROBLEMS / f"{pid}.yaml"
         p = load(ppath)
         rec = {"id": pid, "slot": i + 1, "date": dt.date.today().isoformat()}
         if st == "to-reject":
-            block = next(b_ for b_ in ("novelty_review", "final_audit")
-                         if _filled(p.get(b_)) and str(p[b_]["verdict"]).strip().lower() != "novel")
-            r = p[block]
-            reason = str(r.get("why_different") or r.get("reason") or "").strip()
-            rec.update(by=r.get("by"), verdict=r.get("verdict"), block=block,
+            block, cause = rejection(p)
+            r = p[block] if block != "late_ruling" else p["late_rulings"][-1]
+            novel = str(r.get("verdict") or "novel").strip().lower() == "novel"   # ruled out by its path or its score
+            reason = cause if novel else str(r.get("why_different") or r.get("reason") or "").strip()
+            rec.update(by=r.get("by"), verdict="not original enough" if novel else r.get("verdict"), block=block,
                        closest_known=r.get("closest_known"), reason=reason,
                        from_memory="from memory" in str(r.get("closest_known") or "").lower())
-            comment = f"settle: {block} {r.get('verdict')}: {reason}"
+            comment = f"settle: {block} {rec['verdict']}: {reason}"
             by = r.get("by")
         elif st == "changed":
             new, _ = supersede(pid, b)
@@ -1665,7 +1832,7 @@ def cmd_batch_finish(args):
     path = batch_path(args.batch)
     b = load_batch(args.batch)
     plan = batch_plan(b)
-    if plan["phase"] != "finish":
+    if plan["phase"] not in ("finish", "out-of-ideas"):
         sys.exit(f"batch {args.batch} is not ready to finish: next step is {plan['phase']} (`ibee next {args.batch}`)")
     cmd_index(None)
     lim = _limit(b["spec"].get("time_limit_sec"))
@@ -1673,6 +1840,8 @@ def cmd_batch_finish(args):
           f"/{b['spec']['format'] or 'any'}" + (f", <= {lim:g}s per integral" if lim else "") + ")\n")
     print("| slot | id | status | statement | D | time | shock | novelty (review/audit) | techniques | answer check |")
     print("|---|---|---|---|---|---|---|---|---|---|")
+    if plan["phase"] == "out-of-ideas":
+        print(f"SHORTFALL: {open_slots(b)} slot(s) stayed empty: no idea was original enough.\n")
     for i, slot, pid, st, why in slot_states(b):
         if st == "exhausted":
             print(f"| {i + 1} | — | exhausted | no attempts left ({len(slot)} used) | | | | | | |")
@@ -1689,6 +1858,10 @@ def cmd_batch_finish(args):
     for r in b.get("rejections") or []:
         print(f"- rejected {r['id']} (slot {r['slot']}): {r.get('verdict')} by {r.get('by')}: {r.get('reason')}"
               + ("  [cites a source from memory: the user may overrule]" if r.get("from_memory") else ""))
+    if short := batch_bar_reasons(b, slot_states(b)):
+        print("\nSHORTFALL (no attempts left): " + "; ".join(short) + ". Tell the user; a test may refuse this set.")
+    for d in b.get("decoys") or []:
+        print(f"- hidden decoy for {d['block']}: {'caught' if d['caught'] else 'MISSED'} ({d['disguise']} of {d['title']})")
     b["finished"] = dt.datetime.now().isoformat(timespec="seconds")
     save(path, b)
     print(f"\nbatch {b['name']} finished. Answers and solutions are not shown.")
@@ -1708,6 +1881,23 @@ def test_limit_error(t: dict) -> str | None:
 def test_time_reasons(t: dict, p: dict) -> list[str]:
     """Why p does not fit the test's per-integral time limit (empty when it does or there is none)."""
     return time_limit_reasons(p, _limit(t.get("time_limit_sec")), "the round's")
+
+
+def test_format_error(t: dict) -> str | None:
+    """The round decides how original its problems must be, so a test must name it."""
+    if t.get("format") in FORMATS:
+        return None
+    return f"the test needs format: the round it is for ({', '.join(sorted(FORMATS))})"
+
+
+def test_novelty_reasons(t: dict, ps: list[dict], sps: list[dict]) -> tuple[list[str], list[tuple[str, str]]]:
+    """(why the main problems are not original enough as a set, [(id, why it is not original enough for this round)])."""
+    fmt = t.get("format")
+    if not novelty_bar(fmt):
+        return [], []
+    scores = [s for s in ((p.get("final_audit") or {}).get("novelty_score") for p in ps) if isinstance(s, int)]
+    single = [(p.get("id"), ": ".join(r)) for p in ps + sps if (r := rejection(p, fmt))]
+    return bar_reasons(scores, fmt, "the test"), single
 
 
 def render_fingerprint(t: dict, ps: list[dict]) -> str:
@@ -1737,6 +1927,8 @@ def cmd_test_next(args):
         return say("spec", f"The test file lacks {', '.join(missing)}.")
     if err := test_limit_error(t):
         return say("spec", f"Fix the test file: {err}. Ask the user for the limit if they have not given it.")
+    if err := test_format_error(t):
+        return say("spec", f"Fix the test file: {err}.")
     ids, spares = list(t["problems"]), list(t.get("spares") or [])
     dupes = sorted({i for i in ids + spares if (ids + spares).count(i) > 1})
     absent = [i for i in ids + spares if not (PROBLEMS / f"{i}.yaml").exists()]
@@ -1750,12 +1942,15 @@ def cmd_test_next(args):
     if blocked:
         return say("select", "Replace these in the test file with ready problems (never repair a problem here).",
                    [f"{i}: {'; '.join(why)}" for i, why in blocked])
+    whole, single = test_novelty_reasons(t, ps, sps)
+    if single:
+        return say("select", "Replace these in the test file: they are not original enough for this round.",
+                   [f"{i}: {why}" for i, why in single])
+    if whole:
+        return say("select", "The set is not original enough. Swap low-scoring problems for higher-scoring ones; if the database "
+                   "has none, stop and report the gap (new problems are question creation's job).",
+                   [*whole, *(f"{p['id']}: novelty {(p.get('final_audit') or {}).get('novelty_score')}" for p in ps)])
     notes = []
-    scores = [s for s in ((p.get("final_audit") or {}).get("novelty_score") for p in ps) if isinstance(s, int)]
-    mean = sum(scores) / max(len(scores), 1)
-    if mean < NOVELTY_TARGET:
-        notes.append(f"note: novelty mean {mean:.2f} is below the {NOVELTY_TARGET} target; prefer higher-scoring "
-                     "problems if the ramp allows, otherwise report the shortfall")
     manifest = OUT / name / f"{name}.manifest.json"
     fp = render_fingerprint(t, ps + (sps if t.get("style", "written") == "live" else []))  # as render does
     rendered = manifest.exists() and json.loads(manifest.read_text()).get("fingerprint") == fp \
@@ -1844,17 +2039,20 @@ def feedback_next(args):
 # skills, a search of the known-problem bank (./find), other problems' statements and a sympy wrapper: never answers, reviews or
 # logs. Phase 1 is blind (code records the answer), phase 2 resumes the same session with the reveal.
 # Code audits every tool call and voids the review if one reached for the database ("detect and void").
-REVIEW_MODEL = "claude-opus-5-5"
+RATER_MODEL = "claude-opus-5-5"    # the time and D corrections in calibration.json were fitted to its ratings: do not change
+REVIEW_MODEL = "claude-opus-5-6"   # reviewers, and everyone who invents, judges or writes
+MIN_SEARCHES = 2                   # different ./find searches a review needs
+DECOY_MIN_BATCH = 3                # smaller batches (a one-problem revision) run without a hidden decoy
 REVIEW_TOOLS = ("Read", "Grep", "Glob", "Bash")
 BRIEFS = ROOT / "harness" / "briefs"
-BRIEF_FOR = {"novelty_review": "reviewer", "final_audit": "auditor", "difficulty_review": "rater"}
+BRIEF_FOR = {"novelty_review": "reviewer", "final_audit": "auditor", "difficulty_review": "rater", "late_ruling": "late"}
 ROLE_FOR = {"novelty_review": "claude-novelty-reviewer", "final_audit": "claude-novelty-auditor",
-            "difficulty_review": "claude-difficulty-rater"}
+            "difficulty_review": "claude-difficulty-rater", "late_ruling": "claude-late-ruling"}
 # The rater sees only the rubrics it rates by: no research/ (it rates real MIT problems with D and times), no
 # corpus, no other statements, no calibration data.
 RATER_SKILLS = ("integral-difficulty", "integral-timing", "integral-techniques", "integral-shock-factor",
                 "integral-audience-format")
-REFERENCE_SKILLS = ("integral-construction", "integral-techniques", "integral-difficulty", "integral-shock-factor",
+REFERENCE_SKILLS = ("integral-ideation", "integral-construction", "integral-techniques", "integral-difficulty", "integral-shock-factor",
                     "integral-flavors", "integral-audience-format", "integral-timing")
 REVIEW_LOGS = PROBLEMS / "review-logs"
 MAX_REVIEW_FAILS = 2  # voided or invalid runs per block before a person must look
@@ -1871,17 +2069,30 @@ BLIND_SCHEMA = {"type": "object", "additionalProperties": False,
                                                 "variable; an antiderivative for an indefinite integral; empty if unsolved"},
                                "method": {"type": "string"},
                                "exact_match_search": {"type": "string"},
+                               "already_known": {"type": "boolean", "description": "true if this is a known problem, "
+                                                 "verbatim, with other numbers, or after a substitution"},
+                               "known_problem": {"type": "string", "description": "which one, with its source; empty if none"},
                                "notation_issues": {"type": "string"}},
-                "required": ["solved", "answer_latex", "answer_sympy", "method", "exact_match_search", "notation_issues"]}
+                "required": ["solved", "answer_latex", "answer_sympy", "method", "exact_match_search", "already_known",
+                             "known_problem", "notation_issues"]}
+_RULINGS = {"type": "array", "description": "one entry for every numbered known problem in the packet",
+            "items": {"type": "object", "additionalProperties": False,
+                      "properties": {"n": {"type": "integer", "minimum": 0, "maximum": 99},
+                                     "ruling": {"type": "string", "enum": list(RULINGS)},
+                                     "why": {"type": "string"}},
+                      "required": ["n", "ruling", "why"]}}
+LATE_SCHEMA = {"type": "object", "additionalProperties": False, "properties": {"rulings": _RULINGS}, "required": ["rulings"]}
 VERDICT_SCHEMA = {"type": "object", "additionalProperties": False,
                   "properties": {"verdict": {"type": "string", "enum": ["novel", "duplicate", "flawed"]},
                                  "novelty_score": {"type": "integer", "minimum": 1, "maximum": 5},
                                  "closest_known": {"type": "string"},
                                  "closest_from_memory": {"type": "boolean"},
+                                 "closest_ruling": {"type": "string", "enum": list(RULINGS)},
+                                 "rulings": _RULINGS,
                                  "reason": {"type": "string"},
                                  "math_check": {"type": "string"},
                                  "blind_vs_stored": {"type": "string"}},
-                  "required": ["verdict", "novelty_score", "closest_known", "closest_from_memory", "reason",
+                  "required": ["verdict", "novelty_score", "closest_known", "closest_from_memory", "closest_ruling", "rulings", "reason",
                                "math_check", "blind_vs_stored"]}
 
 
@@ -1964,8 +2175,14 @@ def reveal_packet(p: dict, agreement: str = "") -> str:
         lines.append(f"A numeric check at the printed size is unsafe: {'; '.join(unsafe)}.")
     if agreement:
         lines += ["", f"Code compared your blind answer with the stored one: {AGREEMENT_TEXT[agreement]}"]
+    if known := lineup(p):
+        lines += ["", f"Rule on each of the {len(known)} known problems listed in phase 1, by its number "
+                  "(`rulings`), now that you know both solutions:"]
+        lines += [f"  {k}. {h.get('title') or h['src']}: {h['statement'][:160]}" for k, h in enumerate(known, 1)]
+    else:
+        lines += ["", "Phase 1 listed no known problems, so `rulings` is empty."]
     lines += ["", "Now check the math by your brief's table, read the stored solution critically, and give your "
-              "verdict and novelty_score. Reply with the JSON."]
+              "verdict, rulings and novelty_score. Reply with the JSON."]
     return "\n".join(lines)
 
 
@@ -2027,6 +2244,8 @@ def blind_agreement(p: dict, text: str) -> tuple[str, str]:
 def brief_text(block: str) -> str:
     if block == "difficulty_review":  # the rater does not judge novelty: it gets its own brief only
         return (BRIEFS / "rater.md").read_text()
+    if block == "late_ruling":
+        return (BRIEFS / "common.md").read_text() + "\n" + (BRIEFS / "late.md").read_text()
     return (BRIEFS / "common.md").read_text() + "\n" + (BRIEFS / f"{BRIEF_FOR[block]}.md").read_text()
 
 
@@ -2075,8 +2294,8 @@ def _child_env() -> dict:
 
 
 def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effort: str,
-                resume: bool, timeout_min: float, search: bool = False) -> list[dict]:
-    cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", REVIEW_MODEL, "--effort", effort,
+                resume: bool, timeout_min: float, model: str, search: bool = False) -> list[dict]:
+    cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", model, "--effort", effort,
            "--restricted", "--safe-mode", "--strict-mcp-config",
            "--tools", ",".join(REVIEW_TOOLS), "--allowedTools", "Read", "Grep", "Glob", "Bash(./py *)", *(["Bash(./find *)"] if search else []),
            "--permission-mode", "dontAsk", "--output-format", "stream-json", "--verbose",
@@ -2127,7 +2346,7 @@ def own_saved_outputs(events: list[dict], sid: str) -> list[str]:
     return paths
 
 
-def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
+def audit_events(events: list[dict], sid: str, model: str) -> tuple[list[str], dict]:
     """Void reasons, and what the session was (model, CLI version, usage)."""
     voids = []
     init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
@@ -2135,8 +2354,8 @@ def audit_events(events: list[dict], sid: str) -> tuple[list[str], dict]:
         raise ReviewStop(f"the session authenticated with {init.get('apiKeySource')}, not the Claude Code login")
     if init.get("session_id") != sid:
         voids.append(f"session id {init.get('session_id')} is not the one code assigned")
-    if init.get("model") != REVIEW_MODEL:
-        voids.append(f"model {init.get('model')} is not {REVIEW_MODEL}")
+    if init.get("model") != model:
+        voids.append(f"model {init.get('model')} is not {model}")
     extra = set(init.get("tools") or []) - set(REVIEW_TOOLS) - {"StructuredOutput"}
     if extra:
         voids.append(f"tools beyond the sealed set: {sorted(extra)}")
@@ -2178,9 +2397,11 @@ def _check_output(out, schema: dict) -> list[str]:
     for k, spec in schema["properties"].items():
         if k not in out:
             continue
-        want = {"string": str, "boolean": bool, "integer": int, "number": (int, float)}[spec["type"]]
+        want = {"string": str, "boolean": bool, "integer": int, "number": (int, float), "array": list}[spec["type"]]
         if not isinstance(out[k], want) or (spec["type"] in ("integer", "number") and isinstance(out[k], bool)):
             errs.append(f"{k} is not a {spec['type']}")
+        elif spec["type"] == "array":
+            errs += [f"{k}[{i}]: {e}" for i, x in enumerate(out[k]) for e in _check_output(x, spec["items"])]
         elif "enum" in spec and out[k] not in spec["enum"]:
             errs.append(f"{k} {out[k]!r} not in {spec['enum']}")
         elif "minimum" in spec and not spec["minimum"] <= out[k] <= spec["maximum"]:
@@ -2188,6 +2409,39 @@ def _check_output(out, schema: dict) -> list[str]:
         elif "multipleOf" in spec and abs(out[k] / spec["multipleOf"] - round(out[k] / spec["multipleOf"])) > 1e-9:
             errs.append(f"{k} is not a multiple of {spec['multipleOf']}")
     return errs
+
+
+def bank_searches(events: list[dict]) -> list[str]:
+    """The different ./find searches a session ran."""
+    out = []
+    for e in events:
+        for c in ((e.get("message") or {}).get("content") or []) if e.get("type") == "assistant" else []:
+            cmd = str((c.get("input") or {}).get("command", "")) if c.get("type") == "tool_use" else ""
+            out += [" ".join(m.split()).rstrip(" ;&|") for m in cmd.split("./find")[1:] if m.strip()]
+    return list(dict.fromkeys(out))
+
+
+def ruling_errors(p: dict, out: dict) -> list[str]:
+    """Every listed known problem needs exactly one ruling, and the verdict must follow from them."""
+    want, got = list(range(1, len(lineup(p)) + 1)), sorted(r["n"] for r in out["rulings"])
+    errs = [] if got == want else [f"rulings for {got}, but the packet lists {want or 'none'}: each needs exactly one"]
+    if "verdict" in out:
+        same = [r["n"] for r in out["rulings"] if r["ruling"] in SAME] + ["closest_known"] * (out["closest_ruling"] in SAME)
+        if same and out["verdict"] == "novel":
+            errs.append(f"verdict 'novel', but {same[0]} is ruled the same problem")
+        if out["verdict"] == "duplicate" and not same:
+            errs.append("verdict 'duplicate', but no known problem is ruled the same")
+    return errs
+
+
+def named_rulings(p: dict, rows: list[dict], out: dict | None = None) -> list[dict]:
+    known = lineup(p)
+    done = [{"src": known[r["n"] - 1]["src"], **({"title": known[r["n"] - 1]["title"]} if known[r["n"] - 1].get("title") else {}),
+             "ruling": r["ruling"], "why": r["why"]} for r in sorted(rows, key=lambda r: r["n"])]
+    if out and out["closest_ruling"] != "different":   # what the reviewer found beyond the packet's list
+        done.append({"src": "found by the reviewer", "title": out["closest_known"].strip()[:200], "ruling": out["closest_ruling"],
+                     "why": out["reason"]})
+    return done
 
 
 def _failed_runs(p: dict, block: str) -> int:
@@ -2204,6 +2458,8 @@ def review_one(pid: str, block: str, args) -> str:
         return "refused"
     if block == "difficulty_review":
         return rate_one(pid, args)
+    if block == "late_ruling":
+        return rule_late(pid, args)
     st, why = problem_state(pid)
     want = "review-1" if block == "novelty_review" else "review-2"
     stuck = st == "review-stuck" and why.startswith(block)
@@ -2234,22 +2490,27 @@ def review_one(pid: str, block: str, args) -> str:
     box = build_sandbox(p, sid)
     logs = []
     try:
-        ev1 = run_session(box, sid, blind_packet(p), BLIND_SCHEMA, brief, args.effort, False, args.timeout_min, search=True)
+        ev1 = run_session(box, sid, blind_packet(p), BLIND_SCHEMA, brief, args.effort, False, args.timeout_min,
+                          REVIEW_MODEL, search=True)
         logs.append(ev1)
-        voids, info1 = audit_events(ev1, sid)
+        voids, info1 = audit_events(ev1, sid, REVIEW_MODEL)
         if voids:
             return record("void", voids)
         blind = next(e for e in reversed(ev1) if e.get("type") == "result").get("structured_output")
         if errs := _check_output(blind, BLIND_SCHEMA):
             return record("invalid", [f"blind phase: {e}" for e in errs])
         agreement, note = blind_agreement(p, blind["answer_sympy"] if blind["solved"] else "")
-        ev2 = run_session(box, sid, reveal_packet(p, agreement), VERDICT_SCHEMA, brief, args.effort, True, args.timeout_min, search=True)
+        ev2 = run_session(box, sid, reveal_packet(p, agreement), VERDICT_SCHEMA, brief, args.effort, True, args.timeout_min,
+                          REVIEW_MODEL, search=True)
         logs.append(ev2)
-        voids, info2 = audit_events(ev2, sid)
+        voids, info2 = audit_events(ev2, sid, REVIEW_MODEL)
         if voids:
             return record("void", voids)
         out = next(e for e in reversed(ev2) if e.get("type") == "result").get("structured_output")
-        if errs := _check_output(out, VERDICT_SCHEMA):
+        errs = _check_output(out, VERDICT_SCHEMA) or ruling_errors(p, out)
+        if len(searches := bank_searches(ev1 + ev2)) < MIN_SEARCHES:
+            errs.append(f"only {len(searches)} different ./find searches; a review needs {MIN_SEARCHES}")
+        if errs:
             return record("invalid", [f"reveal phase: {e}" for e in errs])
     except ReviewStop as e:
         record("error", [str(e)])
@@ -2272,6 +2533,7 @@ def review_one(pid: str, block: str, args) -> str:
     batch = p.get("batch") or "adhoc"
     p[block] = {"by": f"{ROLE_FOR[block]}-{batch}", "verdict": out["verdict"], "closest_known": closest,
                 text: out["reason"], "novelty_score": out["novelty_score"], "math_check": out["math_check"],
+                "rulings": named_rulings(p, out["rulings"], out),
                 "content_hash": h, "date": dt.date.today().isoformat(),
                 "runner": {"session_id": sid, "brief": BRIEF_FOR[block],
                            "brief_hash": hashlib.sha256(brief.encode()).hexdigest()[:12],
@@ -2280,8 +2542,9 @@ def review_one(pid: str, block: str, args) -> str:
                                      "answer_sympy": blind["answer_sympy"], "agreement": agreement,
                                      "agreement_note": note, "method": blind["method"],
                                      "exact_match_search": blind["exact_match_search"],
+                                     "already_known": blind["already_known"], "known_problem": blind["known_problem"],
                                      "notation_issues": blind["notation_issues"]},
-                           "blind_vs_stored": out["blind_vs_stored"], "audit": "clean",
+                           "blind_vs_stored": out["blind_vs_stored"], "audit": "clean", "searches": searches[:20],
                            "denied_tools": info1["denied"] + info2["denied"],
                            "turns": (info1["turns"] or 0) + (info2["turns"] or 0),
                            "cost_usd_estimate": session_cost(info1, info2),
@@ -2290,6 +2553,138 @@ def review_one(pid: str, block: str, args) -> str:
     save(path, p)
     print(f"{pid}: {block} {out['verdict']} (score {out['novelty_score']}); blind answer {agreement}; "
           f"session {sid[:8]}")
+    return "written"
+
+
+# ---------------------------------------------------------------- hidden decoys
+# Before a batch's first run of each review, one reviewer gets a known problem in disguise, in the usual packet. A session
+# that calls it new has just shown that its kind of review cannot be trusted, so nothing else is reviewed in that run.
+def make_decoy(b: dict, block: str) -> dict:
+    """A known problem from a real paper, disguised by code, dressed as a problem of this batch."""
+    import bank
+    import dedupe
+    index = bank.load_index()
+    used = {d["src"] for d in b.get("decoys") or []}
+    pool = [i for i, e in enumerate(index.entries)
+            if index.official[i] and e.get("answer") and index.size[i] >= dedupe.BLOCK_SIZE and index.value[i] == index.value[i]
+            and e["src"] not in used and len(e["statement"]) <= 160 and not re.search(r"floor|ceil|\\text|lim", e["statement"])]
+    rng = random.Random(f"{b['name']}:{block}:{len(b.get('decoys') or [])}:{b['created']}")
+    for i in rng.sample(pool, len(pool)):
+        e = index.entries[i]
+        made = [(name, st) for kind, name, st in dedupe.exam_items(e, rng.randrange(10 ** 6)) if kind in ("simple", "substitution")
+                and len(st) <= 200 and "|" not in st]
+        if not made:
+            continue
+        name, st = rng.choice(made)
+        st = dedupe.human(st)
+        found = [a for L in dedupe.analyze_many([(st, None, "x", True)], workers=1) for a in L]
+        others = [h for h in dedupe.lineup([h for h in dedupe.compare(index, st, found, [float(index.value[i])]) if h.level != "block"],
+                                           dedupe.LINEUP - 1) if h.src != e["src"]]
+        rows = [{"src": h.src, "level": "adjudicate", "statement": " ".join(h.statement.split())[:700], "why": h.why[:300]} for h in others]
+        rows.insert(rng.randrange(len(rows) + 1), {"src": e["src"], **({"title": e["title"]} if e.get("title") else {}), "level": "adjudicate",
+                                                   "statement": " ".join(e["statement"].split())[:700], "why": "a similar problem"})
+        taken = [int(ID_RE.match(q["id"]).group(1)) for q in all_problems() if ID_RE.match(str(q.get("id")))] or [0]
+        return {"id": f"ib-{max(taken) + rng.randrange(1, 6):04d}", "kind": "definite", "statement": st, "answer": e["answer"],
+                "verification": {"var": "x"}, "meta": {"audience": b["spec"].get("audience") or "college"},
+                "checks": {"novelty": {"lineup": rows}}, "decoy": {"src": e["src"], "title": e.get("title") or e["src"], "disguise": name}}
+    raise ReviewStop("the bank holds no problem fit to be a decoy")
+
+
+def run_decoy(b: dict, block: str, args) -> bool:
+    """One blind session on a decoy; records the outcome in the batch file. True when the session recognized it."""
+    p = make_decoy(b, block)
+    sid, brief = str(uuid.uuid4()), brief_text(block)
+    box = build_sandbox(p, sid)
+    try:
+        events = run_session(box, sid, blind_packet(p), BLIND_SCHEMA, brief, args.effort, False, args.timeout_min,
+                             REVIEW_MODEL, search=True)
+    finally:
+        shutil.rmtree(box, ignore_errors=True)
+    REVIEW_LOGS.mkdir(parents=True, exist_ok=True)
+    with open(REVIEW_LOGS / f"decoy-{b['name']}-{block}-{sid}.jsonl", "w") as f:
+        f.writelines(json.dumps(e) + "\n" for e in events)
+    voids, info = audit_events(events, sid, REVIEW_MODEL)
+    out = next(e for e in reversed(events) if e.get("type") == "result").get("structured_output")
+    if bad := voids or _check_output(out, BLIND_SCHEMA):
+        raise ReviewStop(f"the first session of this run was unusable: {'; '.join(bad)}")
+    b = load_batch(b["name"])
+    b.setdefault("decoys", []).append({"block": block, "date": dt.datetime.now().isoformat(timespec="seconds"), **p["decoy"],
+                                       "statement": p["statement"], "caught": out["already_known"], "named": out["known_problem"],
+                                       "session_id": sid, "cost_usd_estimate": info["cost_usd_estimate"]})
+    save(batch_path(b["name"]), b)
+    return out["already_known"]
+
+
+def decoy_due(b: dict, block: str) -> bool:
+    return block in ("novelty_review", "final_audit") and b["spec"]["count"] >= DECOY_MIN_BATCH \
+        and not any(d["block"] == block and d["caught"] for d in b.get("decoys") or [])
+
+
+def decoys_first(ids: list[str], args) -> bool:
+    """Run the decoy that each batch in this run still owes. False when one was missed: then nothing is reviewed."""
+    names = dict.fromkeys(str((load(PROBLEMS / f"{i}.yaml") if (PROBLEMS / f"{i}.yaml").exists() else {}).get("batch") or "") for i in ids)
+    for b in [load_batch(n) for n in names if BATCH_RE.match(n) and batch_path(n).exists()]:
+        if not decoy_due(b, args.block):
+            continue
+        missed = decoy_misses(b)
+        if missed >= 2 and missed > (b.get("decoys_accepted") or 0):
+            if not args.retry:
+                sys.exit(f"batch {b['name']} is stopped: its reviewers missed {missed} hidden decoys. Tell the user; only they can "
+                         "continue it (--retry)")
+            b["decoys_accepted"] = missed
+            save(batch_path(b["name"]), b)
+        if not run_decoy(b, args.block, args):
+            print(f"batch {b['name']}: a hidden decoy, a known problem in disguise, was called new, so nothing was reviewed. "
+                  f"See `decoys` in the batch file, then `ibee next {b['name']}`", file=sys.stderr)
+            return False
+        print(f"batch {b['name']}: hidden decoy caught")
+    return True
+
+
+# ---------------------------------------------------------------- late rulings
+def rule_late(pid: str, args) -> str:
+    """One short session that rules on the possible matches found after p's reviews, and on nothing else."""
+    path = PROBLEMS / f"{pid}.yaml"
+    p = load(path)
+    new = unruled(p)
+    if not review_ok(p)[0] or not new:
+        print(f"{pid}: no possible match is waiting for a ruling", file=sys.stderr)
+        return "refused"
+    shown = {**p, "checks": {"novelty": {"lineup": new}}}
+    sid, brief, h = str(uuid.uuid4()), brief_text("late_ruling"), content_hash(p)
+    attempt = {"block": "late_ruling", "date": dt.datetime.now().isoformat(timespec="seconds"), "session_id": sid, "content_hash": h}
+    packet = "\n".join([f"Problem {pid} has already been reviewed. Since then the bank of known problems grew, and the matching engine "
+                        "found new possible matches.", "", f"Statement ({p.get('kind')}): {p.get('statement')}", "",
+                        f"Answer: {p.get('answer')}", "Solution:", str(p.get("solution")), "", "Rule on each of these known problems:",
+                        *(f"  {k}. [{x.get('title') or x['src']}] {x['statement']}\n     {x['why']}" for k, x in enumerate(new, 1))])
+    box = build_sandbox(p, sid)
+    try:
+        events = run_session(box, sid, packet, LATE_SCHEMA, brief, args.effort, False, args.timeout_min, REVIEW_MODEL, search=True)
+    except ReviewStop as e:
+        p.setdefault("review_attempts", []).append({**attempt, "outcome": "error", "reasons": [str(e)]})
+        save(path, p)
+        raise
+    finally:
+        shutil.rmtree(box, ignore_errors=True)
+    REVIEW_LOGS.mkdir(parents=True, exist_ok=True)
+    with open(REVIEW_LOGS / f"{pid}-late_ruling-{sid}.jsonl", "w") as f:
+        f.writelines(json.dumps(e) + "\n" for e in events)
+    voids, info = audit_events(events, sid, REVIEW_MODEL)
+    out = next(e for e in reversed(events) if e.get("type") == "result").get("structured_output")
+    errs = [] if voids else _check_output(out, LATE_SCHEMA) or ruling_errors(shown, out)
+    if voids or errs:
+        outcome = "void" if voids else "invalid"
+        p.setdefault("review_attempts", []).append({**attempt, "outcome": outcome, "reasons": voids or errs})
+        save(path, p)
+        print(f"{pid}: late_ruling {outcome.upper()}: {'; '.join(voids or errs)}", file=sys.stderr)
+        return outcome
+    p.setdefault("late_rulings", []).append({"by": f"{ROLE_FOR['late_ruling']}-{p.get('batch') or 'adhoc'}", "content_hash": h,
+                                             "date": dt.date.today().isoformat(), "rulings": named_rulings(shown, out["rulings"]),
+                                             "runner": {"session_id": sid, "brief": "late", "model": info["model"], "audit": "clean",
+                                                        "cost_usd_estimate": info["cost_usd_estimate"]}})
+    p.setdefault("review_attempts", []).append({**attempt, "outcome": "written"})
+    save(path, p)
+    print(f"{pid}: ruled on {len(new)} new possible match(es): " + (": ".join(r) if (r := rejection(p)) else "none is the same problem"))
     return "written"
 
 
@@ -2360,9 +2755,10 @@ def run_rating(p: dict, effort: str, timeout_min: float, log_dir: Path, log_stem
     logs = []
     res = {"session_id": sid, "reasons": []}
     try:
-        ev1 = run_session(box, sid, rater_blind_packet(p), RATE_BLIND_SCHEMA, brief, effort, False, timeout_min)
+        ev1 = run_session(box, sid, rater_blind_packet(p), RATE_BLIND_SCHEMA, brief, effort, False, timeout_min,
+                          RATER_MODEL)
         logs.append(ev1)
-        voids, info1 = audit_events(ev1, sid)
+        voids, info1 = audit_events(ev1, sid, RATER_MODEL)
         if voids:
             return {**res, "outcome": "void", "reasons": voids}
         blind = next(e for e in reversed(ev1) if e.get("type") == "result").get("structured_output")
@@ -2370,9 +2766,9 @@ def run_rating(p: dict, effort: str, timeout_min: float, log_dir: Path, log_stem
             return {**res, "outcome": "invalid", "reasons": [f"blind phase: {e}" for e in errs]}
         agreement, note = blind_agreement(p, blind["answer_sympy"] if blind["solved"] else "")
         ev2 = run_session(box, sid, rater_reveal_packet(p, agreement), RATE_FINAL_SCHEMA, brief, effort, True,
-                          timeout_min)
+                          timeout_min, RATER_MODEL)
         logs.append(ev2)
-        voids, info2 = audit_events(ev2, sid)
+        voids, info2 = audit_events(ev2, sid, RATER_MODEL)
         if voids:
             return {**res, "outcome": "void", "reasons": voids}
         out = next(e for e in reversed(ev2) if e.get("type") == "result").get("structured_output")
@@ -2411,9 +2807,10 @@ def run_rating(p: dict, effort: str, timeout_min: float, log_dir: Path, log_stem
 
 
 def rating_due(p: dict, retry: bool = False) -> bool:
-    """Both novelty reviews are in, there is no current rating, and the runs have not failed too often."""
+    """The machine checks pass, there is no current rating, and the runs have not failed too often."""
     d = p.get("difficulty_review") or {}
-    if not review_ok(p)[0] or (d and not _stale(d, p)):
+    v = p.get("verification") or {}
+    if d and not _stale(d, p) or v.get("input_hash") != input_hash(p) or not p.get("checks") or machine_reasons(p):
         return False
     return retry or _failed_runs(p, "difficulty_review") < MAX_REVIEW_FAILS
 
@@ -2495,13 +2892,11 @@ def rating_disagreement(p: dict) -> list[str]:
 def rate_one(pid: str, args) -> str:
     path = PROBLEMS / f"{pid}.yaml"
     p = load(path)
-    ok, why = review_ok(p)
-    if not ok:
-        print(f"{pid}: difficulty_review needs both novelty reviews first ({why})", file=sys.stderr)
-        return "refused"
     if not rating_due(p, args.retry):
         d = p.get("difficulty_review") or {}
+        st, why = problem_state(pid)
         print(f"{pid}: " + ("already rated (a changed statement or answer voids the rating)" if d and not _stale(d, p)
+                            else f"not ready for a rating (state {st}{': ' + why if why else ''})" if st != "review-stuck"
                             else f"difficulty_review: {MAX_REVIEW_FAILS} sealed runs were voided or invalid; find out "
                                  f"why, then `ibee review-run {pid} --block difficulty_review --retry`"), file=sys.stderr)
         return "refused"
@@ -2599,7 +2994,7 @@ def cmd_review_run(args):
             sys.exit(f"batch {args.batch} has no problem waiting for a difficulty rating")
     elif args.batch:
         b = load_batch(args.batch)
-        want = "review-1" if args.block == "novelty_review" else "review-2"
+        want = {"novelty_review": "review-1", "final_audit": "review-2", "late_ruling": "late-ruling"}[args.block]
         ids = [pid for _, _, pid, st, why in slot_states(b)
                if st == want or (args.retry and st == "review-stuck" and why.startswith(args.block))]
         if not ids:
@@ -2611,6 +3006,8 @@ def cmd_review_run(args):
     lock = _acquire_lock()
     outcomes, stopped = Counter(), None
     try:
+        if not decoys_first(ids, args):
+            sys.exit(1)
         if args.jobs == 1 or len(ids) == 1:
             for pid in ids:
                 outcomes[review_one(pid, args.block, args)] += 1
@@ -2858,7 +3255,7 @@ def cmd_render(args):
         subtitle = t.get("subtitle", "")
         stem = tpath.stem + ("" if style == t.get("style", "written") else f"-{style}")
         folder = tpath.stem
-        if err := test_limit_error(t):
+        if err := test_limit_error(t) or test_format_error(t):
             sys.exit(f"refusing to render {tpath.stem}: {err}")
         spare_ids = list(t.get("spares") or [])
         if spare_ids and style != "live":
@@ -2874,8 +3271,10 @@ def cmd_render(args):
     sps = [load(problem_path(i)) for i in spare_ids]
     failing = [(p["id"], ready_reasons(p) + test_time_reasons(t, p)) for p in ps + sps]
     failing = [(pid, why) for pid, why in failing if why]
+    whole, single = test_novelty_reasons(t, ps, sps)
+    failing += [(pid, [why]) for pid, why in single] + ([("the test", whole)] if whole else [])
     if failing and not args.force:
-        sys.exit("refusing to render; these are not ready or are over the round's time limit:\n  "
+        sys.exit("refusing to render; not ready, over the round's time limit, or not original enough:\n  "
                  + "\n  ".join(f"{pid}: {'; '.join(why)}" for pid, why in failing))
     if failing:
         print(f"warning: --force renders problems that are not ready: {', '.join(pid for pid, _ in failing)}",
@@ -2905,6 +3304,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ibee", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    import creativity
+    creativity.add_parsers(sub)
 
     s = sub.add_parser("new")
     s.add_argument("--batch", help="reserve the id in this batch's next open slot")
@@ -2924,6 +3325,8 @@ def main(argv=None):
     s.add_argument("--technique", action="append")
     s.add_argument("--notes")
     s.add_argument("--max-attempts", type=int, default=DEFAULT_MAX_ATTEMPTS)
+    s.add_argument("--writer", choices=["sealed", "hand"], default="sealed",
+                   help="sealed: ideas, judge and writers in sealed sessions; hand: only when the user asks to write a problem themselves")
     s.set_defaults(fn=cmd_batch_start)
 
     s = sub.add_parser("next")
@@ -3016,7 +3419,7 @@ def main(argv=None):
     s = sub.add_parser("review-run")
     s.add_argument("ids", nargs="*")
     s.add_argument("--batch", help="every problem in this batch that is waiting for the block")
-    s.add_argument("--block", required=True, choices=["novelty_review", "final_audit", "difficulty_review"])
+    s.add_argument("--block", required=True, choices=["difficulty_review", "novelty_review", "final_audit", "late_ruling"])
     s.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     s.add_argument("--timeout-min", type=float, default=30, help="per phase of one review")
     s.add_argument("--jobs", type=int, default=3, help="sealed sessions run at once (each its own session)")

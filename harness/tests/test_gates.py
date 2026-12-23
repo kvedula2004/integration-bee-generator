@@ -19,11 +19,10 @@ from support import FIXTURE, SPEC, CliCase
 class GateTest(CliCase):
     def verified_fixture(self):
         self.write(dict(FIXTURE))
+        self.ibee("verify", "ib-0001", ok=False)  # nothing is reviewed or rated yet
+        self.assertEqual(self.read()["status"], "draft")
         self.review("novelty_review")
         self.review("final_audit")
-        self.ibee("verify", "ib-0001", ok=False)  # the rating is still missing
-        self.assertEqual(self.read()["status"], "draft")
-        self.rate()
         self.ibee("verify", "ib-0001")
         self.assertEqual(self.read()["status"], "verified")
 
@@ -90,7 +89,7 @@ class GateTest(CliCase):
     def test_render_and_test_stats_need_ready_problems(self):
         self.write(dict(FIXTURE))
         (self.db / "tests" / "t.yaml").write_text(yaml.safe_dump(
-            {"title": "T", "style": "written", "problems": ["ib-0001"]}))
+            {"title": "T", "style": "written", "format": "practice", "problems": ["ib-0001"]}))
         r = self.ibee("render", "t", "--tex-only", ok=False)
         self.assertIn("status is 'draft'", r.stderr)
         r = self.ibee("test-stats", "t")
@@ -120,6 +119,7 @@ class GateTest(CliCase):
         self.assertIn("ib-0002: created after", r.stdout)
         p = self.read()
         self.assertTrue(p["novelty_review"]["legacy"] and p["final_audit"]["legacy"])
+        self.ibee("verify", "ib-0001", ok=False)
         self.rate()  # legacy reviews still need a rating
         self.ibee("verify", "ib-0001")
         self.assertEqual(self.read()["status"], "verified")
@@ -160,7 +160,7 @@ class SolutionFormatTest(CliCase):
         self.assertIn("reserved ib-0001", self.ibee("new", "--batch", "sw").stdout)
         self.write(dict(FIXTURE, batch="sw"))
         self.ibee("verify", "ib-0001", ok=False)
-        self.assertIn("next: review-1", self.ibee("next", "sw").stdout)  # a warning is not a fix
+        self.assertIn("next: rate", self.ibee("next", "sw").stdout)  # a warning is not a fix
         self.write(dict(FIXTURE, solution=READABLE))
         r = self.ibee("lint", "ib-0001")
         self.assertNotIn("warn:", r.stdout)

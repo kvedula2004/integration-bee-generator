@@ -1,0 +1,2 @@
+## Your role: a late ruling
+This problem already passed both reviews. Since then the bank of known problems grew, and you get only the new possible matches. There is one phase: rule on each numbered known problem by the scale above, with the stored solution in front of you. Work out how each known problem is solved before you rule on it, and run `./find` where a connection is unclear. You give no verdict and no score.
