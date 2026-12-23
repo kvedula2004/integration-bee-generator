@@ -41,7 +41,7 @@ from sympy.codegen.cfunctions import log1p
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import texmath  # noqa: E402
 
-ENGINE = 6            # raise it when an analysis changes, so cached ones are computed again
+ENGINE = 7            # raise it when an analysis changes, so cached ones are computed again
 X = sp.Symbol("x", real=True)
 
 BLOCK_TEXT = 0.94     # same statement (digits included), when the known problem's formula could not be read
@@ -163,11 +163,18 @@ def cross_ratios(z: np.ndarray) -> np.ndarray:
 PLAIN = cross_ratios(LEVELS)   # what a constant integrand gives
 
 
+def one_to_one(z: np.ndarray) -> bool:
+    """Do the points keep their order, up to one jump through infinity (tan x across a pole)? A map that folds the range is no
+    substitution, and x^2 folds every even hump into the same row of ones."""
+    up = np.diff(z, append=z[0]) > 0
+    return min(up.sum(), (~up).sum()) == 1
+
+
 def fingerprint_rows(points: np.ndarray) -> dict[str, np.ndarray]:
     out = {}
     for name, h in LIB.items():
         z = h(points)
-        if np.isfinite(z).all() and np.ptp(z) > 1e-7 * np.abs(z).max():
+        if np.isfinite(z).all() and np.ptp(z) > 1e-7 * np.abs(z).max() and one_to_one(z):
             r = cross_ratios(z)
             if np.isfinite(r).all():
                 out[name] = r
@@ -341,7 +348,11 @@ def slow_area(f, a, b):
 
 def variants(q: texmath.Integral) -> list[tuple[str, texmath.Integral]]:
     """The integral itself when it has no parameters, and small cases of a general n or of a year-sized number."""
-    exprs = [q.f] + [b for b in (q.lower, q.upper) if b is not None]
+    f = q.f
+    scale, rest = f.as_independent(X, as_Add=False)
+    if scale.is_number and abs(scale) > 10 ** 6 and rest.has(X):   # (2 sin x)^2027 carries a factor of 610 digits: no pattern in it
+        f = rest
+    exprs = [f] + [b for b in (q.lower, q.upper) if b is not None]
     big = sorted({int(n) for e in exprs for n in e.atoms(sp.Integer) if abs(int(n)) >= 50})
     params = sorted(q.params, key=str)
 
@@ -357,7 +368,7 @@ def variants(q: texmath.Integral) -> list[tuple[str, texmath.Integral]]:
                 if vals[0] == sp.Rational(1, 2):
                     continue
                 shift = min(abs(n) for n in big) - vals[0]
-                sub |= {sp.Integer(n): sp.Integer(int(math.copysign(abs(n) - shift, n))) for n in big}
+                sub |= {sp.Integer(n): sp.Integer((abs(n) - shift) * (1 if n > 0 else -1)) for n in big}
             out.append((f"small case {vals[0]}", put(sub)))
     return out
 
@@ -454,8 +465,8 @@ def folded(f, a: float, b: float):
 
 def _rows(points: np.ndarray, label: str) -> list[tuple]:
     rows = {k: r for k, r in fingerprint_rows(points).items() if not close(r, PLAIN)}   # a plain row says "constant"
-    if not rows:
-        return []
+    if not rows or len(rows) > 3 and all(close(r, next(iter(rows.values()))) for r in rows.values()):
+        return []       # an area squeezed into a spike looks the same through every substitution: it says nothing about the function
     small = lambda d: {k: x.astype(np.float32) for k, x in d.items()}  # noqa: E731
     return [(label, small(rows), small({k: r for k, r in fingerprint_rows(points[::-1]).items() if k in rows}))]
 
