@@ -756,12 +756,15 @@ class Index:
         return "as printed" in pair or (not a["definite"] or not self.definite[i]) and not any("folded" in z for z in pair)
 
     def by_integrand(self, a: dict) -> set[int]:
-        out: set[int] = set()
+        """Entries whose integrand is a multiple of ours. Two ranges of x are sampled, and every range that both
+        functions can be evaluated on must agree: x^55 swamps any other term above 1, and min(x, 3) is x below 3."""
+        agree, differ = set(), set()
         for k in (0, 1):
             if a["samples"][k] is not None:
                 near = np.all(np.abs(self.samples[k] - a["samples"][k]) < 1e-9, axis=1)
-                out |= {self.sample_owner[k][j] for j in np.nonzero(near)[0]}
-        return out
+                for j, same in enumerate(near):
+                    (agree if same else differ).add(self.sample_owner[k][j])
+        return agree - differ
 
     def by_value(self, values: list[float]) -> dict[int, str]:
         out = {}
@@ -819,12 +822,17 @@ def compare(index: Index, statement: str, analyses: list[dict], values: list[flo
         else:
             add(i, "near", "text", f"wording {masked:.2f}", masked - 0.5)
     for a in analyses:
-        big = a["size"] >= BLOCK_SIZE
-        for i in index.by_integrand(a):
-            add(i, "block" if big else "adjudicate", "integrand", "the same integrand up to a constant factor", 3, "integrand")
+        # A long integrand that collapses to sin^2 x is not the drill "integrate sin^2 x": most problems end in a drill. Being
+        # the same function is proof only when that function is nobody's drill and the known problem is itself substantial.
+        same = index.by_integrand(a)
+        telling = a["size"] >= BLOCK_SIZE and min((index.size[i] for i in same), default=0) >= KERNEL_SIZE \
+            and len({index.group[i] for i in same}) <= COMMON_KERNEL
+        for i in same:
+            add(i, "block" if telling and index.size[i] >= BLOCK_SIZE else "adjudicate", "integrand",
+                "the same integrand up to a constant factor", 3, "integrand")
         for i, (kind, n, shape) in index.by_structure(a).items():
-            if kind == "fine":
-                add(i, "block" if n >= BLOCK_SIZE else "adjudicate", "structure", "the same formula with other numbers", 2, shape)
+            if kind == "fine":     # the outline of a series hides what its terms depend on, so it proves nothing by itself
+                add(i, "block" if n >= BLOCK_SIZE and "Sum(" not in shape else "adjudicate", "structure", "the same formula with other numbers", 2, shape)
             else:
                 add(i, "adjudicate", "structure", "the same shape with other numbers and powers", 1.5, shape)
         with np.errstate(all="ignore"):
@@ -843,9 +851,9 @@ def compare(index: Index, statement: str, analyses: list[dict], values: list[flo
             weak = (1.9 + 0.1 * min(agree, 4), "small cases") if pattern else (1.4 + 0.1 * min(agree - 1, 4), None, True)
             add(i, "block" if family in proof and whole and a["size"] >= KERNEL_SIZE else "adjudicate", "fingerprint",
                 f"equal after a substitution: {why}", *((2.8, family) if whole else weak))
-    same = {i: w for i, w in index.by_value(values).items() if not skip(index.entries[i]["src"])}
-    if len(same) <= COMMON_VALUE:
-        for i, why in same.items():
+    equal = {i: w for i, w in index.by_value(values).items() if not skip(index.entries[i]["src"])}
+    if len(equal) <= COMMON_VALUE:
+        for i, why in equal.items():
             add(i, "adjudicate", "value", f"the same {why}", 2.1)   # few integrals share an exact value, and no disguise changes it
     return sorted((h for h in hits.values() if not skip(h.src)), key=lambda h: ({"block": 0, "adjudicate": 1, "near": 2}[h.level], -h.score))
 

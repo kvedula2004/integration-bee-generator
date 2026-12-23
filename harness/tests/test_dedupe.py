@@ -166,6 +166,38 @@ class Reading(unittest.TestCase):
 
 
 
+
+class SameFunctionIsNotSameProblem(unittest.TestCase):
+    """Found in the first live run: new problems were blocked by the drill they end in."""
+
+    def level(self, known: list[str], new: str) -> list[str]:
+        ix = dedupe.Index([{"src": str(k), "statement": s} for k, s in enumerate(known)], [dedupe.analyze(s) for s in known])
+        found = dedupe.analyze(new)
+        return [h.level for h in sorted(dedupe.compare(ix, new, found, []), key=lambda h: h.src)]
+
+    def test_a_problem_that_ends_in_a_drill_is_not_the_drill(self):
+        new = r"\int \left(\sin 3x\cos x-\cos 3x\sin x\right)\left(\cos^2 5x+\sin^2 5x\right)dx"
+        self.assertEqual(self.level([r"\int \sin 2x\,dx"], new), ["adjudicate"])
+
+    def test_nor_is_another_long_way_to_the_same_drill(self):
+        new = r"\int \left(\sin 3x\cos x-\cos 3x\sin x\right)\left(\cos^2 5x+\sin^2 5x\right)dx"
+        other = r"\int \frac{2\tan x}{1+\tan^2 x}\cdot\frac{1+\cos^2 7x+\sin^2 7x}{2}\,dx"
+        self.assertNotIn("block", self.level([r"\int \sin 2x\,dx", other], new))
+
+    def test_functions_must_agree_on_every_range(self):
+        """Above 1 the 60th power hides everything else."""
+        self.assertNotIn("block", self.level([r"\int \left(x^{60}+\frac{3}{(x^2+2)(x+5)}\right)dx"],
+                                             r"\int \left(x^{60}-\frac{7\cos x}{(x^3+4)}\right)dx"))
+
+    def test_the_outline_of_a_series_proves_nothing(self):
+        self.assertNotIn("block", self.level([r"\int_0^1 \sum_{n=0}^{\infty}\left(\frac{x^n}{(2n)!}+\frac{x^{2n}}{n!}\right)dx"],
+                                             r"\int_0^1 \sum_{n=0}^{\infty}\left(\frac{x^{3n}}{(n+1)!}+\frac{x^{n^2}}{(n+4)!}\right)dx"))
+
+    def test_a_substantial_function_in_other_clothes_is_still_blocked(self):
+        self.assertEqual(self.level([r"\int \frac{\ln(1+x)\,\arctan x}{(1+x)\sqrt{x+3}}\,dx"],
+                                    r"\int \frac{(1-x)\ln(1+x)\arctan x}{(1-x^2)\sqrt{x+3}}\,dx"), ["block"])
+
+
 class Numbers(unittest.TestCase):
     def one(self, tex):
         return dedupe.analyze_integral(texmath.parse_integral(tex), True)
