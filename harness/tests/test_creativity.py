@@ -124,6 +124,20 @@ class PipelineTest(CreativityCase):
             self.assertIn(reason, text)
         self.assertEqual(self.plan()["phase"], "ideate")
 
+    def test_recheck_applies_the_same_rules_to_every_unjudged_idea(self):
+        self.start()
+        self.ibee("ideate", "--batch", "b")
+        path = self.db / "ideas" / "b.yaml"
+        d = self.ideas()
+        d["ideas"][0] |= {"status": "dropped", "dropped": ["novelty block: an engine fault"]}
+        d["ideas"][1] |= {"answer_sympy": "7"}
+        path.write_text(yaml.safe_dump(d))
+        out = self.ibee("recheck", "--batch", "b").stdout
+        self.assertIn("idea-001: dropped -> candidate", out)
+        self.assertIn("idea-002: candidate -> dropped: answer check", out)
+        self.assertEqual(self.status(), ["candidate", "dropped", "candidate", "candidate"])
+        self.assertNotIn("dropped", self.ideas()["ideas"][0])
+
     def test_two_inventors_with_the_same_idea_count_once(self):
         self.give(odd_ones()[:1])
         self.start(2)

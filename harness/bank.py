@@ -816,7 +816,7 @@ def cmd_build(args) -> None:
 
 # ---------------------------------------------------------------- the recall exam
 REQUIRED = {"verbatim": 1.0, "numbers": 0.98, "simple": 0.98, "substitution": 0.95}   # share of disguised copies caught
-MAX_FALSE_BLOCK = 0.10   # share of real, distinct problems that the substitution signal alone may block
+MAX_FALSE_BLOCK = 0.10   # share of real, distinct problems that may be blocked although neither wording nor formula agrees
 _exam_index = None       # shared with the forked workers of the exam
 
 
@@ -833,7 +833,7 @@ def _exam_compare(args) -> list:
 
 
 def false_blocks(index, n: int, rng, pool) -> tuple[int, list[dict]]:
-    """Real problems that would be blocked by a different real problem although no text, integrand or structure agrees.
+    """Real problems that would be blocked by a different real problem although neither wording nor formula agrees.
     Some of these are true disguises, so the share is an upper bound; the list is for a person to look at."""
     import dedupe
     known = [i for i, e in enumerate(index.entries) if e["tier"] in ("bee", "calibration") and index.size[i]]
@@ -845,7 +845,8 @@ def false_blocks(index, n: int, rng, pool) -> tuple[int, list[dict]]:
     for i, hits in zip(chosen, pool.map(_exam_compare, jobs, chunksize=8)):
         e = index.entries[i]
         blocks = [h for h in hits if h.level == "block" and h.src not in (e["src"], *e.get("also", []))]
-        if blocks and all(h.signal == "fingerprint" and h.group != index.group[i] for h in blocks):
+        if blocks and all(h.signal in ("fingerprint", "integrand") and h.group != index.group[i]
+                          and "the same formula" not in h.why and "statement" not in h.why for h in blocks):
             out.append({"src": e["src"], "statement": e["statement"], "blocked_by": blocks[0].src,
                         "known": blocks[0].statement, "why": blocks[0].why})
     return len(chosen), out
@@ -904,8 +905,8 @@ def cmd_exam(args) -> None:
         print(f"{kind:14} {ok / n:6.1%} caught (required {REQUIRED[kind]:.0%}) {'ok' if fine else 'BELOW THE REQUIREMENT'}")
     fine = len(wrong) <= MAX_FALSE_BLOCK * distinct
     good &= fine
-    print(f"{'false blocks':14} at most {len(wrong)} of {distinct} real problems ({len(wrong) / max(1, distinct):.1%}) blocked by the "
-          f"substitution signal alone (allowed {MAX_FALSE_BLOCK:.0%}) {'ok' if fine else 'ABOVE THE LIMIT'}")
+    print(f"{'false blocks':14} at most {len(wrong)} of {distinct} real problems ({len(wrong) / max(1, distinct):.1%}) blocked although "
+          f"neither wording nor formula agrees (allowed {MAX_FALSE_BLOCK:.0%}) {'ok' if fine else 'ABOVE THE LIMIT'}")
     INDEX.mkdir(parents=True, exist_ok=True)
     (INDEX / "exam-false-blocks.json").write_text(json.dumps(wrong, indent=1, ensure_ascii=False))
     (INDEX / "exam-missed.json").write_text(json.dumps(missed, indent=1, ensure_ascii=False))

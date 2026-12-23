@@ -418,6 +418,28 @@ def cmd_ideate(args) -> None:
               f"(about ${cost:.2f} at list price); next: `ibee next {args.batch}`")
 
 
+def cmd_recheck(args) -> None:
+    """Check every idea that has not been judged again, in order and by the same rules: for use after the engine or the bank changed."""
+    b, d = ibee.load_batch(args.batch), load_ideas(args.batch)
+    lock = ibee._acquire_lock()
+    try:
+        pool, before = ibee.comparison_pool({}), {i["id"]: i["status"] for i in d["ideas"]}
+        for i in d["ideas"]:
+            if i["status"] not in ("candidate", "dropped"):
+                continue
+            why, report = check_idea(i, b, pool + [as_problem(j, b) for j in d["ideas"] if j is not i and (
+                j["status"] not in ("candidate", "dropped") or j["status"] == "candidate" and j["id"] < i["id"])])
+            i.pop("dropped", None)
+            i |= {"status": "dropped" if why else "candidate", **({"dropped": why} if why else {}),
+                  "lineup": [{k: h[k] for k in ("src", "title", "statement", "why") if k in h} for h in report.get("lineup", [])[:4]]}
+            if i["status"] != before[i["id"]]:
+                print(f"{i['id']}: {before[i['id']]} -> {i['status']}" + (f": {'; '.join(why)[:160]}" if why else ""), flush=True)
+        save_ideas(d)
+    finally:
+        lock.unlink(missing_ok=True)
+    print(f"-- {len(with_status(d, 'candidate'))} idea(s) pass, {len(with_status(d, 'dropped'))} dropped; next: `ibee next {args.batch}`")
+
+
 # ---------------------------------------------------------------- taste
 def load_taste() -> dict | None:
     return yaml.safe_load(TASTE.read_text()) if TASTE.exists() else None
@@ -704,6 +726,9 @@ def add_parsers(sub) -> None:
         if name == "ideate":
             s.add_argument("--more", action="store_true", help="one more round after the limit, when the user asks for it")
         s.set_defaults(fn=fn)
+    s = sub.add_parser("recheck", help="check a batch's unjudged ideas again, after the engine or the bank changed")
+    s.add_argument("--batch", required=True)
+    s.set_defaults(fn=cmd_recheck)
     s = sub.add_parser("taste", help="the user's picks between public integrals", parents=[session])
     s.add_argument("action", choices=["make", "record", "test", "accept", "status"])
     s.add_argument("--picks", help="one letter per pair: A, B, or S for no preference")
