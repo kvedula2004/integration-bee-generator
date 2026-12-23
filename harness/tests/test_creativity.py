@@ -227,6 +227,14 @@ class TasteTest(CreativityCase):
         self.assertIn("already tested", self.ibee("taste", "test", ok=False).stderr)
         prompt = self.calls()[-1]["prompt"]
         self.assertEqual(prompt.count("more creative: "), 5)
+        self.taste(likes=["A one-line kill."])
+        self.assertIn("A one-line kill.", self.show_taste())
+
+    def show_taste(self) -> str:
+        import creativity
+        from unittest import mock
+        with mock.patch.object(creativity, "TASTE", self.bank / "taste.yaml"):
+            return "\n".join(creativity.taste_lines())
 
 
 if __name__ == "__main__":

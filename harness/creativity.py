@@ -427,9 +427,11 @@ def taste_lines() -> list[str]:
     """The user's example picks, for the judge."""
     t = load_taste()
     shown = [p for p in (t or {}).get("pairs", [])[:TASTE_EXAMPLES] if p.get("pick") in ("A", "B")]
+    likes = [f"  - {x}" for x in (t or {}).get("likes") or []]
+    likes = ["", "What the person who runs these tests calls creative, in their own words:", *likes] if likes else []
     if not shown:
-        return []
-    out = ["", "How the person who runs these tests judges creativity. For each pair of public integrals, the one they found more creative:"]
+        return likes
+    out = [*likes, "", "How the person who runs these tests judges creativity. For each pair of public integrals, the one they found more creative:"]
     for p in shown:
         out += [f"  more creative: {p[p['pick']]['statement']}", f"  less creative: {p['B' if p['pick'] == 'A' else 'A']['statement']}"
                 + (f"\n  their reason: {p['why']}" if p.get("why") else "")]
@@ -464,21 +466,28 @@ def cmd_taste(args) -> None:
     if args.action == "make":
         if t and any(p.get("pick") for p in t["pairs"]) and not args.again:
             sys.exit("the user already judged pairs; --again starts over")
-        rng = random.Random(args.seed)
-        pool: dict[str, list] = {}
+        import dedupe
+        rng, pool, seen = random.Random(args.seed), [], set()
         for e in bank.all_entries():
-            short = 25 <= len(e["statement"]) <= 130 and e["statement"].lstrip().startswith("\\int") and "text" not in e["statement"]
-            if e["tier"] in ("bee", "calibration") and short and "/second" not in e["src"]:
-                kind = "hard" if e["tier"] == "calibration" or re.search(r"-(sf|f|qf|r3)", e["src"]) else "easy"
-                pool.setdefault(kind, []).append({"src": e["src"], "title": e.get("title") or e["src"], "statement": e["statement"],
-                                                  "answer": e.get("answer")})
-        n = TASTE_EXAMPLES + 10
-        pairs = []
-        for k in range(n):      # both of a pair come from similar rounds, so difficulty does not decide it
-            a, c = rng.sample(pool["hard" if k % 3 and len(pool.get("hard", [])) > 40 else "easy"], 2)
-            pairs.append({"A": a, "B": c, "pick": None})
+            st = e["statement"].strip()
+            if e["tier"] in ("bee", "calibration") and 25 <= len(st) <= 110 and st.startswith("\\int") and "text" not in st \
+                    and "/second" not in e["src"] and (key := dedupe.plain_text(st)) not in seen:
+                seen.add(key)
+                size = max((dedupe.size(dedupe.structures(q.f)[0]) for q in dedupe.read_integrals(st)), default=0)
+                if size >= dedupe.BLOCK_SIZE:       # no one-line drills
+                    pool.append((size, {"src": e["src"], "title": e.get("title") or e["src"], "statement": st, "answer": e.get("answer")}))
+        rng.shuffle(pool)
+        pairs, used = [], set()
+        for k, (size, x) in enumerate(pool):        # both of a pair are about equally big, so size does not decide it
+            mate = next((j for j in range(k + 1, len(pool)) if j not in used and abs(pool[j][0] - size) <= 1), None)
+            if k in used or mate is None:
+                continue
+            used |= {k, mate}
+            pairs.append({"A": x, "B": pool[mate][1], "pick": None})
+            if len(pairs) == TASTE_EXAMPLES + 10:
+                break
         TASTE.parent.mkdir(parents=True, exist_ok=True)
-        ibee.save(TASTE, {"made": dt.date.today().isoformat(), "pairs": pairs})
+        ibee.save(TASTE, {"made": dt.date.today().isoformat(), "pairs": pairs, **({"likes": t["likes"]} if t and t.get("likes") else {})})
         for k, p in enumerate(pairs, 1):
             print(f"{k}. A: {p['A']['statement']}\n   B: {p['B']['statement']}")
         return
