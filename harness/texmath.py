@@ -285,6 +285,13 @@ class Parser:
         t = self.take()
         name = t[1:]
         if name == "frac":
+            ahead = [self.peek(k) for k in range(8)]
+            if ahead[:5] == ["{", "d", "}", "{", "d"] and ahead[6] == "}":      # \frac{d}{dx}[...]
+                if ahead[5].lstrip("\\") != self.var or ahead[7] not in ("(", "[", "{"):
+                    raise TexError("a derivative")
+                for _ in range(7):
+                    self.take()
+                return sp.diff(self.factor(stop), sp.Symbol("x", real=True))
             n = self.script_or_group()
             return n / self.script_or_group()
         if name in ("binom", "dbinom", "tbinom"):

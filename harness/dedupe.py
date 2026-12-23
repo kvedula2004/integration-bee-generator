@@ -36,21 +36,25 @@ from pathlib import Path
 
 import numpy as np
 import sympy as sp
+from sympy.codegen.cfunctions import log1p
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import texmath  # noqa: E402
 
-ENGINE = 3            # raise it when an analysis changes, so cached ones are computed again
+ENGINE = 5            # raise it when an analysis changes, so cached ones are computed again
 X = sp.Symbol("x", real=True)
 
 BLOCK_TEXT = 0.94     # same statement (digits included), when the known problem's formula could not be read
 NEAR_TEXT = 0.82      # similar statement: a reviewer looks
 BLOCK_SIZE = 7        # a structure or fingerprint match on a formula at least this large is the same problem
+KERNEL_SIZE = 5          # smaller formulas are standard kernels: many unrelated problems reduce to them
+COMMON_KERNEL = 8        # and so is anything that more known problems than this reduce to
 FP_TOL = 2e-5
 VALUE_TOL = 2e-10
 COMMON_VALUE = 12     # a value more known integrals than this share says nothing
 OFFICIAL = ("bee", "calibration", "contest", "guide")   # real papers come first in a line-up
 LINEUP = 10           # known problems shown to each reviewer
+FAMILY = 3               # of the known problems that all equal the new one by the same signal, how many a line-up shows
 
 
 # ---------------------------------------------------------------- numbers under the curve
@@ -262,9 +266,33 @@ def structures(f, deep: bool = False) -> list[str]:
 SAMPLES = (np.array([0.13, 0.29, 0.41, 0.58, 0.73, 0.89]), np.array([1.17, 1.45, 1.83, 2.21, 2.6, 2.92]))
 
 
-def _numeric(f):
-    return sp.lambdify(X, f, modules=[{"sech": lambda t: 1 / np.cosh(t), "csch": lambda t: 1 / np.sinh(t)}, "numpy", "scipy"]
-                       if _HAS_SCIPY else [{"sech": lambda t: 1 / np.cosh(t), "csch": lambda t: 1 / np.sinh(t)}, "numpy"])
+_HOLD = sp.Function("hold")
+
+
+def _exact_log(e):
+    """ln(1+1/x) and ln((x+1)/x) as log1p(1/x), so that they stay exact far out."""
+    a = e.args[0]
+    if a.is_Add and sp.S.One in a.args:
+        return log1p(a - 1)
+    n, d = sp.fraction(a)
+    if d != 1 and n.is_Add and X in d.free_symbols:
+        rest = sp.expand(n - d)
+        if len(sp.Add.make_args(rest)) < len(sp.Add.make_args(sp.expand(n))):
+            return log1p(rest / d)
+    return e
+
+
+def _numeric(f, **over):
+    f = f.replace(lambda e: isinstance(e, sp.log), _exact_log)
+    rates = [abs(float(e.args[0].coeff(X))) for e in f.atoms(sp.exp) if e.args[0].is_polynomial(X)
+             and sp.degree(e.args[0], X) == 1 and e.args[0].coeff(X).is_number]
+    if rates:   # e^x/(1+e^x) must settle at 1 far out, not overflow: hold x still inside the exponentials there
+        far = 650 / max(rates)
+        f = f.replace(lambda e: isinstance(e, sp.exp) and e.args[0].is_polynomial(X) and sp.degree(e.args[0], X) == 1,
+                      lambda e: sp.exp(e.args[0].subs(X, _HOLD(X)), evaluate=False))
+        over["hold"] = lambda t: np.clip(np.real(t), -far, far)
+    own = {"sech": lambda t: 1 / np.cosh(t), "csch": lambda t: 1 / np.sinh(t), **over}
+    return sp.lambdify(X, f, modules=[own, "numpy", "scipy"] if _HAS_SCIPY else [own, "numpy"])
 
 
 try:
@@ -276,6 +304,30 @@ except ImportError:
 
 def _bound(z) -> float:
     return math.inf if z == sp.oo else -math.inf if z == -sp.oo else float(sp.N(z, 17))
+
+
+def slow_area(f, a, b):
+    """area() for a tail that dies out only like 1/(x ln^2 x): the same integral on a logarithmic scale.
+
+    x = e^t on (a, oo) with a >= 0, and x = (a + b e^t)/(1 + e^t) between finite ends, put in symbolically so that ln x
+    becomes t itself.
+    """
+    a, b = (sp.sympify(z) for z in ((a, b) if _bound(a) < _bound(b) else (b, a)))
+    T = sp.Symbol("t", real=True)
+    if a.is_negative and b == sp.oo or a == -sp.oo:
+        return None
+    x = sp.exp(T) if b == sp.oo else (a + b * sp.exp(T)) / (1 + sp.exp(T))
+    y = f.subs(X, x) * sp.diff(x, T)
+    y = y.replace(sp.log, lambda z: sp.expand_log(sp.log(sp.factor(sp.together(z))), force=True))
+    y = y.replace(sp.atan, lambda z: sp.atan(sp.cancel(sp.together(z))))
+    y = sp.expand_log(sp.powsimp(sp.factor(sp.together(y))), force=True)
+    low = _bound(sp.log(a)) if b == sp.oo and a != 0 else -math.inf
+    r = area(_numeric(y.subs(T, X)), low, math.inf)
+    if r is None:
+        return None
+    with np.errstate(all="ignore"):
+        points = np.asarray(_numeric(x.subs(T, X))(r[0]), dtype=float)
+    return (points, *r[1:]) if np.isfinite(points).all() and (np.diff(points) > 0).all() else None
 
 
 def variants(q: texmath.Integral) -> list[tuple[str, texmath.Integral]]:
@@ -416,6 +468,10 @@ def analyze_integral(q: texmath.Integral, deep: bool = False) -> dict:
                         a, b = min(a, b), max(a, b)
                         spans.append((a, b, label))
                         r = area(f, a, b)
+                        if r is None and label == "as printed":
+                            r = _within(6, slow_area, v.f, v.lower, v.upper)
+                            if r is not None and _bound(v.lower) > _bound(v.upper):
+                                r = r[0], -r[1], r[2]
                         if r is not None:
                             if label == "as printed":
                                 out["value"] = r[1]
@@ -454,6 +510,8 @@ def read_integrals(statement: str, sympy_fields: dict | None = None, var: str = 
             sym, loc = ibee._locals(var.strip() or "x")
             put = lambda s: sp.sympify(ibee._sym(s, loc)).subs(sym, X)  # noqa: E731
             lo, hi = sympy_fields.get("lower"), sympy_fields.get("upper")
+            if (lo in (None, "")) != (hi in (None, "")):
+                raise ValueError("one bound only: a slip in the transcription, so the printed statement decides")
             q = texmath.Integral(put(sympy_fields["integrand"]), X, put(lo) if lo not in (None, "") else None,
                                  put(hi) if hi not in (None, "") else None)
             params = {s: sp.Symbol(s.name, positive=True) for s in q.params}
@@ -585,6 +643,8 @@ class Hit:
     score: float
     group: object = None   # hits with the same group are one problem printed several times
     more: int = 0          # how many further copies the line-up leaves out
+    family: object = None  # hits of one family equal this problem by the same signal, so they equal each other too
+    partial: bool = False  # only some stretch of the two problems agrees: the weakest kind of lead
 
 
 @dataclass
@@ -610,6 +670,7 @@ class Index:
                 self.value[i] = e["value"]
         self.group = [L[0]["fine"][0] if len(L) == 1 else m for L, m in zip(analyses, self.masked)]
         self.official = [e.get("tier") in OFFICIAL for e in entries]
+        self.definite = [all(a["definite"] for a in L) for L in analyses]
         self.fine, self.coarse = {}, {}
         rows, owner, tag = [], [], []
         samples, self.sample_owner = [[], []], [[], []]
@@ -649,15 +710,16 @@ class Index:
                 out[int(i)] = (r, difflib.SequenceMatcher(None, t, self.text[i], autojunk=False).ratio())
         return out
 
-    def by_structure(self, a: dict) -> dict[int, tuple[str, int]]:
+    def by_structure(self, a: dict) -> dict[int, tuple[str, int, str]]:
         out = {}
         for key, table in (("coarse", self.coarse), ("fine", self.fine)):
             for s in a[key]:
                 for i in table.get(s, ()):
-                    out[i] = (key, size(s))
+                    out[i] = (key, size(s), s)
         return out
 
-    def by_fingerprint(self, a: dict) -> dict[int, str]:
+    def by_fingerprint(self, a: dict) -> dict[int, tuple[str, tuple]]:
+        """{entry number: (why, which of our stretches equals which of theirs)}"""
         out = {}
         first = self.rows[:, 0] if len(self.rows) else None
         if first is None:
@@ -671,9 +733,17 @@ class Index:
                         near = np.all(np.abs(self.rows[lo:hi] - r) <= FP_TOL * (0.05 + np.abs(r)), axis=1)
                         for k in np.nonzero(near)[0] + lo:
                             theirs = self.tag[k]
-                            out.setdefault(int(self.owner[k]), f"{way}{name} here matches {theirs[1]} there"
-                                           + ("" if label == theirs[0] == "as printed" else f" ({label}; {theirs[0]})"))
+                            i, pair = int(self.owner[k]), (label, theirs[0])
+                            if i not in out or self.whole(pair, i, a) and not self.whole(out[i][1], i, a):
+                                out[i] = (f"{way}{name} here matches {theirs[1]} there"
+                                          + ("" if label == theirs[0] == "as printed" else f" ({label}; {theirs[0]})"), pair)
         return out
+
+    def whole(self, pair: tuple, i: int, a: dict) -> bool:
+        """Does this match cover a whole problem, and not just stretches that two problems happen to share?"""
+        if any("small case" in label for label in pair):
+            return False
+        return "as printed" in pair or (not a["definite"] or not self.definite[i]) and not any("folded" in z for z in pair)
 
     def by_integrand(self, a: dict) -> set[int]:
         out: set[int] = set()
@@ -712,7 +782,7 @@ def compare(index: Index, statement: str, analyses: list[dict], values: list[flo
     """Every known problem that one of the signals connects to this one."""
     hits: dict[int, Hit] = {}
 
-    def add(i, level, signal, why, score):
+    def add(i, level, signal, why, score, family=None, partial=False):
         e = index.entries[i]
         rank = {"block": 2, "adjudicate": 1, "near": 0}
         old = hits.get(i)
@@ -720,7 +790,7 @@ def compare(index: Index, statement: str, analyses: list[dict], values: list[flo
         if old is None or (rank[level], score) > (rank[old.level], old.score):
             note = f"; also {old.why}" if old and old.signal != signal else ""
             hits[i] = Hit(level, signal, e["src"], e["statement"], why + note, score,
-                          index.group[i])
+                          index.group[i], family=family, partial=partial)
         elif old.signal != signal and signal not in old.why:
             old.why += f"; also {why}"
             old.score += 0.1
@@ -739,33 +809,49 @@ def compare(index: Index, statement: str, analyses: list[dict], values: list[flo
     for a in analyses:
         big = a["size"] >= BLOCK_SIZE
         for i in index.by_integrand(a):
-            add(i, "block" if big else "adjudicate", "integrand", "the same integrand up to a constant factor", 3)
-        for i, (kind, n) in index.by_structure(a).items():
+            add(i, "block" if big else "adjudicate", "integrand", "the same integrand up to a constant factor", 3, "integrand")
+        for i, (kind, n, shape) in index.by_structure(a).items():
             if kind == "fine":
-                add(i, "block" if n >= BLOCK_SIZE else "adjudicate", "structure", "the same formula with other numbers", 2)
+                add(i, "block" if n >= BLOCK_SIZE else "adjudicate", "structure", "the same formula with other numbers", 2, shape)
             else:
-                add(i, "adjudicate", "structure", "the same shape with other numbers and powers", 1.5)
+                add(i, "adjudicate", "structure", "the same shape with other numbers and powers", 1.5, shape)
         with np.errstate(all="ignore"):
             prints = index.by_fingerprint(a)
-        for i, why in prints.items():
-            small = min(index.size[i] or 99, a["size"])
-            add(i, "block" if small >= BLOCK_SIZE - 2 else "adjudicate", "fingerprint", f"equal after a substitution: {why}", 2.8)
+        members: dict[tuple, list[int]] = {}
+        for i, (_, family) in prints.items():
+            members.setdefault(family, []).append(i)
+        # Two problems that share only part of their area, or that both come down to a standard kernel such as du/u^3, are
+        # different problems: reviewers see them, but only a match of the whole printed integrals blocks by itself.
+        proof = {f for f, m in members.items()
+                 if min(index.size[i] for i in m) >= KERNEL_SIZE and len({index.group[i] for i in m}) <= COMMON_KERNEL}
+        for i, (why, family) in prints.items():
+            whole = index.whole(family, i, a)
+            add(i, "block" if family in proof and whole and a["size"] >= KERNEL_SIZE else "adjudicate", "fingerprint",
+                f"equal after a substitution: {why}", *((2.8, family) if whole else (1.4, None, True)))
     same = {i: w for i, w in index.by_value(values).items() if not skip(index.entries[i]["src"])}
     if len(same) <= COMMON_VALUE:
         for i, why in same.items():
-            add(i, "adjudicate", "value", f"the same {why}", 1)
+            add(i, "adjudicate", "value", f"the same {why}", 2.1)   # few integrals share an exact value, and no disguise changes it
     return sorted((h for h in hits.values() if not skip(h.src)), key=lambda h: ({"block": 0, "adjudicate": 1, "near": 2}[h.level], -h.score))
 
 
 def lineup(hits: list[Hit], n: int = LINEUP) -> list[Hit]:
-    """The hits a reviewer must rule on: the strongest first, each known problem once however often it was printed."""
-    out, first = [], {}
+    """The hits a reviewer must rule on: the strongest first, each known problem once however often it was printed, and
+    at most FAMILY problems that all equal this one by the same signal, so that they cannot crowd out the others."""
+    out, first, family, partial = [], {}, {}, 0
     for h in hits:
         if h.group is not None and h.group in first:
             first[h.group].more += 1
+        elif h.family is not None and len(family.get(h.family, ())) >= FAMILY:
+            family[h.family][0].more += 1
+        elif h.partial and partial >= FAMILY and n <= LINEUP:
+            continue
         elif len(out) < n:
+            partial += h.partial
             first[h.group] = h
             out.append(h)
+            if h.family is not None:
+                family.setdefault(h.family, []).append(h)
     return out
 
 

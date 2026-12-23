@@ -10,7 +10,7 @@ Reply to each phase with the JSON it asks for. The harness writes your review in
 ## Your working directory
 - `research/`: notes on real integration bees (MIT, UK, high school, US college, Kaizo, technique taxonomy).
 - `skills/`: the house rubrics (construction rules, techniques, difficulty, shock factor, flavors, audience and format, timing).
-- `./find`: a search of the bank of known problems: papers of real integration bees and contests, NuminaMath and Math StackExchange, about 85,000 integrals. It works offline, so using it sends the problem nowhere.
+- `./find`: a search of the bank of known problems: papers of real integration bees and contests, NuminaMath and Math StackExchange, about 90,000 integrals. It works offline, so using it sends the problem nowhere.
   - `./find '\int_0^1 \frac{\ln(1+x)}{1+x^2}\,dx'` compares a formula by wording, by shape with other numbers, by value, and after common substitutions.
   - `./find --value 'pi*log(2)/8'` finds integrals with that value up to a rational factor (sympy syntax).
   - `./find --words '\tanh' '\cosh'` finds statements that contain every given piece of LaTeX. Add `--limit 40` to see more.
