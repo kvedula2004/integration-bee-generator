@@ -93,7 +93,7 @@ def write_bank(root: Path, version: str, index=None, missing=()) -> None:
 # Every batch-start needs an explicit spec; this one fits the fixture's metadata (college, college-generic,
 # practice, D1, 20 s) with room for the rater tests' metadata edits (up to D4 and 110 s).
 SPEC = ("--audience", "college", "--flavor", "college-generic", "--format", "practice", "--time-limit", "300",
-        "--min-diff", "1", "--max-diff", "5")
+        "--min-diff", "1", "--max-diff", "5", "--writer", "hand")
 
 
 def fixture(pid: str, variant: int = 0, **over) -> dict:

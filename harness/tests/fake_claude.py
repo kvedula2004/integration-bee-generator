@@ -85,13 +85,35 @@ ruling = os.environ.get("FAKE_RULING", "different")
 rulings = [{"n": int(n), "ruling": ruling if i == 0 else "different", "why": "fake ruling"} for i, n in enumerate(listed)]
 if "FAKE_SKIP_RULING" in os.environ:
     rulings = rulings[1:]
-rating = "est_time_sec" in json.loads(flag("--json-schema"))["properties"]  # the difficulty rater's schema
+rating = "est_time_sec" in schema and "verification_json" not in schema  # the difficulty rater's schema
 rate = {"est_time_sec": int(os.environ.get("FAKE_RATE_T", "60")), "difficulty": float(os.environ.get("FAKE_RATE_D", "3")),
         "shock_factor": 2, "techniques": "power-rule, linearity", "recognized_source": os.environ.get("FAKE_RECOGNIZED", ""),
         "confidence": "medium"}
 if rating and phase == 1:
     out = {"solved": True, "answer_latex": "blind", "answer_sympy": os.environ.get("FAKE_BLIND", "45/28"),
            "route": "1. expand (10 s) 2. integrate (20 s)", **rate, "anchors_compared": "fake anchors"}
+elif "ideas" in schema:      # an inventor: FAKE_IDEAS is a JSON file with one list of ideas per session, used in turn
+    lists = json.loads(Path(os.environ["FAKE_IDEAS"]).read_text())
+    k = int(re.search(r"idea set (\d+)", prompt).group(1)) if "idea set" in prompt else sum(1 for _ in state.glob("*.inventor"))
+    (state / f"{sid}.inventor").write_text("x")
+    out = {"ideas": lists[k % len(lists)]}
+elif "scores" in schema:
+    marks = json.loads(os.environ.get("FAKE_JUDGE", "{}"))      # {text in the statement: originality}
+    rows = re.findall(r"^(\d+)\. (.*)$", prompt, flags=re.M)
+    out = {"scores": [{"n": int(n), "originality": next((v for t, v in marks.items() if t in line), 4), "naturalness": 3, "aha": 3, "fit": 3,
+                       "nearest_known": "fake", "why": "fake judgement"} for n, line in rows]}
+elif "picks" in schema:
+    out = {"picks": [{"n": k, "pick": os.environ.get("FAKE_PICK", "A"), "why": "fake"} for k in range(1, len(re.findall(r"^  \d+\. A:", prompt, flags=re.M)) + 1)]}
+elif "verification_json" in schema:      # a writer: FAKE_DRAFTS lists the replies of its first turn, second turn, ...
+    turns = json.loads(Path(os.environ["FAKE_DRAFTS"]).read_text())
+    k = sum(1 for line in (state / "calls.jsonl").open() if json.loads(line)["sid"] == sid) - 1
+    out = turns[min(k, len(turns) - 1)]
+    if "{" not in str(out.get("statement")) or out.get("statement") == "IDEA":
+        st, ans = re.search(r"^Statement: (.*)$", prompt, flags=re.M), re.search(r"^Answer: (.*)$", prompt, flags=re.M)
+        memo = state / f"{sid}.idea"
+        if st:
+            memo.write_text(json.dumps([st[1], ans[1]]))
+        out["statement"], out["answer"] = json.loads(memo.read_text())
 elif rating:
     out = {**rate, "revision_reason": os.environ.get("FAKE_REVISION", "")}
 elif "rulings" in schema and "verdict" not in schema:   # a late ruling

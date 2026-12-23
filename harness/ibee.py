@@ -1169,23 +1169,33 @@ def cmd_review_packet(args):
             print("\n" + reveal_packet(p))
 
 
+def reserve(name: str) -> str:
+    """Take the next free id for the batch's next open slot."""
+    b, pid = load_batch(name), next_id_including_archive()
+    if b.get("finished"):
+        sys.exit(f"batch {name} is finished")
+    slot = next((i for i, s, _, st, _ in slot_states(b) if st == "archived" and len(s) < b["max_attempts"]), None)
+    if slot is None:
+        if len(b["slots"]) >= b["spec"]["count"]:
+            sys.exit(f"batch {name} has no open slot; run `ibee next {name}`")
+        b["slots"].append([pid])
+    else:
+        b["slots"][slot].append(pid)
+    save(batch_path(name), b)
+    return pid
+
+
 def cmd_new(args):
     """Print the next free id and a skeleton. With --batch, reserve the id in one of the batch's slots."""
     pid = next_id_including_archive()
     skeleton = SKELETON.format(id=pid, date=dt.date.today().isoformat())
     if args.batch:
         b = load_batch(args.batch)
-        if b.get("finished"):
-            sys.exit(f"batch {args.batch} is finished")
-        slot = next((i for i, s, _, st, _ in slot_states(b) if st == "archived" and len(s) < b["max_attempts"]), None)
-        if slot is None:
-            if len(b["slots"]) >= b["spec"]["count"]:
-                sys.exit(f"batch {args.batch} has no open slot; run `ibee next {args.batch}`")
-            b["slots"].append([pid])
-            slot = len(b["slots"]) - 1
-        else:
-            b["slots"][slot].append(pid)
-        save(batch_path(args.batch), b)
+        if b["spec"].get("writer") == "sealed":
+            sys.exit(f"batch {args.batch} is written by sealed sessions from chosen ideas; run `ibee next {args.batch}`")
+        pid = reserve(args.batch)
+        b = load_batch(args.batch)
+        slot = next(i for i, s in enumerate(b["slots"]) if s[-1] == pid)
         line = 'author: ""               # who generated it (e.g. claude-gen-<batch>)'
         assert skeleton.count(line) == 1
         sess = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
@@ -1526,8 +1536,23 @@ def batch_plan(b: dict) -> dict:
         return plan("settle", todo, "Code settles these: a non-novel or rejected problem is archived with the "
                     "reviewer's reason and its slot reopens; a problem changed after review moves to a new id "
                     "with no reviews.", [f"ibee settle {name}"])
-    reopen = ids("archived")
-    if unreserved or reopen or ids("unwritten"):
+    reopen, dry = ids("archived"), ""     # dry: slots stay open because the batch ran out of ideas
+    if b["spec"].get("writer") == "sealed" and (n := unreserved + len(reopen)):
+        import creativity
+        phase, why = creativity.next_step(b, n)
+        wait = " Run it in the background and wait for it to finish; never do the step yourself."
+        dry = why if phase == "out-of-ideas" else ""
+        action, commands = {
+            "out-of-ideas": ("", []),
+            "ideate": (f"{why}. Sealed inventors, each with its own seed cards, hand in raw ideas, and code checks every one against "
+                       "the known-problem bank." + wait, [f"ibee ideate --batch {name}"]),
+            "judge": (f"{why}. One sealed judge scores the anonymous ideas; code picks the best and keeps them varied." + wait,
+                      [f"ibee judge --batch {name}"]),
+            "write": (f"{why}. Each is written in its own sealed session, and code saves only what passes the machine checks." + wait,
+                      [f"ibee write-run --batch {name}"])}[phase]
+        if not dry:
+            return plan(phase, [], action, commands)
+    elif unreserved or reopen or ids("unwritten"):
         n = unreserved + len(reopen)
         todo = ids("unwritten")
         if todo:  # finish the reserved problem before reserving another
@@ -1564,12 +1589,20 @@ def batch_plan(b: dict) -> dict:
     if todo := ids("late-ruling"):
         return plan("late-ruling", todo, "The bank grew after these were reviewed. One short sealed session per problem rules "
                     "on the new possible matches only.", [f"ibee review-run --batch {name} --block late_ruling"])
+    if dry:   # said last, so that the problems already written are still rated and reviewed
+        return plan("out-of-ideas", [], f"{dry}. Tell the user, and wait for their choice: another round of ideas "
+                    f"(`ibee ideate --batch {name} --more`), or fewer problems (`ibee batch-finish {name}`).", [])
     if weak := weakest(b, states):
         return plan("raise", weak, "Each problem is sound, but the batch as a whole is not original enough: "
                     + "; ".join(batch_bar_reasons(b, states)) + ". Settling keeps these problems in the database and reopens "
                     "their slots for more original ones.", [f"ibee settle {name}"])
     return plan("finish", [], "Every slot is settled. Index the database and print the report.",
                 [f"ibee batch-finish {name}"])
+
+
+def open_slots(b: dict) -> int:
+    """How many problems the batch still needs written."""
+    return b["spec"]["count"] - len(b.get("slots") or []) + sum(st == "archived" for *_, st, _ in slot_states(b))
 
 
 def _slot_scores(states: list) -> dict[str, int]:
@@ -1635,7 +1668,7 @@ def cmd_batch_start(args):
     if not 1 <= args.min_diff <= args.max_diff <= 10:
         sys.exit("--min-diff and --max-diff must satisfy 1 <= min <= max <= 10")
     spec = {"count": args.count, "audience": args.audience, "flavor": args.flavor, "format": args.format,
-            "time_limit_sec": args.time_limit,
+            "time_limit_sec": args.time_limit, "writer": args.writer,
             "min_diff": args.min_diff, "max_diff": args.max_diff, "min_shock": args.min_shock,
             "techniques": args.technique or [], "notes": args.notes or ""}
     b = {"name": args.name, "created": dt.datetime.now().isoformat(timespec="seconds"),
@@ -1799,7 +1832,7 @@ def cmd_batch_finish(args):
     path = batch_path(args.batch)
     b = load_batch(args.batch)
     plan = batch_plan(b)
-    if plan["phase"] != "finish":
+    if plan["phase"] not in ("finish", "out-of-ideas"):
         sys.exit(f"batch {args.batch} is not ready to finish: next step is {plan['phase']} (`ibee next {args.batch}`)")
     cmd_index(None)
     lim = _limit(b["spec"].get("time_limit_sec"))
@@ -1807,6 +1840,8 @@ def cmd_batch_finish(args):
           f"/{b['spec']['format'] or 'any'}" + (f", <= {lim:g}s per integral" if lim else "") + ")\n")
     print("| slot | id | status | statement | D | time | shock | novelty (review/audit) | techniques | answer check |")
     print("|---|---|---|---|---|---|---|---|---|---|")
+    if plan["phase"] == "out-of-ideas":
+        print(f"SHORTFALL: {open_slots(b)} slot(s) stayed empty: no idea was original enough.\n")
     for i, slot, pid, st, why in slot_states(b):
         if st == "exhausted":
             print(f"| {i + 1} | — | exhausted | no attempts left ({len(slot)} used) | | | | | | |")
@@ -2017,7 +2052,7 @@ ROLE_FOR = {"novelty_review": "claude-novelty-reviewer", "final_audit": "claude-
 # corpus, no other statements, no calibration data.
 RATER_SKILLS = ("integral-difficulty", "integral-timing", "integral-techniques", "integral-shock-factor",
                 "integral-audience-format")
-REFERENCE_SKILLS = ("integral-construction", "integral-techniques", "integral-difficulty", "integral-shock-factor",
+REFERENCE_SKILLS = ("integral-ideation", "integral-construction", "integral-techniques", "integral-difficulty", "integral-shock-factor",
                     "integral-flavors", "integral-audience-format", "integral-timing")
 REVIEW_LOGS = PROBLEMS / "review-logs"
 MAX_REVIEW_FAILS = 2  # voided or invalid runs per block before a person must look
@@ -3269,6 +3304,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ibee", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    import creativity
+    creativity.add_parsers(sub)
 
     s = sub.add_parser("new")
     s.add_argument("--batch", help="reserve the id in this batch's next open slot")
@@ -3288,6 +3325,8 @@ def main(argv=None):
     s.add_argument("--technique", action="append")
     s.add_argument("--notes")
     s.add_argument("--max-attempts", type=int, default=DEFAULT_MAX_ATTEMPTS)
+    s.add_argument("--writer", choices=["sealed", "hand"], default="sealed",
+                   help="sealed: ideas, judge and writers in sealed sessions; hand: only when the user asks to write a problem themselves")
     s.set_defaults(fn=cmd_batch_start)
 
     s = sub.add_parser("next")
