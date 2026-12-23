@@ -67,7 +67,7 @@ letters, `\int_0^a e^{i\pi/2}dz = ai` ("AI"), meme numbers (420, 69, 1672). Omin
 ## Do
 - Order a paper strictly easy→hard; open with 1–2 trap/troll items at D1.
 - Make the hard third **evaluations to named constants** via series swaps, floor→series, DUTIS, Γ/B.
-- Use King's rule often and in disguise (after a substitution, on [420, 1672], twice).
+- Use reflections that the solver has to discover: of one factor, about a hidden centre, or two that combine.
 - Use floor/frac integrands as disguised series that telescope or give γ/ζ.
 - Use the year (2024/2025/2026) in bounds, exponents, counts; meme numbers are on-brand.
 - Write `\tan^{-1}`, `\ln`, and define any invented operator in one line of the statement.
@@ -98,12 +98,12 @@ letters, `\int_0^a e^{i\pi/2}dz = ai` ("AI"), meme numbers (420, 69, 1672). Omin
 ## Recipes for an original UK-style problem
 1. **Floor → constant (R1 #10–25, D5–7).** Pick an elementary target (π²/6, π⁴/90, π²/12, ln 2, ½) — never 1−γ. Choose a step function
    whose value on [1/(n+1), 1/n) or [n, n+1) makes the per-interval integral a telescoping or ζ-type
-   term (e.g. a power of x times ⌊1/x^{1/k}⌋). Disguise with a power or a log substitution; check the
+   term (e.g. a power of x times ⌊1/x^{1/k}⌋). Let the step function count something real. Check the
    sum in closed form; verify with explicit breakpoints or by summing the exact series.
-2. **DUTIS family with a teaching parameter (D5–8).** Take a family with a clean I′(b) (tan⁻¹(b·g)/g,
-   ln(1+b cos x)/cos x, (x^b−1)/ln x times a rational factor). Fix b to a year-ish or meme value or
+2. **DUTIS family with a teaching parameter (D5–8).** Find a parameter that means something in your own integrand and has a clean I′(b).
+   The families tan⁻¹(b·g)/g, ln(1+b cos x)/cos x and (x^b−1)/ln x are known problems. Fix b to a year-ish or meme value or
    leave it symbolic, so the answer uses sinh⁻¹, ln of a Wallis product, or ln of a ratio. Make sure
    the boundary value I(0) is obvious.
-3. **King in disguise (R1 #5–15 or R3 B1–B3, D4–6).** Build f with f(x)+f(a+b−x) constant, using
+3. **A reflection of your own (R1 #5–15 or R3 B1–B3, D4–6).** Build f with f(x)+f(a+b−x) constant for a reason the solver has to see, not by dividing h by h + h̃. For example, using
    logs of linear factors summing to the year and meme bounds (e.g. a+b = 2023+69), or a ratio
    1/(1+c^{odd}) on a shifted interval. The answer is half the interval length (or a π multiple).

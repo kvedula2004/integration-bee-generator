@@ -26,13 +26,13 @@ time limit, which you ask the user for unless they stated it):
 - **difficulty curve**: written tests ramp easy→hard with a couple of hard ones scattered; live brackets escalate by round; keep 1–3 spares per live round for ties/disputes
 - **technique coverage**: no technique as primary on more than ~20% of problems; mix answer forms; shock per the blueprint's quota (without a blueprint, at most 1–2 high-shock problems except in finals/showcase sets)
 - **variety**: no two problems share both idea family and integrand family
-- **novelty**: mean `final_audit.novelty_score` targets ≥ 3.5
+- **novelty**: enforced by code from the format of the problems: finals ≥ 3 each and a mean ≥ 3.5; other rounds ≥ 2 each, a mean ≥ 2.75 and at most a third at 2
 
 Then select:
 ```bash
 .venv/bin/python harness/ibee.py query --audience college --flavor mit --min-diff 3 --max-diff 6 --max-time 300 --status verified --status approved --unused
 ```
-Only `verified` and `approved` problems are eligible, and `query` shows each one's novelty score as `n1`–`n5`. Prefer `approved` > `verified`, and prefer higher scores when two problems fit a slot equally well. When the ramp and the novelty target conflict, keep a usable ramp and report the shortfall. Check total `est_time_sec` against the blueprint's budget (without a blueprint, sum ≲ 60–80% of allotted time for the median strong contestant to finish the bulk).
+Only `verified` and `approved` problems are eligible, and `query` shows each one's novelty score as `n1`–`n5`. Prefer `approved` > `verified`, and prefer higher scores when two problems fit a slot equally well. If the database cannot meet the novelty bar, report it and stop: `render` refuses the test. Check total `est_time_sec` against the blueprint's budget (without a blueprint, sum ≲ 60–80% of allotted time for the median strong contestant to finish the bulk).
 
 If the database cannot fill the test, stop. Say how many slots are missing and what each needs (audience, flavor, format, difficulty, technique, and the time limit). Never relax the time limit to fill a slot. Creating problems is a separate request for the user to make. Do not pad with drafts or weaken the spec without saying so.
 

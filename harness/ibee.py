@@ -2052,6 +2052,7 @@ ROLE_FOR = {"novelty_review": "claude-novelty-reviewer", "final_audit": "claude-
 # corpus, no other statements, no calibration data.
 RATER_SKILLS = ("integral-difficulty", "integral-timing", "integral-techniques", "integral-shock-factor",
                 "integral-audience-format")
+NOT_FOR_RATER = "originality.md"    # advice for inventors, in the same skill folders; it says nothing about difficulty
 REFERENCE_SKILLS = ("integral-ideation", "integral-construction", "integral-techniques", "integral-difficulty", "integral-shock-factor",
                     "integral-flavors", "integral-audience-format", "integral-timing")
 REVIEW_LOGS = PROBLEMS / "review-logs"
@@ -2701,7 +2702,7 @@ def build_rater_sandbox(sid: str) -> Path:
     shutil.rmtree(box, ignore_errors=True)
     box.mkdir(parents=True)
     for s in RATER_SKILLS:
-        shutil.copytree(ROOT / ".claude" / "skills" / s, box / "skills" / s)
+        shutil.copytree(ROOT / ".claude" / "skills" / s, box / "skills" / s, ignore=shutil.ignore_patterns(NOT_FOR_RATER))
     wrapper(box / "py")
     return box
 
@@ -2711,7 +2712,7 @@ def rater_sandbox_hash() -> str:
     h = hashlib.sha256((BRIEFS / "rater.md").read_bytes())
     for s in RATER_SKILLS:
         for f in sorted((ROOT / ".claude" / "skills" / s).rglob("*")):
-            if f.is_file():
+            if f.is_file() and f.name != NOT_FOR_RATER:
                 h.update(str(f.relative_to(ROOT)).encode())
                 h.update(f.read_bytes())
     return h.hexdigest()[:12]

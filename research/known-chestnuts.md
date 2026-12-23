@@ -1,8 +1,8 @@
 # Known chestnuts (novelty corpus supplement)
 
 Famous textbook, JEE/Doubtnut, MSE/YouTube and contest "classics" that are NOT generated problems
-and must never be reused (verbatim or disguised). This file exists so `ibee.py corpus` includes them in
-`harness/known_corpus.json`. Entries marked † were found by the independent novelty reviewer to be
+and must never be reused (verbatim or disguised). `ibee bank import notes` puts them in
+the private bank of known problems. Entries marked † were found by the independent novelty reviewer to be
 the true source of rejected problems. Add to this list whenever a review finds a new source.
 
 ## Algebraic / substitution drills

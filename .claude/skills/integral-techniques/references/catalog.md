@@ -35,7 +35,7 @@ Constants: G = Catalan 0.91597, γ = Euler–Mascheroni 0.57722, ζ(3) = 1.20206
 - **Lvl** HS · **Time** 20–85 s
 - **Recognize:** f(g(x))·g′(x), up to a constant.
 - **Examples:** ∫ x e^{x²} dx = e^{x²}/2. ∫ cos x e^{sin x} dx = e^{sin x}. ∫₀¹ x^{2024}(1−x^{2025})^{2025} dx = 1/(2025·2026) (MIT 2025 Q9).
-- **Generate:** `C-disguise-substitution`. Stack two layers for D3–4: ∫ cos(sin(sin x)) cos(sin x) cos x dx.
+- **Seen often:** two layers at D3–4, as in ∫ cos(sin(sin x)) cos(sin x) cos x dx.
 
 ### `log-derivative`
 - **Lvl** HS · **Time** 10–40 s
@@ -220,7 +220,7 @@ Constants: G = Catalan 0.91597, γ = Euler–Mascheroni 0.57722, ζ(3) = 1.20206
 - **Lvl** HS/C · **Time** 65–190 s
 - **Method:** ∫ₐᵇ f(x) dx = ∫ₐᵇ f(a+b−x) dx. Add the two forms.
 - **Examples:** ∫₀^{π/2} sin x/(sin x + cos x) dx = π/4. ∫₀^{π/2} dx/(1+tan^{√2}x) = π/4 (Putnam 1980 A3). ∫₀¹ ln(1+x)/(1+x²) dx = (π/8) ln 2.
-- **Generate:** any g with g(x) + g(a+b−x) = c integrates to c(b−a)/2. Use g = h(x)/(h(x)+h(a+b−x)) with an ugly h.
+- **Generate:** any g with g(x) + g(a+b−x) = c integrates to c(b−a)/2. The form g = h(x)/(h(x)+h(a+b−x)) is the one everybody knows.
 - **Pitfalls:** ∫₀^π dx/(tan x + 1) (FAMAT 2021) has a non-integrable pole at 3π/4. Scan for poles of the reflected integrand too.
 
 ### `x-f-sin-x`

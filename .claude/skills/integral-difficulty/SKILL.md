@@ -9,8 +9,7 @@ description: Unified 1–10 difficulty scale for integration bee problems (high-
 > have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine),
 > must print a **single integral** (never a double, triple or multiple integral, or an integral nested
 > inside another's integrand; Feynman, Frullani and Fubini swaps are fine as solution routes)
-> and must be **novel** (not an **exact match** of a known contest/research/exemplar problem or database
-> problem: verbatim, or with only a rename, rescale, reflection or changed constant/year/bound). Real-contest material here is for calibration only. Details and enforcement:
+> and must be **novel** (not a known problem or a database problem, in any disguise). Real-contest material here is for calibration only. Details and enforcement:
 > `integral-construction` → House rules; `ibee.py verify` runs all three checks.
 
 One scale for every audience. A 5 is a 5 whether it appears at FAMAT or MIT. Audience changes

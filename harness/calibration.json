@@ -48,6 +48,12 @@
       "fitted_under": "308a5e5d74da",
       "date": "2026-12-12",
       "reason": "Round-fit guidance in integral-timing changed to est <= L (house rule, enforced in code) and two anchor headings now say written/practice instead of finals. Step costs, anchor times and the D scale are unchanged; the rater rates blind to the round, so the edit cannot change its time or D."
+    },
+    {
+      "rubric": "89fe3d98bab8",
+      "fitted_under": "308a5e5d74da",
+      "date": "2026-12-23",
+      "reason": "Skill edits of 2026-12-23 change only the novelty rule's wording and two hints about generating problems; no difficulty, time or shock guidance, scale or anchor changed. originality.md files are kept out of the rater's sandbox."
     }
   ]
 }
