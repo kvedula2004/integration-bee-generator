@@ -341,9 +341,50 @@ def verify(p: dict) -> tuple[str, str]:
     """The answer check with a time cap: some integrands take mpmath hours."""
     try:
         with ibee._TimeLimit(VERIFY_LIMIT):
-            return ibee.verify_problem(p)
+            return small_cases(p) or ibee.verify_problem(p)
     except TimeoutError:
         return "error", "TimeoutError"
+
+
+def small_cases(p: dict) -> tuple[str, str] | None:
+    """An idea with a general n: a formula in n is checked at n = 2 and 5, a limit by whether small cases approach it.
+    None if there is no such letter. This only weeds out wrong ideas: the writer still has to prove the finished problem."""
+    import mpmath
+    import sympy as sp
+    v, keys = p["verification"], ("integrand", "lower", "upper", "answer", "antiderivative")
+    sym, loc = ibee._locals("x")
+    try:
+        e = {k: sp.sympify(ibee._sym(v[k], loc)) for k in keys if v.get(k)}
+        letters = set().union(*(x.free_symbols for x in e.values())) - {sym}
+    except TimeoutError:
+        raise
+    except Exception:  # noqa: BLE001 - the ordinary check says what is wrong
+        return None
+    if len(letters) != 1:
+        return ("unstable", f"{len(letters)} general letters: left to the writer") if letters else None
+    n = letters.pop()
+    if any(n in e[k].free_symbols for k in ("answer", "antiderivative") if k in e):
+        for size in (2, 5):
+            status, msg = ibee.verify_problem({**p, "verification": {**v, **{k: str(x.subs(n, size)) for k, x in e.items()}}})
+            if status != "pass":
+                return status, f"at {n} = {size}: {msg}"
+        return "pass", f"checked at {n} = 2 and 5"
+    if v["method"] != "definite" or not re.search(r"\\(?:to|rightarrow)\s*\+?\s*\\infty", p["statement"]):
+        return "unstable", f"depends on {n}: left to the writer"
+    try:
+        want, off = mpmath.mpf(sp.N(e["answer"], 20)), []
+        for size in (10, 80, 640):
+            f = sp.lambdify(sym, e["integrand"].subs(n, size), "mpmath")
+            a, b = (sp.lambdify((), e[k].subs(n, size), "mpmath")() for k in ("lower", "upper"))
+            cuts = [a, b] if mpmath.isinf(a) or mpmath.isinf(b) else mpmath.linspace(a, b, 17)
+            off.append(float(abs(mpmath.quad(f, cuts) - want) / (1 + abs(want))))
+    except TimeoutError:
+        raise
+    except Exception as err:  # noqa: BLE001 - not a verdict on the idea
+        return "unstable", f"small cases could not be computed ({type(err).__name__}): left to the writer"
+    if off[2] > 0.02 and off[2] > 0.5 * off[0]:
+        return "fail", f"{n} = 10, 80, 640 are off the stated limit by {', '.join(f'{x:.2g}' for x in off)}"
+    return "pass", f"small cases approach the limit (off by {', '.join(f'{x:.2g}' for x in off)})"
 
 
 def check_idea(i: dict, b: dict, others: list[dict]) -> tuple[list[str], dict]:

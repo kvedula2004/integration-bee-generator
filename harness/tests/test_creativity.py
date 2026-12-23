@@ -124,6 +124,22 @@ class PipelineTest(CreativityCase):
             self.assertIn(reason, text)
         self.assertEqual(self.plan()["phase"], "ideate")
 
+    def test_ideas_with_a_general_n_are_checked_through_small_cases(self):
+        import creativity
+        def check(statement, f, answer, lo="0", hi="1", method="definite"):
+            v = {"method": method, "var": "x", "integrand": f, "lower": lo, "upper": hi, "answer": answer}
+            if method == "indefinite":
+                v = {"method": method, "var": "x", "integrand": f, "antiderivative": answer}
+            return creativity.verify({"statement": statement, "verification": v})[0]
+        limit = r"\lim_{n\to\infty} n\int_0^1 x^n e^x\,dx"
+        self.assertEqual(check(limit, "n*x**n*exp(x)", "E"), "pass")
+        self.assertEqual(check(limit, "n*x**n*exp(x)", "2*E"), "fail")
+        self.assertEqual(check(r"\int_0^1 x^n\,dx", "x**n", "1/(n+1)"), "pass")
+        self.assertEqual(check(r"\int_0^1 x^n\,dx", "x**n", "1/(n+2)"), "fail")
+        self.assertEqual(check(r"\int nx^{n-1}\,dx", "n*x**(n-1)", "x**n", method="indefinite"), "pass")
+        self.assertEqual(check(r"\int_0^1 x^n\,dx", "x**n", "1"), "unstable")        # no limit is printed: the writer decides
+        self.assertEqual(check(r"\int_0^1 x^2\,dx", "x**2", "1/3"), "pass")
+
     def test_recheck_applies_the_same_rules_to_every_unjudged_idea(self):
         self.start()
         self.ibee("ideate", "--batch", "b")
