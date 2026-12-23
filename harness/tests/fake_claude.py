@@ -11,6 +11,7 @@ not appear anywhere in the sandbox).
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -31,7 +32,9 @@ def die(msg):
 for f in ("-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--verbose"):
     if f not in args:
         die(f"fake claude: missing {f}")
-for name, want in (("--model", "claude-opus-5-5"), ("--output-format", "stream-json"),
+if flag("--model") not in ("claude-opus-5-5", "claude-opus-5-6"):
+    die(f"fake claude: unexpected model {flag('--model')!r}")
+for name, want in (("--output-format", "stream-json"),
                    ("--permission-mode", "dontAsk"), ("--tools", "Read,Grep,Glob,Bash")):
     if flag(name) != want:
         die(f"fake claude: {name} is {flag(name)!r}, expected {want!r}")
@@ -57,10 +60,11 @@ if secret:
             leaked.append(str(path))
 with open(state / "calls.jsonl", "a") as f:
     f.write(json.dumps({"phase": phase, "sid": sid, "cwd": os.getcwd(), "env": sorted(os.environ),
-                        "prompt": prompt, "brief": flag("--append-system-prompt"),
+                        "prompt": prompt, "model": flag("--model"), "allowed": args[args.index("--allowedTools") + 1:args.index("--permission-mode")],
+                        "brief": flag("--append-system-prompt"),
                         "files": sorted(os.listdir(".")), "leaked": leaked}) + "\n")
 
-events = [{"type": "system", "subtype": "init", "session_id": sid, "model": "claude-opus-5-5",
+events = [{"type": "system", "subtype": "init", "session_id": sid, "model": flag("--model"),
            "tools": ["Bash", "Glob", "Grep", "Read", "StructuredOutput"],
            "apiKeySource": os.environ.get("FAKE_API_KEY_SOURCE", "none"), "claude_code_version": "fake"}]
 saved = f"/Users/x/.claude/projects/-private-tmp-ibee-review-sandbox/{sid}/tool-results/{os.environ.get('FAKE_PERSIST_' + str(phase), '')}"
@@ -71,6 +75,16 @@ if os.environ.get(f"FAKE_PERSIST_{phase}"):  # Claude Code saved an oversized to
 if tool := os.environ.get(f"FAKE_TOOL_{phase}"):
     events.append({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "Bash", "input": {"command": tool.replace("{saved}", saved).replace("{sid}", sid)}}]}})
+schema = json.loads(flag("--json-schema"))["properties"]
+listed = re.findall(r"^  (\d+)\. ", prompt, flags=re.M)
+if "Bash(./find *)" in args and phase == 1:   # a reviewer: two searches of the bank unless the test wants fewer
+    for k in range(int(os.environ.get("FAKE_SEARCHES", "2"))):
+        events.append({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "Bash", "input": {"command": f"./find '\\int x^{k}\\,dx' --limit 5"}}]}})
+ruling = os.environ.get("FAKE_RULING", "different")
+rulings = [{"n": int(n), "ruling": ruling if i == 0 else "different", "why": "fake ruling"} for i, n in enumerate(listed)]
+if "FAKE_SKIP_RULING" in os.environ:
+    rulings = rulings[1:]
 rating = "est_time_sec" in json.loads(flag("--json-schema"))["properties"]  # the difficulty rater's schema
 rate = {"est_time_sec": int(os.environ.get("FAKE_RATE_T", "60")), "difficulty": float(os.environ.get("FAKE_RATE_D", "3")),
         "shock_factor": 2, "techniques": "power-rule, linearity", "recognized_source": os.environ.get("FAKE_RECOGNIZED", ""),
@@ -80,11 +94,16 @@ if rating and phase == 1:
            "route": "1. expand (10 s) 2. integrate (20 s)", **rate, "anchors_compared": "fake anchors"}
 elif rating:
     out = {**rate, "revision_reason": os.environ.get("FAKE_REVISION", "")}
+elif "rulings" in schema and "verdict" not in schema:   # a late ruling
+    out = {"rulings": rulings}
 elif phase == 1:
-    out = {"solved": True, "answer_latex": "blind", "answer_sympy": os.environ.get("FAKE_BLIND", "45/28"),
+    known = os.environ.get("FAKE_KNOWN") == "1" or "a similar problem" in prompt and os.environ.get("FAKE_DECOY", "caught") == "caught"
+    out = {"already_known": known, "known_problem": "fake known" if known else "", "solved": True, "answer_latex": "blind", "answer_sympy": os.environ.get("FAKE_BLIND", "45/28"),
            "method": "fake", "exact_match_search": "fake search", "notation_issues": ""}
 else:
-    out = {"verdict": os.environ.get("FAKE_VERDICT", "novel"), "novelty_score": int(os.environ.get("FAKE_SCORE", "3")),
+    verdict = os.environ.get("FAKE_VERDICT", "novel")
+    out = {"rulings": rulings, "closest_ruling": os.environ.get("FAKE_CLOSEST", "same" if verdict == "duplicate" else "different"),
+           "verdict": verdict, "novelty_score": int(os.environ.get("FAKE_SCORE", "3")),
            "closest_known": "none found", "closest_from_memory": False, "reason": "fake reason",
            "math_check": "fake check", "blind_vs_stored": "fake"}
 failed = os.environ.get("FAKE_FAIL") == str(phase)

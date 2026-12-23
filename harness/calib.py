@@ -175,7 +175,7 @@ def schema_errors(obj, schema: dict, path: str = "$") -> list[str]:
 def headless(prompt: str, schema: dict, *, box: Path | None = None, tools: str = "", effort: str = DEFAULT_EFFORT,
              system: str = "", timeout_min: float = 30, model: str = "") -> tuple[dict, dict]:
     """One sealed `claude -p` session on the Claude Code login. Returns (structured output, run info)."""
-    model = model or ibee.REVIEW_MODEL
+    model = model or ibee.RATER_MODEL
     own_box = box is None
     box = Path(tempfile.mkdtemp(prefix="ibee-calib-")) if own_box else box
     sid = str(uuid.uuid4())

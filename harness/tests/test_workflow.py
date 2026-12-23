@@ -15,6 +15,9 @@ import yaml
 from support import SPEC, CliCase, fixture
 
 
+RATED = {"FAKE_RATE_T": "20", "FAKE_RATE_D": "1"}  # agrees with the fixture's metadata
+
+
 class BatchTest(CliCase):
     def next(self, batch="b1") -> dict:
         return json.loads(self.ibee("next", batch, "--json").stdout)
@@ -46,6 +49,10 @@ class BatchTest(CliCase):
         self.assertEqual(self.next()["phase"], "verify")
         self.ibee("verify", "ib-0001", "ib-0002", ok=False)  # exit 1: reviews still missing
         plan = self.next()
+        self.assertEqual((plan["phase"], plan["ids"]), ("rate", ["ib-0001", "ib-0002"]))
+        self.assertEqual(plan["commands"], ["ibee review-run --batch b1 --block difficulty_review"])
+        self.ibee("review-run", "--batch", "b1", "--block", "difficulty_review", env=RATED)
+        plan = self.next()
         self.assertEqual((plan["phase"], plan["ids"]), ("review-1", ["ib-0001", "ib-0002"]))
         self.assertEqual(plan["commands"], ["ibee review-run --batch b1 --block novelty_review"])
 
@@ -64,6 +71,8 @@ class BatchTest(CliCase):
         self.assertEqual(self.batch()["slots"], [["ib-0001"], ["ib-0002", "ib-0003"]])
         self.write(fixture("ib-0003", 2, author="claude-gen-b1", batch="b1"))
         self.ibee("verify", "ib-0003", ok=False)
+        self.assertEqual((self.next()["phase"], self.next()["ids"]), ("rate", ["ib-0003"]))
+        self.rate("ib-0003")
         # the replacement's first review comes before anyone's second review
         self.assertEqual((self.next()["phase"], self.next()["ids"]), ("review-1", ["ib-0003"]))
         self.review("novelty_review", pid="ib-0003")
@@ -72,11 +81,6 @@ class BatchTest(CliCase):
         self.assertEqual(plan["commands"], ["ibee review-run --batch b1 --block final_audit"])
         for pid in ("ib-0001", "ib-0003"):
             self.review("final_audit", pid=pid)
-        plan = self.next()
-        self.assertEqual((plan["phase"], plan["ids"]), ("rate", ["ib-0001", "ib-0003"]))
-        self.assertEqual(plan["commands"], ["ibee review-run --batch b1 --block difficulty_review"])
-        self.ibee("review-run", "--batch", "b1", "--block", "difficulty_review",
-                  env={"FAKE_RATE_T": "20", "FAKE_RATE_D": "1"})
         self.assertEqual(self.next()["phase"], "verify")  # promotion
         self.ibee("batch-finish", "b1", ok=False)  # not yet
         self.ibee("verify", "ib-0001", "ib-0003")
@@ -126,6 +130,7 @@ class BatchTest(CliCase):
         self.assertEqual(self.next("b3")["phase"], "verify")
         self.ibee("verify", "ib-0002", ok=False)  # reviews missing, but no NOVELTY BLOCK from its own old id
         self.assertIn(self.read("ib-0002")["checks"]["novelty"]["status"], ("pass", "adjudicate"))
+        self.rate("ib-0002")
         plan = self.next("b3")
         self.assertEqual((plan["phase"], plan["ids"]), ("review-1", ["ib-0002"]))
 
@@ -191,7 +196,7 @@ class TimeLimitTest(CliCase):
         self.write(p)
         self.ibee("verify", "ib-0001", ok=False)  # reviews still missing
         self.assertIn("TIME       PASS", self.ibee("verify", "ib-0001", ok=False).stdout)
-        self.assertEqual(self.next()["phase"], "review-1")
+        self.assertEqual(self.next()["phase"], "rate")
 
     def test_metadata_outside_the_spec_is_a_fix(self):
         self.start(audience="high-school", min_diff="2")
@@ -228,8 +233,7 @@ class TimeLimitTest(CliCase):
         p = self.read()
         p["meta"]["est_time_sec"] = 200
         self.write(p)
-        self.review("novelty_review")
-        self.review("final_audit")
+        self.ibee("verify", "ib-0001", ok=False)
         self.rate(t=290)  # within the band around 200 s, but over the 250 s limit (no calibration: raw = calibrated)
         r = self.ibee("verify", "ib-0001", ok=False)
         self.assertIn("TIME       FAIL  the sealed rater's calibrated time 290s (raw 290s) is over the batch's 250s", r.stdout)
@@ -238,7 +242,7 @@ class TimeLimitTest(CliCase):
         self.assertEqual(plan["phase"], "fix")
         self.assertIn("a shorter version is a new problem, so reject this one", plan["detail"]["ib-0001"])
         path = self.db / "tests" / "f.yaml"  # the test side applies the same rule
-        path.write_text(yaml.safe_dump({"title": "F", "style": "live", "time_limit_sec": 250, "problems": ["ib-0001"]}))
+        path.write_text(yaml.safe_dump({"title": "F", "style": "live", "format": "practice", "time_limit_sec": 250, "problems": ["ib-0001"]}))
         self.assertIn("rater's calibrated time 290s", self.ibee("render", "f", "--tex-only", ok=False).stderr)
 
     def test_the_write_step_names_the_raters_time_ceiling(self):
@@ -252,7 +256,7 @@ class TimeLimitTest(CliCase):
         self.review("final_audit")
         self.rate()
         self.ibee("verify", "ib-0001")
-        test = {"title": "F", "style": "live", "problems": ["ib-0001"]}
+        test = {"title": "F", "style": "live", "format": "practice", "problems": ["ib-0001"]}
         path = self.db / "tests" / "f.yaml"
         path.write_text(yaml.safe_dump(test))
         out = self.ibee("test-next", "f").stdout
@@ -273,7 +277,7 @@ class TimeLimitTest(CliCase):
         self.assertIn("time limit 5:00", tex)  # slides show the round's limit, never the estimate
         self.assertNotIn("suggested time", tex)
         written = self.db / "tests" / "w.yaml"
-        written.write_text(yaml.safe_dump({"title": "W", "style": "written", "problems": ["ib-0001"]}))
+        written.write_text(yaml.safe_dump({"title": "W", "style": "written", "format": "practice", "problems": ["ib-0001"]}))
         self.assertIn("next: render", self.ibee("test-next", "w").stdout)  # written tests need no per-integral limit
 
 
@@ -289,7 +293,7 @@ class TestNextTest(CliCase):
         out = lambda: self.ibee("test-next", "t").stdout
         self.assertIn("next: spec", out())
         (self.db / "tests" / "t.yaml").write_text(yaml.safe_dump(
-            {"title": "T", "style": "written", "problems": ["ib-0001"], "spares": ["ib-0002"]}))
+            {"title": "T", "style": "written", "format": "practice", "problems": ["ib-0001"], "spares": ["ib-0002"]}))
         self.assertIn("not in the database: ib-0001", out())
         self.write(fixture("ib-0001", 0))
         self.ready("ib-0002", 1)

@@ -930,6 +930,14 @@ def to_latex(q: texmath.Integral) -> str:
     return f"\\int{bounds} {sp.latex(q.f)}\\,dx"
 
 
+def human(latex: str) -> str:
+    """sympy's LaTeX as a person would type it."""
+    for a, b in 2 * ((r"\{\\left\(((?:[^()]|\([^()]*\))*?) ?\\right\)\}", r"(\1)"), (r"\\log", r"\\ln"), (r"\\operatorname\{a(sin|cos|tan)\}", r"\\arc\1"),
+                 (r"(?<=[_^])\{(\w)\}", r"\1"), (r"\\(ln|sin|cos|tan|sinh|cosh|tanh|arctan|arcsin)\(x\)", r"\\\1 x"), (r" +", " ")):
+        latex = re.sub(a, b, latex)
+    return latex
+
+
 def tidy(q: texmath.Integral, seconds: int = 4) -> texmath.Integral:
     """Simplify the disguised integrand the way an author would before printing it."""
     def ring(*_):

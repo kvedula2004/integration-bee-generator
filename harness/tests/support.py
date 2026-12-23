@@ -52,7 +52,7 @@ VARIANTS = [
 # A tiny complete known-problem bank (public problems), so tests never read the private one.
 BANK_ENTRIES = [
     {"src": "mit-2023-sf2-3", "tier": "bee", "title": "MIT 2023 Semifinal 2 #3",
-     "statement": r"\int_0^\infty \frac{\tanh x}{x\cosh 2x}\,dx"},
+     "statement": r"\int_0^\infty \frac{\tanh x}{x\cosh 2x}\,dx", "answer": r"\ln 2"},
     {"src": "sine-power", "tier": "contest", "title": "a made-up contest",
      "statement": r"\int_0^{\pi/2} \frac{\sin^{2018} x}{\sin^{2018}x+\cos^{2018}x}\,dx"},
     {"src": "uk-x", "tier": "bee", "statement": r"\int_0^1 \frac{\ln(1+x)}{1+x^2}\,dx"},
@@ -71,6 +71,14 @@ def tiny_bank() -> Path:
         write_bank(_bank, "bank-one", dedupe.Index([dict(e) for e in BANK_ENTRIES],
                                                    [dedupe.analyze(e["statement"]) for e in BANK_ENTRIES]))
     return _bank
+
+
+def make_bank(root: Path, version: str, *extra: dict) -> None:
+    """The tiny bank plus some more known problems, at `root`."""
+    tiny_bank()
+    import dedupe
+    entries = [dict(e) for e in (*BANK_ENTRIES, *extra)]
+    write_bank(root, version, dedupe.Index(entries, [dedupe.analyze(e["statement"]) for e in entries]))
 
 
 def write_bank(root: Path, version: str, index=None, missing=()) -> None:
@@ -130,16 +138,23 @@ class CliCase(unittest.TestCase):
         return yaml.safe_load((self.db / f"{pid}.yaml").read_text())
 
     def review(self, block, verdict="novel", ok=True, pid="ib-0001", **fake):
-        """A sealed review through `review-run` and the fake CLI; verify first, as the workflow does."""
+        """A sealed review through `review-run` and the fake CLI; verify and rate first, as the workflow does."""
         self.ibee("verify", pid, ok=None)
+        if not self.read(pid).get("difficulty_review"):
+            self.rate(pid, ok=None)
         env = {"FAKE_VERDICT": verdict, **{f"FAKE_{k.upper()}": str(w) for k, w in fake.items()}}
         return self.ibee("review-run", pid, "--block", block, ok=ok, env=env)
 
     def rate(self, pid="ib-0001", ok=True, t=20, d=1, **fake):
         """A sealed difficulty rating through the fake CLI. The defaults agree with the fixture's metadata
         (20 s, D1), so the rating gate passes; pass t/d to make the rater disagree."""
+        if not fake and (t, d) == (20, 1) and ok and (self.read(pid).get("difficulty_review") or {}):
+            return None  # `review` already had it rated
         env = {"FAKE_RATE_T": str(t), "FAKE_RATE_D": str(d), **{f"FAKE_{k.upper()}": str(w) for k, w in fake.items()}}
         return self.ibee("review-run", pid, "--block", "difficulty_review", ok=ok, env=env)
+
+    def forget_calls(self):
+        (self.fake / "calls.jsonl").unlink(missing_ok=True)
 
     def calls(self) -> list[dict]:
         path = self.fake / "calls.jsonl"
