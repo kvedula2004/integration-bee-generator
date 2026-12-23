@@ -155,6 +155,8 @@ class Parser:
             return sp.E
         if name == "i":
             return sp.I
+        if self.peek() == "(" and (name in ("f", "g", "h", "F", "G", "H") or self.peek(1).lstrip("\\") == self.var and self.peek(2) == ")"):
+            raise TexError(f"{name}(...) is a named function, not a product")
         return sp.Symbol(name, positive=True)
 
     def raw_group(self) -> str:
