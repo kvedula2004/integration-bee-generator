@@ -98,7 +98,4 @@ divergent geometric series ⇒ ½ by convention — flag such conventions).
 2. **Shift/scaled Frullani on ℝ (D7–8).** Pick g with limits at ±∞ (a Gumbel CDF e^{−e^{−x}}, a
    nested exponential). Present g(x−a) − g(x) or g(2x) − g(x) with a = e, a year, or ln of something,
    so the answer is a·(g(−∞) − g(∞)) (never a γ-type constant). Hide the shift inside a tower.
-3. **Stack a known evaluation under two disguises (D8–10).** Choose an elementary target constant
-   (π³/16, π²/8, π⁴/90, π ln 2, (π/2) ln² 2 …) with a known kernel (arctan x/x, ln²x/(1−x), x/cosh x, e^{−x}ln x). Apply an inverse-hyperbolic
-   rewrite or a substitution (x = tanh u, x = e^{−t}, x ↦ 1/x) and then wrap in a pairing or IBP so
-   the solver needs 2–3 ideas. Run the shortcut audit; record the intended route and conventions.
+3. **One new mechanism, fully used (D8–10).** Start from a structure that is rarely seen in integrals (a map of order 3, a conserved quantity, a counting argument), and let it do two different jobs in the same solution. Stacking a known evaluation under substitutions is a disguise and is blocked.

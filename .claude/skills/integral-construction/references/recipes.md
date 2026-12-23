@@ -1,11 +1,11 @@
-# Construction recipes: seed families and target kernels
+# Finishing toolbox
 
-Raw material for the `C-…` methods in SKILL.md. The values come from
-`research/techniques-and-construction.md` and were checked numerically there. Seeds are
-**starting points**: every problem you save must change them (new parameters, a disguise, a
-different interval) and must be re-verified.
+Known evaluations and shapes, checked numerically in `research/techniques-and-construction.md`. **None of them is an idea, and none is a
+starting point.** Every line below is a known problem, and so is any substitution, reflection or change of constants of it. Use them for
+three things only: to evaluate a piece that your own idea leads to, to check a value, and to recognize that you have landed on
+something known.
 
-## Parametric families I(a) (for `C-parameter-insertion`)
+## Parametric families I(a)
 
 | Family | Closed form |
 |---|---|
@@ -26,10 +26,10 @@ different interval) and must be re-verified.
 | ∫₀^∞ dx/((1+x²)(1+xᵃ)) | π/4, for every a |
 | ∫₀^{2π} e^{cos x} cos(nx − sin x) dx | 2π/n! |
 
-Either fix a to a value that makes the integrand look foreign, or differentiate in a for moments,
-e.g. ∫₀^∞ x² e^{−x²} = √π/4.
+Differentiating in a gives moments, e.g. ∫₀^∞ x² e^{−x²} = √π/4. A member of a family with its parameter fixed is a known problem.
 
-## Target constant → kernel (for `C-series-to-constant`)
+## Which constant points to which known kernel
+If your answer is one of these, search for the kernel's disguises before going on.
 
 | Target | Kernels |
 |---|---|
@@ -44,20 +44,16 @@ e.g. ∫₀^∞ x² e^{−x²} = √π/4.
 | π²/4 | ∫₀^π x sin x/(1+cos²x), ∫₀^∞ x/sinh x |
 | −(π/2) ln 2 | ∫₀^{π/2} ln sin x |
 
-Then disguise the kernel with x = e^{−t}, x = tan θ, x = 1/t, x = t², or a Möbius map, and pick
-the map so the new limits are natural (0, 1, π/2, π, ∞).
-
 ## Answer F for `C-differentiate-answer`
 
-Good F shapes: eˣ·r(x) with a simple rational r; sin x/ln x; ln x/x^k; x^x and (x/e)^x;
-arctan(g) and ln(g) for g ∈ {x eˣ, x ln x, x + 1/x, sin x + cos x}; √(g)·h with matched
-derivative; F = f∘g with g′ factoring nicely. Then:
+Worn-out F: eˣ·r(x); ln x/x^k; x^x; arctan(g) and ln(g) for g ∈ {x eˣ, x ln x, x + 1/x, sin x + cos x}. Take F from the idea
+instead: the quantity that is conserved, the distance, the ratio that stays bounded. Then:
 1. Differentiate with sympy, `sp.together`, `sp.expand` the numerator, and partially refactor.
 2. Check the result reads like a natural integrand, with no leftover tell such as a lone
    `(x+2)**(-2)` term.
 3. Domain: pick where F is real and smooth, and record it in `verification.domain`.
 
-## Symmetry injection templates (for `C-symmetry-injection`)
+## Symmetry templates (recognize them; do not reuse them bare)
 
 - King: g(x) = h(x)/(h(x) + h(a+b−x)) integrates to (b−a)/2 for any positive h. Ugly h is fine.
 - Odd/even: easy even core + odd garbage. The garbage must be integrable everywhere on [−a, a].
@@ -65,7 +61,7 @@ derivative; F = f∘g with g′ factoring nicely. Then:
 - Reciprocal: on (0, ∞), f(x) + f(1/x)/x² structure; ln x × (a function of ln x that is odd).
 - x·f(sin x) on [0, π] gives (π/2)∫ f(sin x).
 
-## Discrete templates (for `C-discrete-piecewise`)
+## Discrete shapes (for `C-discrete-piecewise`)
 
 - ⌊x²⌋, ⌊√x⌋ → surds. ⌊1/x⌋ → ζ/γ (only use when the combination is elementary, e.g. ζ(2)/ζ(4)-type sums). c^{−⌊x⌋} → geometric series. φ^{⌊x⌋} → Lucas numbers.
 - Multiply by the derivative of the inside (x⌊x²⌋, ⌊ln x⌋/x) to give a substitution shortcut.

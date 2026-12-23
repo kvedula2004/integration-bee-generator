@@ -41,7 +41,7 @@ from sympy.codegen.cfunctions import log1p
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import texmath  # noqa: E402
 
-ENGINE = 5            # raise it when an analysis changes, so cached ones are computed again
+ENGINE = 6            # raise it when an analysis changes, so cached ones are computed again
 X = sp.Symbol("x", real=True)
 
 BLOCK_TEXT = 0.94     # same statement (digits included), when the known problem's formula could not be read
@@ -282,7 +282,16 @@ def _exact_log(e):
     return e
 
 
+def _real_power(e):
+    """An odd root of a negative number is negative in every contest, not complex; and |u^r| is |u|^r."""
+    if isinstance(e, sp.Abs):
+        return sp.Abs(e.args[0].base) ** e.args[0].exp
+    return sp.sign(e.base) ** e.exp.p * sp.Abs(e.base) ** e.exp
+
+
 def _numeric(f, **over):
+    f = f.replace(lambda e: isinstance(e, sp.Abs) and e.args[0].is_Pow and e.args[0].exp.is_Rational, _real_power)
+    f = f.replace(lambda e: e.is_Pow and e.exp.is_Rational and e.exp.q > 1 and e.exp.q % 2 == 1 and not e.base.is_nonnegative, _real_power)
     f = f.replace(lambda e: isinstance(e, sp.log), _exact_log)
     rates = [abs(float(e.args[0].coeff(X))) for e in f.atoms(sp.exp) if e.args[0].is_polynomial(X)
              and sp.degree(e.args[0], X) == 1 and e.args[0].coeff(X).is_number]
@@ -719,8 +728,8 @@ class Index:
         return out
 
     def by_fingerprint(self, a: dict) -> dict[int, tuple[str, tuple]]:
-        """{entry number: (why, which of our stretches equals which of theirs)}"""
-        out = {}
+        """{entry number: (why, which of our stretches equals which of theirs, how many of our stretches have a match)}"""
+        out, agree = {}, {}
         first = self.rows[:, 0] if len(self.rows) else None
         if first is None:
             return out
@@ -734,10 +743,11 @@ class Index:
                         for k in np.nonzero(near)[0] + lo:
                             theirs = self.tag[k]
                             i, pair = int(self.owner[k]), (label, theirs[0])
+                            agree.setdefault(i, set()).add(label)
                             if i not in out or self.whole(pair, i, a) and not self.whole(out[i][1], i, a):
                                 out[i] = (f"{way}{name} here matches {theirs[1]} there"
                                           + ("" if label == theirs[0] == "as printed" else f" ({label}; {theirs[0]})"), pair)
-        return out
+        return {i: (*v, len(agree[i])) for i, v in out.items()}
 
     def whole(self, pair: tuple, i: int, a: dict) -> bool:
         """Does this match cover a whole problem, and not just stretches that two problems happen to share?"""
@@ -770,7 +780,9 @@ class Index:
 
 
 def simple_ratio(v: float, limit: int) -> bool:
-    """A plain fraction: too many integrals share it for the value to mean anything."""
+    """A plain fraction: too many integrals share it for the value to mean anything. A number like 1001000 is not plain."""
+    if abs(v) > 5 * limit and abs(v - round(v)) <= 1e-10 * abs(v):
+        return round(abs(v)) % 1000 == 0 and round(abs(v)) // 1000 <= 10
     for q in range(1, limit + 1):
         p = v * q
         if abs(p - round(p)) <= 1e-10 * max(1, abs(p)):
@@ -818,16 +830,19 @@ def compare(index: Index, statement: str, analyses: list[dict], values: list[flo
         with np.errstate(all="ignore"):
             prints = index.by_fingerprint(a)
         members: dict[tuple, list[int]] = {}
-        for i, (_, family) in prints.items():
+        for i, (_, family, _) in prints.items():
             members.setdefault(family, []).append(i)
         # Two problems that share only part of their area, or that both come down to a standard kernel such as du/u^3, are
         # different problems: reviewers see them, but only a match of the whole printed integrals blocks by itself.
         proof = {f for f, m in members.items()
                  if min(index.size[i] for i in m) >= KERNEL_SIZE and len({index.group[i] for i in m}) <= COMMON_KERNEL}
-        for i, (why, family) in prints.items():
+        for i, (why, family, agree) in prints.items():
             whole = index.whole(family, i, a)
+            # A year-sized number is compared through small cases: when several of them agree, so does the pattern.
+            pattern = all(label.startswith("small case") for label in family)
+            weak = (1.9 + 0.1 * min(agree, 4), "small cases") if pattern else (1.4 + 0.1 * min(agree - 1, 4), None, True)
             add(i, "block" if family in proof and whole and a["size"] >= KERNEL_SIZE else "adjudicate", "fingerprint",
-                f"equal after a substitution: {why}", *((2.8, family) if whole else (1.4, None, True)))
+                f"equal after a substitution: {why}", *((2.8, family) if whole else weak))
     same = {i: w for i, w in index.by_value(values).items() if not skip(index.entries[i]["src"])}
     if len(same) <= COMMON_VALUE:
         for i, why in same.items():

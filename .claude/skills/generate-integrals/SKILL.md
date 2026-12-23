@@ -1,6 +1,6 @@
 ---
 name: generate-integrals
-description: Create new, original integration bee problems, put each one through two independent novelty reviews at creation, and save them to the private problem database with full metadata (difficulty, time, techniques, flavor, format, shock factor) and numeric verification. Use when the user asks to write, generate, brainstorm or add integrals / bee problems, e.g. "/generate-integrals 8 college mit live-final 300s D7-9". Not for assembling tests.
+description: Create new, original integration bee problems. Sealed sessions invent ideas from seed cards, a judge picks, writers finish them, and each problem is compared with a private bank of about 90,000 known integrals, rated, and reviewed twice. Results are saved to the private problem database with full metadata (difficulty, time, techniques, flavor, format, shock factor) and numeric verification. Use when the user asks to write, generate, brainstorm or add integrals / bee problems, e.g. "/generate-integrals 8 college mit live-final 300s D7-9". Not for assembling tests.
 ---
 
 # Generate integration bee problems
@@ -13,20 +13,19 @@ Goal: every saved problem is **novel**, prints a **single integral**, has an **e
 1. **Elementary answers only** — rationals, π, e, radicals, φ, exp/log/trig/inverse-trig/hyperbolic values.
    Never G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si/Ci/Ei, W, elliptic, or unevaluated sums. This holds for
    every flavor (uk/kaizo included): hard problems get hard *routes*, not exotic constants.
-2. **Novel problems only: no exact matches.** Never a problem from `research/`, the skill
-   exemplars/anchors, any real contest or textbook, or the existing database, verbatim or with only a
-   rename, rescale, reflection/inversion, or changed constant, year or bound. Similar ideas, shared
-   tricks and simple one-idea problems are allowed. Reuse techniques, never integrands.
+2. **Never a known problem, in any disguise.** Not a copy, not other numbers, not a substitution, reflection, inversion or
+   integration by parts of a problem in the bank, `research/`, the skills or the database. In finals, sharing the whole solution
+   path with a known problem is also enough to reject. In other rounds, a familiar trick in a new integrand is allowed.
 3. **Single-integral statements only.** Never print a double, triple or multiple integral (∬, ∭,
    ∫⋯∫, dx dy, dA, a region of the plane), an integral nested inside another's integrand, or an
    integrand defined through another integral. One integral under a lim, Σ or ⌊·⌋, separate integrals
    added or divided, and an integral as a bound are fine. Feynman, Frullani and Fubini swaps are fine
    as solution routes. Full rule: `integral-construction` → House rules.
 4. A problem counts as done only when `ibee.py verify` reports NUMERIC PASS + STATEMENT PASS + ELEMENTARY PASS +
-   NOVELTY PASS (or WARN with a justified `novelty_note`) + REVIEW PASS. REVIEW PASS requires
-   `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, from two
+   NOVELTY PASS (or ADJUDICATE, which the reviewers settle) + RATING PASS + REVIEW PASS. Nobody can explain a match away. REVIEW PASS requires
+   `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score` that meets the round's bar, from two
    different reviewers, neither the author. It also needs RATING PASS: a `difficulty_review` from the
-   sealed difficulty rater, a fourth session. The harness enforces this: without all three a problem
+   sealed difficulty rater, another session. The harness enforces this: without all three a problem
    cannot reach `verified` and `render` refuses it. Full detail: `integral-construction` → House rules.
 5. **The metadata agrees with the rater, or says why not.** When `meta.est_time_sec` falls outside
    the rater's 80% band around its calibrated time (about ×/÷ 2.8: the rater's times are typically
@@ -81,45 +80,31 @@ Name the batch with lowercase letters, digits and hyphens (e.g. `mit-final-1210`
 ## Phase guides
 `next` prints the phase, the ids it covers, the exact action and the commands. The guide for each phase:
 
+The first three phases are the research and creativity division. You run them; you never do their work. You do not suggest ideas,
+pick winners, write a problem or edit one that a sealed writer wrote so that it becomes a different problem. The reason: a session
+that has read thousands of integrals in this conversation invents the same ones again.
+
+### ideate
+Run `ibee ideate --batch <name>` in the background. Each sealed inventor gets its own hand of cards from
+`harness/creativity/seeds.yaml` (where the idea comes from, an object, a constraint, a surprise), a rare mechanism-setting pair from
+`ibee atlas`, and the list of what real papers overuse. No card repeats within a batch. Code checks every idea at once: the answer, the house
+rules, the time, and the matching engine. Dropped ideas are kept in `problems/ideas/<name>.yaml` with the reason.
+
+### judge
+Run `ibee judge --batch <name>`. One sealed judge scores the anonymous ideas on originality, naturalness, aha and fit. It is shown what the
+user finds creative, so it refuses to run until the user has judged the taste pairs (`ibee taste make`, ask the user, `ibee taste record`,
+`ibee taste test`). Never fill in the user's picks. Code picks the winners and keeps their mechanisms and settings varied.
+
 ### write
-Cost matters here: on 2026-12-12 a 10-problem batch spent about 70% of its tokens in this phase, because
-it ran inside a long conversation (every call re-read 100–365k tokens) and designed all 10 problems in
-one reasoning pass that hit the output cap. So:
+Run `ibee write-run --batch <name>`. Each winner is written up in its own fresh sealed session. Code runs the machine checks and gives the
+writer up to two repair turns; what still fails is dropped, and the next idea takes its place.
 
-1. **Start each batch in a fresh session.** If this conversation already holds other work, tell the
-   user to run `/clear` and start the batch again there; the batch file keeps the spec, and `ibee next`
-   resumes.
-2. **Read only what writing needs**, once per batch:
-   - `integral-construction` SKILL.md: house rules, the quality bar, the solution format and the
-     `verification:` quick reference. Open `references/verification.md` only for a block shape you
-     have not written before.
-   - The flavor's file `integral-flavors/references/<flavor>.md`.
-   - `.claude/skills/integral-feedback/references/lessons.md`: accumulated user preferences override defaults.
-   - For the labels: the scales in `integral-difficulty`, `integral-timing` (step costs, round fit),
-     `integral-shock-factor` and the IDs in `integral-techniques`.
+A batch started with `--writer hand` (only when the user asks to write a problem with you) skips these three phases: reserve an id with
+`ibee new --batch <name>`, read `integral-construction` and `integral-feedback/references/lessons.md`, and save the file yourself.
 
-   Skip `integral-audience-format` and `integral-flavors/SKILL.md` (the spec already fixed audience,
-   round and style) and every other `references/` file unless a specific question comes up.
-   If `research/` or skill exemplars changed since the last run, refresh the corpus with `ibee corpus`.
-3. **Check the database.** Run `ibee stats` and `ibee query --audience <a> --flavor <f> --min-diff <d-1> --max-diff <d+1>`. Avoid exact matches of existing problems. Prefer techniques that `stats` shows are under-represented unless the user asked for specific ones.
-4. **Write one problem at a time**, finishing each before starting the next:
-   1. Reserve one id: `ibee new --batch <name>` (it prints a skeleton with `author` and `batch`
-      filled in; never pick an id yourself).
-   2. **Draft** it, following integral-construction (above all "What makes a good bee problem"):
-      pick the key idea and an **elementary** answer, then write the most natural integral that
-      carries them; **invent** it rather than perturbing a famous one. Decide quickly: one idea, one
-      integrand, one solution. Don't explore many alternatives in your head.
-   3. Write the full solution in the readable format (integral-construction → Writing the solution).
-      If you can't solve it cleanly within the batch's time limit, it is mis-rated or too long.
-   4. **Save** `problems/<id>.yaml`. Fill every field, keep `status: draft`, keep the `author` and
-      `batch` lines, and make `meta.inspiration` name the idea family, never a source problem.
-   5. Run `ibee verify <id>` and `ibee lint <id>`, and fix any machine failure (answer check,
-      TIME, SPEC, NOVELTY, STATEMENT, ELEMENTARY) now, before the next problem.
-
-   Across the batch, vary techniques and answer forms (don't make five π/4 problems).
-5. **Let `verify` check the numbers.** Use a scratch script only to build an integrand or find a
-   closed form, or to support a `symbolic`/`family`/`expression` block that `verify` cannot evaluate
-   directly.
+### out-of-ideas
+Five rounds of ideas did not give enough original problems. Tell the user how many slots are open and why ideas were dropped, and let them
+choose: another round (`ibee ideate --batch <name> --more`) or fewer problems (`ibee batch-finish <name>`). Never lower the bar.
 
 ### verify
 Run the commands `next` prints (`verify` and `lint`). Review fails at this stage and `status` stays `draft`; that is expected. A `SOLUTION WARN` never blocks, but fix it now: the solution text is not part of the review hash, so rewriting it later is allowed but costs another pass.
@@ -139,8 +124,8 @@ Run the commands `next` prints (`verify` and `lint`). Review fails at this stage
   was a slip; if the honest label does not fit, redesign the problem.
 - STATEMENT FAIL → the statement is a double/multiple or nested integral: redesign it as a single integral (the double integral may only appear in the solution).
 - ELEMENTARY FAIL → the answer uses a forbidden constant or function: redesign (change coefficients, bounds or kernel) until it is elementary.
-- NOVELTY BLOCK → read the match. If it is a real match, discard the integrand and design a new one.
-- NOVELTY WARN → read each listed match; if none is an exact match, add a one-line `novelty_note:`; otherwise redesign.
+- NOVELTY BLOCK → it is a known problem. Reject it (the command is in the plan) and let the slot reopen. Do not change numbers to get past it.
+- NO-BANK → the known-problem bank is missing or not indexed: `ibee bank status`, then `ibee bank build`.
 - review gate → a review block is invalid (usually hand-edited, or not written by `review-run`). Clear the block (`{}`) and let `next` run the sealed review again.
 - rating gate with an invalid `difficulty_review` (hand-edited, not from `review-run`, or from a session that also wrote or reviewed the problem) → clear the block (`{}`) and let `next` rate it again.
 - rating gate with a disagreement → the sealed rater disputes your metadata; `next` shows both numbers. Read the rater's reasoning in `difficulty_review` (`techniques`, `revision_reason`, and the blind `route` under `runner.blind`) and re-time your own solution with `integral-timing`:
@@ -168,14 +153,26 @@ Outcomes:
 - **Not on the login**: if a session authenticated with anything but the Claude Code login, the run refuses to continue.
 
 ### rate
+Rating comes before the reviews, so that a problem too long for its round never costs two reviews.
+
 Run the command `next` prints (`ibee review-run --batch <name> --block difficulty_review`), in the background, and wait for it. You never rate a problem, and you never spawn a rater. Code starts one fresh sealed session per problem that sees only the statement and audience (never your metadata or solution), solves and rates it blind from the rubric skills, then sees the answer and gives final ratings. It records D, `est_time_sec`, shock, techniques, its route and whether it recognized the source. `next` then either asks for `verify` or, on a disagreement, sends the problem to `fix` (rating gate). VOID, stuck and stopped runs work as in review-1/review-2.
 
-### settle
-Run `ibee settle <name>`. Code does the rest:
-- It rejects and archives every `duplicate` or `flawed` problem, records the reviewer's reason in the batch file, and reopens the slot.
-- It moves a problem that changed after review to a new id.
+### Rulings, decoys and bars
+- **Rulings:** each reviewer gets the closest known problems and must rule on every one: same, disguised, same path or different. Code rejects a
+  review that skips one or that never searched. `late-ruling` asks for the same on matches that a grown bank found later.
+- **Decoys:** a known problem in disguise is hidden among the reviews of a batch of three or more. A miss throws that round of reviews away. A second miss
+  stops the batch (`stopped`): tell the user, and wait.
+- **Bars:** finals need both scores ≥ 3 for each problem and a mean ≥ 3.5. Other rounds need ≥ 2, a mean ≥ 2.75 and at most a third at 2. `practice` has no bar.
+  A review is never run again to get a better score.
 
-Do not reject a problem for a low score: the score is recorded and stays with it. Keep `--by` truthful in any `feedback` you write: use `user` only for the user's own words.
+### settle, raise
+Run `ibee settle <name>`. Code does the rest:
+- It archives every problem that is a known one, flawed or below the bar, records the reviewer's reason, and reopens the slot.
+- It moves a problem that changed after review to a new id.
+- In `raise`, every problem is sound but the batch as a whole is not original enough. The least original ones stay in the database, and
+  their slots reopen for better ideas.
+
+Keep `--by` truthful in any `feedback` you write: use `user` only for the user's own words.
 
 ### finish
 Run `ibee batch-finish <name>`. It indexes the database and prints the report table. The table shows id, statement, difficulty, time, shock, both novelty scores, techniques and answer-check method; it gives no answers or solutions. Relay it to the user, and make sure the report says:

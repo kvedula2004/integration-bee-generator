@@ -1,6 +1,6 @@
 ---
 name: integral-construction
-description: How to build new, original integration bee problems and save them so `ibee.py verify` passes. Load before writing any problems/<id>.yaml. Covers reverse-engineering from a chosen answer, disguise, symmetry injection, Feynman/parameter insertion, nice target constants, controlling difficulty and time, auditing for unintended shortcuts and ugly or CAS-only answers, divergence/pole/branch pitfalls, answer-format conventions, the originality and single-integral-statement rules, exact syntax for the `verification:` block (definite/indefinite/expression/manual, breakpoints, domain, constants), and a pre-save checklist.
+description: How to build new, original integration bee problems and save them so `ibee.py verify` passes. Load before writing any problems/<id>.yaml. Covers turning an original idea into a clean printed integral, construction methods, nice target constants, controlling difficulty and time, auditing for unintended shortcuts and ugly or CAS-only answers, divergence/pole/branch pitfalls, answer-format conventions, the originality and single-integral-statement rules, exact syntax for the `verification:` block (definite/indefinite/expression/manual, breakpoints, domain, constants), and a pre-save checklist.
 ---
 
 # Integral construction
@@ -16,8 +16,9 @@ description: How to build new, original integration bee problems and save them s
 > 2. **Every problem is novel: no exact matches.** An exact match is a known problem (anything in
 >    `research/`, any skill exemplar/anchor, any real contest or textbook) or a database problem
 >    reproduced verbatim, or with only a variable rename, a rescale, a reflection or inversion, or a
->    changed constant, year or bound, so that a solver who knows the original solves it with the same
->    steps. Similar ideas, shared tricks and simple one-idea problems are allowed.
+>    changed constant, year or bound, or after a substitution or integration by parts, so that a
+>    solver who knows the original solves it with the same steps. In a final (`live-final`), sharing the whole solution path with a
+>    known problem is enough. Elsewhere a familiar trick in a new integrand is allowed.
 > 3. **Single-integral statements only.** The printed statement contains exactly one integral to
 >    evaluate. **Banned in statements:** double, triple and multiple integrals in any notation (∬, ∭,
 >    ∫⋯∫, ∫∫ … dx dy, an integral over a region such as [0,1]² or a disc, area/volume elements dA, dV),
@@ -29,21 +30,24 @@ description: How to build new, original integration bee problems and save them s
 >    `fubini-swap`, `laplace-transform`, a Riemann sum read as a double integral, swapping a sum and
 >    an integral.
 > 4. All three are enforced by `ibee.py verify`/`check`: the single-integral statement check
->    (STATEMENT; `lint` flags it too), the elementary-answer check, the machine novelty check against
->    `harness/known_corpus.json` and the database, **and** two independent reviews at creation,
->    `novelty_review` and `final_audit`, each with verdict `novel` and a `novelty_score`, by two
->    different reviewers, neither the `author`, plus a `difficulty_review` from the sealed difficulty
->    rater. A problem that fails any of them cannot reach `verified` and `render` refuses it. A test
+>    (STATEMENT; `lint` flags it too), the elementary-answer check, the matching engine, which
+>    compares the problem and its disguises with a private bank of about 90,000 known integrals and
+>    with the database, a `difficulty_review` from the sealed difficulty rater, **and** two
+>    independent reviews at creation, `novelty_review` and `final_audit`, each with verdict `novel`,
+>    a ruling on every close known problem and a `novelty_score` that meets the round's bar, by two
+>    different reviewers, neither the `author`. A problem that fails any of them cannot reach `verified` and `render` refuses it. A test
 >    also refuses a problem whose metadata the rater disputes (time outside the rater's 80% band,
 >    or D 2 or more from its corrected D) until the metadata is fixed or `meta.calibration_note`
 >    says why it stands. The briefs are
 >    in `harness/briefs/`.
 
-You **build** problems backwards. Choose the key idea and the answer first, then write the most
-natural integral that carries them. Never search for an integral and hope it is nice. Use technique IDs from the `integral-techniques`
+You start from an **idea**, never from an integral. An idea is something that is true for a reason
+(`integral-ideation`); the integral is the question which that reason answers. In a batch, the idea
+arrives already chosen by the judge. Write the most natural integral that carries it. Use technique IDs from the `integral-techniques`
 skill. Detail lives in:
 - [references/verification.md](references/verification.md): exact verifier behavior and recipes per problem shape (read before writing any `verification:` block)
-- [references/recipes.md](references/recipes.md): parametric families, constant→kernel table, templates
+- [references/originality.md](references/originality.md): how to keep an idea original while writing it up
+- [references/recipes.md](references/recipes.md): the finishing toolbox: known evaluations and constants for checking and cleaning up
 - [references/examples.md](references/examples.md): 3 complete YAML files that pass verify
 
 ## What makes a good bee problem (read this first)
@@ -68,22 +72,22 @@ on all four counts below. Contrived disguise, heavy machinery and long chains we
    If you cannot state the key idea in one plain sentence (the solution's Key idea line), the
    problem is not ready.
 
-Novelty means *not an exact match*, not exotic. Get it from a fresh setting or a fresh combination
-of a clean idea, never from piling on disguise. A natural problem with a well-used trick beats a
-contrived one with a rare trick. Before saving, ask yourself: would this go on a real MIT slide?
+Original does not mean exotic. Get originality from where the idea comes from, never from piling on
+disguise: the matching engine undoes disguises, and so do contestants. Before saving, ask yourself: would this go on a real MIT slide?
 
 ## Workflow
 
 1. **Spec.** Fix the audience (high-school/college/open), target difficulty (1–10), est. time,
    shock (1–5), format, and 1–2 technique IDs. Check that the techniques are in-syllabus for the
    audience (`integral-techniques` → Syllabus).
-2. **Pick the answer + idea.** Choose a nice answer (below) and a construction method (below).
-3. **Build** the integrand. Use sympy for any nontrivial algebra (differentiating a chosen answer,
-   expanding a disguise) rather than doing it by hand.
+2. **State the idea** in one sentence, and the answer it leads to.
+3. **Build** the integrand with a method below. Use sympy for any nontrivial algebra (differentiating
+   a chosen answer, collecting terms) rather than doing it by hand. Search the result with
+   `ibee bank find '<latex>'` (`./find` in a sealed session), also after its natural first step.
 4. **Audit:** shortcuts, answer form, interval/domain (sections below).
-5. **Write** the YAML. Reserve the id and get the skeleton from
-   `.venv/bin/python harness/ibee.py new --batch <batch>` (plain `new` only suggests an id without
-   reserving it), and save to `problems/<id>.yaml`.
+5. **Write** it. A sealed writer hands the fields to the harness, which saves the file. In a batch
+   written by hand, reserve the id with `.venv/bin/python harness/ibee.py new --batch <batch>` and
+   save to `problems/<id>.yaml`.
 6. **Verify + lint:** `.venv/bin/python harness/ibee.py verify <id>` and `... lint <id>`. Iterate
    until both are clean. Never hand-edit `verification.status` to `pass`.
 7. Run the pre-save checklist at the bottom.
@@ -93,15 +97,15 @@ contrived one with a rare trick. Before saving, ask yourself: would this go on a
 | ID | Move | Best for |
 |---|---|---|
 | `C-differentiate-answer` | Pick a nice F, differentiate, recombine over a common denominator so the structure hides | indefinite; reverse product/quotient/chain, cancelling-nonelementary, log-diff |
-| `C-disguise-substitution` | Take a known ∫g(u)du, set u = φ(x), present ∫g(φ)φ′. Pick φ so the limits stay natural. Two layers = harder | any |
-| `C-symmetry-injection` | King: g(x)+g(a+b−x)=c gives c(b−a)/2 for any ugly g. Odd garbage on [−a,a]. f/(1+c^{odd}). x→1/x on (0,∞) | "looks impossible, answer π/4" (shock 4–5) |
-| `C-parameter-insertion` | Take I(a) with a known closed form; fix a, or differentiate in a. The parameter integral stays in the solution: print one integral | Feynman, Frullani, Gaussian, Beta |
-| `C-series-to-constant` | Choose an elementary series target (π²/6, π²/12, π²/8, π⁴/90, ln 2, π/4, 1 − ln 2, …), pick its kernel, then disguise. **Never** ζ(3), G, γ targets | college/kaizo definite |
+| `C-natural-coordinates` | The idea has its own variable (an angle, a time, a ratio). Print the integral in the variable a stranger would use. **Never** apply this to a known integral: that is a disguise, and it is rejected | geometry, physics, probability |
+| `C-symmetry-injection` | Find a map that suits *your* integrand: an involution of one factor, a map of order 3, a function and its inverse. The bare King, odd-garbage and 1+c^{odd} templates are worn out | "looks impossible, one line" (shock 4–5) |
+| `C-parameter-insertion` | A parameter that means something in the idea; differentiate or integrate in it. The parameter integral stays in the solution: print one integral. Fixing the parameter of a famous family is a copy | Feynman, Frullani |
+| `C-series-to-constant` | The idea is a sum with a meaning (a count, a probability) and an elementary value; find the integral that computes it term by term. **Never** ζ(3), G, γ targets | college/kaizo definite |
 | `C-discrete-piecewise` | Encode a telescoping/geometric/Lucas sum as ∫ of a step function | floor, frac, max/min |
 | `C-identity-collapse` | Write 1, x, √x, 4sin³x in an elaborate exact form (trig walls, nested radicals, towers, a³+b³+c³−3abc) | quick qualifier problems, shock 4–5 |
 | `C-combine-tricks` | Chain 2 methods where the first output feeds the second; keep each link natural and the total within est ≤ L | SF/finals (D7–9) |
 
-Seed tables for each are in `references/recipes.md`. Year numbers (2026, 2027) are welcome as
+Known evaluations that help with checking are in `references/recipes.md`. Year numbers (2026, 2027) are welcome as
 large parameters: they force a general-n insight. They also mean the printed problem cannot be
 checked numerically, so write a general-n solution and use `method: symbolic` or `family`.
 
@@ -120,8 +124,7 @@ checked numerically, so write a general-n solution and use `method: symbolic` or
 ## Controlling difficulty and time
 
 Difficulty and time are separate axes (`integral-difficulty` skill for the rubric):
-- **Difficulty** rises with the number of trick steps, the obscurity of the key insight, the
-  layers of disguise, and whether a special-constant identity is needed.
+- **Difficulty** rises with the number of trick steps, the obscurity of the key insight, and whether a special-constant identity is needed.
 - **Time** rises with mechanical burden: partial-fraction size, surds, number of floor pieces. A
   one-insight problem can be D7/T1.
 - Ladders: qualifier = 1 idea, visible. QF = 1 idea, hidden. SF = 1 hidden idea or 2 short ones.
@@ -244,16 +247,14 @@ to reconstruct every step.
 
 ## Novelty rule (house rule 2)
 
-- **Never produce an exact match** (definition in house rule 2). That covers MIT, UK, FAMAT, SMT, BMT,
-  HMMT, Kaizo, Putnam, textbook chestnuts (∫ln sin, Dirichlet, Gaussian, ∫ x/(eˣ−1), …), JEE and
-  Doubtnut banks, MSE favorites, everything in `research/` and every example/anchor in the skills.
-  Those exist **for calibration only**.
-- **Do reuse ideas, not integrands.** "Uses King's property" is fine; "the √sin/(√sin+√cos) integral
-  with 2026 instead of ½" is not. Sharing a trick, or a trick and an answer value, with a known problem
-  is allowed when the problem itself is different.
-- **Aim for a high `novelty_score`.** Reviewers score every problem from 1 to 5 (scale in
-  `harness/briefs/common.md`). A familiar idea is allowed but scores low, and a low score makes a problem less useful later.
-  Scores rise with an unusual mechanism or a combination that forces real restructuring.
+- **Never a known problem, in any disguise** (definition in house rule 2). That covers every bee, contest and
+  textbook, JEE and Doubtnut banks, MSE favorites, everything in `research/` and every example or anchor in the skills.
+  Those exist **for calibration only**. An earlier batch contained a real contest problem word for word; its author had seen the
+  warning and explained it away. Since then nobody can clear a match: a proven one is blocked, and the sealed reviewers rule on the rest.
+- **Start from the idea, not from a famous integral.** `integral-ideation` says how, and lists the clichés.
+- **Meet the bar.** Reviewers score every problem from 1 to 5 (scale in `harness/briefs/common.md`), and code enforces the round's
+  minimum: both scores at least 3 in finals with a batch mean of at least 3.5; elsewhere at least 2, a mean of at least 2.75, and at
+  most a third of the batch at 2. A review is never repeated to get a better score.
 - **Familiar templates.** These are allowed unless one is an exact match of a specific known problem,
   but generators reach for them by reflex and they score 1 or 2. Prefer something else:
   - eˣ(f + f′) with an f that already appears in JEE/Doubtnut banks (e.g. x/√(1+x²))
@@ -277,18 +278,13 @@ to reconstruct every step.
   - partial fractions that split into two listed chestnuts ((x − sin x)/x³ + sin x/(x(1 + x²)))
   - Lobachevsky with 1/(1 + sin²x) or 1/(1 + cos²x)-type weights
   - x → 1/x arctan pairing against a symmetric quadratic weight x² + ax + 1
-- **Design from scratch:** pick technique + target elementary answer, then invent the integrand
-  (C-differentiate-answer, C-symmetry-injection with your *own* g, C-identity-collapse with your own
-  identity). Do not start by recalling a famous integral and perturbing it.
-- **Machine check:** `ibee.py verify`/`check` runs a novelty check — text similarity against ~900
-  known integrals (`harness/known_corpus.json`) and all database problems, plus an integrand
-  fingerprint (same integrand up to scale or reflection on the same interval ⇒ BLOCK). `BLOCK` ⇒
-  redesign. `WARN` (similar text or same numeric value as a known integral) ⇒ inspect each match; if
-  it is not an exact match, write a one-line `novelty_note:` saying why, else redesign.
-  The machine check is a floor, not a ceiling: you must also judge exact matches it cannot detect.
+- **Machine check:** `ibee.py verify`/`check` compares wording, structure with the numbers masked, value, and the integrand's shape
+  after any substitution, with the private bank and the database. `BLOCK` ⇒ the problem is known: drop the idea. `ADJUDICATE` ⇒ it is
+  close to a known one, and the reviewers will rule on it; read the match now, and drop the idea if you would rule "same".
+  `NO-BANK` ⇒ the bank or its index is missing (`ibee bank build`). The machine is a floor: you must also judge what it cannot see.
 - `meta.inspiration` names the *technique/idea family* (e.g. `"King's property with an
   original rational weight"`), never "variant of <contest problem>".
-- After editing `research/` or skill exemplars, run `ibee.py corpus` to refresh the known corpus.
+- After editing `research/` or skill exemplars, run `ibee bank import notes` and `ibee bank build`, so that the bank knows them.
 
 ## The `verification:` block (quick reference; details in references/verification.md)
 
@@ -341,7 +337,7 @@ verification: {method: manual, note: "...", status: unverified}
 
 ## Pre-save checklist
 
-- [ ] The answer was chosen first, and it is nice (≤ 2 constants, or a compact antiderivative); `mp.identify` finds nothing shorter
+- [ ] The idea fits in one plain sentence, and the answer is nice (≤ 2 constants, or a compact antiderivative); `mp.identify` finds nothing shorter
 - [ ] The intended human solution is written in `solution` in the readable format (Key idea, numbered steps with displayed equations, answer; see "Writing the solution"). No CAS/table-only route
 - [ ] Shortcut audit done. Difficulty, time and shock match the real fastest route
 - [ ] `meta.est_time_sec` is at most the batch's time limit, and audience, flavor, format and difficulty fit its spec (TIME FAIL / SPEC FAIL otherwise)
@@ -351,8 +347,8 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] The indefinite `domain` is set and valid; +C is omitted; log bars are dropped only where safe
 - [ ] Answer is elementary (house rule 1) — no G, γ, ζ(odd), Γ(p/q), Li, erf, W, …
 - [ ] The statement is a single integral (house rule 3) — no ∬/∭/∫⋯∫, dx dy, dA, nested inner integral or integral-defined integrand
-- [ ] Novel (house rule 2): not an exact match of a known or database problem; designed from scratch; any novelty WARN justified in `novelty_note`
+- [ ] Novel (house rule 2): started from an idea, not from a known integral; searched as printed and after its first step; no close match you would call the same
 - [ ] The notation is unambiguous ((ln x)², arcsin, parenthesized towers)
-- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS/WARN-JUSTIFIED, TIME PASS, SPEC PASS, and `ibee.py lint <id>` → 0 issues. REVIEW and RATING stay failing, and status stays `draft`, until both reviews and the rating are in
+- [ ] `ibee.py verify <id>` → NUMERIC PASS, STATEMENT PASS, ELEMENTARY PASS, NOVELTY PASS or ADJUDICATE, TIME PASS, SPEC PASS, and `ibee.py lint <id>` → 0 issues. REVIEW and RATING stay failing, and status stays `draft`, until both reviews and the rating are in
 - [ ] `verification.answer` matches the LaTeX `answer`
 - [ ] A huge exponent or parameter uses `symbolic` or `family`, and `solution` proves the general case

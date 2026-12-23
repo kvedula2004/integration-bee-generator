@@ -109,7 +109,7 @@ meta:
   shock_factor: 2
   answer_form: pi-sqrt
   tags: [construction:C-symmetry-injection]
-  inspiration: "classic x sin x/(1+cos^2 x); constant changed and denominator disguised"
+  inspiration: "public classic, kept here only to show the file format; as a new problem it would be blocked"
 feedback: []
 ```
 

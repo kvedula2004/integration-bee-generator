@@ -165,5 +165,31 @@ class Reading(unittest.TestCase):
             self.assertEqual(sp.simplify(texmath.parse_integral(s).f - want), 0, s)
 
 
+
+class Numbers(unittest.TestCase):
+    def one(self, tex):
+        return dedupe.analyze_integral(texmath.parse_integral(tex), True)
+
+    def test_odd_roots_of_negative_numbers_are_real(self):
+        self.assertAlmostEqual(self.one(r"\int_{-1}^{1} (1+\sqrt[3]{x})^3\,dx")["value"], 5.6, places=9)
+
+    def test_the_size_of_a_half_power_has_a_fingerprint(self):
+        a = self.one(r"\int_0^{1/2} \frac{1}{\left|(x-1)^{\frac{3}{2}}\right|}\,dx")
+        self.assertAlmostEqual(a["value"], 2 * (2 ** 0.5 - 1), places=9)
+        self.assertTrue(a["rows"])
+
+    def test_a_named_function_is_not_a_product(self):
+        for tex in (r"\int_7^{20} \nu(x)\,dx", r"\int_0^1 f(2x)\,dx", r"\int_0^1 g(t)\,dt"):
+            with self.assertRaises(texmath.TexError, msg=tex):
+                texmath.parse_integral(tex)
+        self.assertEqual(str(texmath.parse_integral(r"\int_0^1 a(x+1)\,dx").f.expand()), "a*x + a")
+
+    def test_a_large_whole_number_is_a_telling_value(self):
+        self.assertFalse(dedupe.simple_ratio(1001000.0, 400))
+        self.assertFalse(dedupe.simple_ratio(88913.0, 400))
+        for plain in (1.0, 0.75, 1000.0, 2000.0, 12.5):
+            self.assertTrue(dedupe.simple_ratio(plain, 400), plain)
+
+
 if __name__ == "__main__":
     unittest.main()

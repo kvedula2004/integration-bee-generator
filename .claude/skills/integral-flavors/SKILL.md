@@ -9,8 +9,7 @@ description: Competition "flavor" styles for integration bee problems (mit, uk, 
 > have **elementary answers** (no G, γ, ζ(3)/odd ζ, Γ(p/q), Li, erf, Si, W, elliptic — π², √π, φ are fine),
 > must print a **single integral** (never a double, triple or multiple integral, or an integral nested
 > inside another's integrand; Feynman, Frullani and Fubini swaps are fine as solution routes)
-> and must be **novel** (not an **exact match** of a known contest/research/exemplar problem or database
-> problem: verbatim, or with only a rename, rescale, reflection or changed constant/year/bound). Real-contest material here is for calibration only. Details and enforcement:
+> and must be **novel** (not a known problem or a database problem, in any disguise). Real-contest material here is for calibration only. Details and enforcement:
 > `integral-construction` → House rules; `ibee.py verify` runs all three checks.
 
 `meta.flavor` is a **list** from this controlled vocabulary. Spell IDs exactly; don't invent new ones
@@ -43,11 +42,9 @@ and recipes. **Read the file for the flavor you are writing before you draft.**
 2. **Primary flavor first; at most 2.** Add a second only when the problem genuinely fits both
    (e.g. `[uk, kaizo]` for a UK R1 #30 type evaluation, `[famat, hs-contest]` for a plain HS
    King problem).
-3. **`classic`** means the core idea *is* a well-known chestnut (recognisable to a prepared solver).
-   Pair it with the venue flavor it is written for (`[mit, classic]`) and record the idea family in
-   `meta.inspiration`. A `classic` problem in the DB must still pass house rule 2: new numbers
-   alone are an exact match, so the solution steps must change too. Apply the −1 chestnut adjustment from
-   `integral-difficulty` only when the variant is still recognisable.
+3. **`classic`** means the timeless voice of the famous integrals: a short print, natural bounds, an elegant
+   reason. It never means a variant of one, which is a known problem and is blocked. Pair it with the venue
+   flavor it is written for (`[mit, classic]`) and record the idea family in `meta.inspiration`.
 4. **Flavor must agree with audience** (see `integral-audience-format`): `famat`/`hs-contest` →
    `high-school`; `mit`/`uk`/`college-generic` → `college`; `kaizo` → `open`; `classic` → any.
    If a famat-styled problem needs a college-only technique, it is not famat; re-style or relabel.

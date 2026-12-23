@@ -30,20 +30,18 @@ Follow the paired venue flavor. The chestnut's canonical answer shape is usually
 `beta-gamma`, `catalan`, `wallis`.
 
 ## Difficulty (unified scale)
-Spans 3–10. Apply the **chestnut adjustment (−1)** from `integral-difficulty` only when the variant is
-still recognisable; a heavily disguised variant is rated as new. Shock is usually *lower* than the
+Spans 3–10. The **chestnut adjustment (−1)** from `integral-difficulty` is for rating real
+chestnuts. A new problem never needs it. Shock is usually *lower* than the
 statement suggests for experienced solvers (they know the punchline): typically 2–4.
 
 ## Do
-- Change the solution steps, through a new disguise layer, reduction or pairing partner. A changed
-  parameter, bound or year alone is an exact match and gets rejected. Keep the chestnut's elegance.
+- Take a chestnut's elegance, never the chestnut. A variant, a disguise or a new parameter of one is a known problem and is blocked.
 - Record the idea family in `meta.inspiration` (e.g. "King's property", "log-sine reduction"), never
   a source problem.
-- Use classics to teach in `practice` sets: chestnut → generalisation → disguised variant.
-- Use one recognisable classic as a crowd-pleasing callback in a final.
+- Aim for a problem that could become a classic: a print anyone remembers after one look, and a solution people retell.
 
 ## Don't
-- **Never store an exact match of a chestnut** in the DB (CLAUDE.md: novel problems only).
+- **Never store a chestnut or a disguise of one** in the DB (CLAUDE.md: novel problems only).
 - Don't call a problem `classic` merely because it uses a common technique — the specific integral (or
   a 1-parameter family of it) must be famous.
 - Don't use known anti-examples: ∫₀^{π/4} tan²x/(1+x²) dx (MIT 2015 typo; no closed form, true ≈ 0.156504),
@@ -66,14 +64,8 @@ statement suggests for experienced solvers (they know the punchline): typically 
 | standard | `\int_0^1\{1/x\}\,dx` | `1-\gamma` | 8 |
 | Coxeter (= UF 2023 #27) | `\int_0^{\pi/2}\arccos\frac{\cos x}{1+2\cos x}dx` | `\frac{5\pi^2}{24}` | 10 |
 
-## Recipes for an original classic-variant
-1. **Parameter swap + venue dressing (D4–5).** Take a family with a free parameter (1/(1+tanᵃx),
-   1/((1+x²)(1+xᵃ)), (xᵃ−1)/ln x). Set the parameter to a year, e, π or √2025, change the interval by a
-   substitution (x = tan θ, x = e^{−t}) so the familiar form is one step away, and write in the venue's
-   notation. Answer unchanged or trivially rescaled.
-2. **Chestnut as the last step (D6–7).** Build a problem whose first move (IBP, King, substitution) reduces
-   to a chestnut the audience may quote (∫ln sin, ∫sin x/x, Serret). The new part is the reduction;
-   the chestnut supplies a clean constant. Tag both technique IDs.
-3. **Teaching ladder (practice).** For a `practice` set: chestnut-variant (D4) → same idea with a
-   disguise (D5–6) → combined with a second technique (D7). Label all `[classic]` + venue, with the
-   same `meta.inspiration`.
+## Recipes for an original problem in the classic voice
+1. **Ask what the chestnut is true of (D4–6).** Find the reason behind a famous result (a symmetry, a mean value, an area), leave the
+   integral behind, and look for another thing that holds for the same reason.
+2. **Timeless print (D5–7).** At most two functions, no year, natural bounds. Let the difficulty be in what the solver has to notice.
+3. **Two short descriptions of one number (D5–8).** Compute a length, an area or a chance in two ways, and print the harder one.

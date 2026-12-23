@@ -1434,6 +1434,8 @@ def _skill_statements() -> list[dict]:
     entries, seen = [], set()
     for sk in ibee.RATER_SKILLS:
         for path in sorted((ROOT / ".claude" / "skills" / sk).rglob("*.md")):
+            if path.name == ibee.NOT_FOR_RATER:
+                continue
             for lineno, line in enumerate(path.read_text().splitlines(), 1):
                 for stmt in novelty.extract_statements(line):
                     norm = novelty.normalize(stmt)
@@ -1458,6 +1460,8 @@ def skill_leaks() -> dict[str, str]:
     hits = {}
     for sk in ibee.RATER_SKILLS:
         for f in sorted((ROOT / ".claude" / "skills" / sk).rglob("*.md")):
+            if f.name == ibee.NOT_FOR_RATER:
+                continue
             for line in f.read_text().splitlines():
                 if re.search(r"\bMIT\b", line):
                     for m in LABEL.finditer(line):
