@@ -3207,7 +3207,7 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
     if spares:
         probs.append("\\backupdivider")
         probs += [_live_slide(f"Backup {j}", p, time_limit) for j, p in enumerate(spares, 1)]
-        spare_key = ("\\medskip\n{\\large\\bfseries Backup problems}\n"
+        spare_key = ("\\par\\needspace{13\\baselineskip}\\medskip\n{\\large\\bfseries Backup problems}\n"
                      "\\begin{enumerate}[label=\\textbf{B\\arabic*.}, itemsep=10pt]\n"
                      + "\n\n".join(_key_item(p, solutions, meta) for p in spares) + "\n\\end{enumerate}")
     sheet = "\n".join(f"{i} & & & & & \\\\ \\hline" for i in range(1, len(ps) + 1))
