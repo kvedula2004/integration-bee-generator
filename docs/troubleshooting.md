@@ -34,7 +34,7 @@ Claude handles these during a batch. The meaning:
 | `STATEMENT FAIL` | the statement has a double, nested or indirectly defined integral | redesign it as one integral |
 | `ELEMENTARY FAIL` | the answer uses a forbidden constant or function | change the problem until the answer is elementary |
 | `TIME FAIL` | too long for the round | a shorter version is a new problem; reject this one. Never lower the estimate |
-| `SPEC FAIL` | audience, style, round or difficulty is outside the batch's spec | correct the label if it was a slip, otherwise redesign |
+| `SPEC FAIL` | audience, style, round, difficulty or shock is outside the batch's spec | correct the label if it was a slip, otherwise redesign |
 | `NOVELTY BLOCK` | it is a known problem | reject it. New numbers do not help |
 | `NOVELTY UNCHECKABLE` | the formula could not be read | write it in plain LaTeX |
 | `NO-BANK` | the bank is missing, incomplete or from an older engine | `ibee bank status`, then `ibee bank build` |

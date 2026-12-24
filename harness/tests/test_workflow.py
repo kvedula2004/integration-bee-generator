@@ -206,6 +206,17 @@ class TimeLimitTest(CliCase):
         self.assertIn("SPEC FAIL: meta.audience is 'college'; the batch asks for 'high-school'", why)
         self.assertIn("SPEC FAIL: meta.difficulty 1 is outside the batch's D2-5", why)
 
+    def test_shock_below_the_spec_is_a_fix(self):
+        self.start(min_shock="3")
+        p = self.read()
+        for shock, fits in ((2, False), (3, True)):
+            p["meta"]["shock_factor"] = shock
+            self.write(p)
+            self.ibee("verify", "ib-0001", ok=False)
+            plan = self.next()
+            self.assertEqual(plan["phase"], "rate" if fits else "fix")
+            self.assertEqual("SPEC FAIL: meta.shock_factor 2 is below the batch's 3" in str(plan.get("detail")), not fits)
+
     def test_verify_never_promotes_a_problem_over_its_batch_limit(self):
         self.start(limit="300")
         self.review("novelty_review")

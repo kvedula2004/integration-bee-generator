@@ -340,7 +340,7 @@ verification: {method: manual, note: "...", status: unverified}
 - [ ] The idea fits in one plain sentence, and the answer is nice (≤ 2 constants, or a compact antiderivative); `mp.identify` finds nothing shorter
 - [ ] The intended human solution is written in `solution` in the readable format (Key idea, numbered steps with displayed equations, answer; see "Writing the solution"). No CAS/table-only route
 - [ ] Shortcut audit done. Difficulty, time and shock match the real fastest route
-- [ ] `meta.est_time_sec` is at most the batch's time limit, and audience, flavor, format and difficulty fit its spec (TIME FAIL / SPEC FAIL otherwise)
+- [ ] `meta.est_time_sec` is at most the batch's time limit, and audience, flavor, format, difficulty and shock fit its spec (TIME FAIL / SPEC FAIL otherwise)
 - [ ] Techniques use canonical IDs, primary first, in-syllabus for `meta.audience`
 - [ ] No pole, divergence, complex value or principal-value-only cancellation on the interval; hidden |·| checked
 - [ ] No branch jump is used in the solution's evaluation; floor/abs pieces are all listed as `breakpoints`

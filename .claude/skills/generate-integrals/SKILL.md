@@ -35,7 +35,7 @@ Goal: every saved problem is **novel**, prints a **single integral**, has an **e
    `harness/calibration.json`.
 6. **Every problem fits the batch spec, above all its time limit.** `meta.est_time_sec` must be at
    most the batch's `--time-limit` (the round's limit per integral, e.g. 300 s for a 5-minute
-   final), and audience, flavor, format and difficulty must match the spec. Code checks this at
+   final), and audience, flavor, format, difficulty and shock must match the spec. Code checks this at
    `verify` and `next` (TIME FAIL, SPEC FAIL). Make a too-long problem shorter; never lower its
    estimate to pass. Once rated, the sealed rater's **calibrated** time must fit the limit too: model
    time estimates (yours and the rater's) run short of real solve times, so `next` prints the largest
@@ -125,7 +125,7 @@ Run the commands `next` prints (`verify` and `lint`). Review fails at this stage
 - TIME FAIL from the sealed rater's calibrated time → the problem is too long by the best measure we
   have. A shorter version changes the statement, so it needs a new id (reject this one with the command
   `next` prints, then write the replacement). Never re-run the rating to get a shorter time.
-- SPEC FAIL → audience, flavor, format or difficulty is outside the batch spec. Fix the label if it
+- SPEC FAIL → audience, flavor, format, difficulty or shock is outside the batch spec. Fix the label if it
   was a slip; if the honest label does not fit, redesign the problem.
 - STATEMENT FAIL → the statement is a double/multiple or nested integral: redesign it as a single integral (the double integral may only appear in the solution).
 - ELEMENTARY FAIL → the answer uses a forbidden constant or function: redesign (change coefficients, bounds or kernel) until it is elementary.
