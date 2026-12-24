@@ -1,4 +1,4 @@
-# Known chestnuts (novelty corpus supplement)
+# Known chestnuts
 
 Famous textbook, JEE/Doubtnut, MSE/YouTube and contest "classics" that are NOT generated problems
 and must never be reused (verbatim or disguised). `ibee bank import notes` puts them in

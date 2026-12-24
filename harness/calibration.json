@@ -54,6 +54,12 @@
       "fitted_under": "308a5e5d74da",
       "date": "2026-12-23",
       "reason": "Skill edits of 2026-12-23 change only the novelty rule's wording and two hints about generating problems; no difficulty, time or shock guidance, scale or anchor changed. originality.md files are kept out of the rater's sandbox."
+    },
+    {
+      "rubric": "2e67fb991734",
+      "fitted_under": "308a5e5d74da",
+      "date": "2026-12-24",
+      "reason": "Only 'Totalling a test's time budget' in integral-timing changed: how much work a whole written test holds compared with its limit (user, 2026-12-24). The rater rates one problem at a time and never totals a test. Step costs, anchors, round fit and the D scale are unchanged."
     }
   ]
 }
