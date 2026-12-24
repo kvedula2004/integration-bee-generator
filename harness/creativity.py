@@ -13,12 +13,14 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import datetime as dt
+import functools
 import json
 import math
 import multiprocessing
 import random
 import re
 import shutil
+import statistics
 import sys
 import uuid
 from collections import Counter
@@ -150,12 +152,32 @@ def total(i: dict) -> int:
     return sum(w * i["scores"][k] for k, w in WEIGHTS.items())
 
 
+def problem_of(i: dict) -> tuple[dict, bool]:
+    """(the problem written from an idea, is it still in the database?)"""
+    for folder, alive in ((ibee.PROBLEMS, True), (ibee.ARCHIVE, False)):
+        if i.get("problem") and (folder / f"{i['problem']}.yaml").exists():
+            return ibee.load(folder / f"{i['problem']}.yaml"), alive
+    return {}, "problem" not in i
+
+
+def pace(d: dict, rnd: int) -> float:
+    """How many times longer than its inventors said the rater found the problems of one round of ideas (1 before it is known)."""
+    ratios = [t / i["est_time_sec"] for i in d["ideas"] if i.get("round") == rnd and i.get("problem")
+              and (t := (problem_of(i)[0].get("difficulty_review") or {}).get("est_time_sec"))]
+    return statistics.median(ratios) if len(ratios) >= 4 else 1.0
+
+
 def pick(d: dict, spec: dict, n: int) -> list[dict]:
     """The best judged ideas, kept varied: an idea costs points for every one already chosen with the same mechanism or setting,
-    and for a difficulty level that already has its share, so that a batch covers its whole difficulty range."""
-    pool = [i for i in with_status(d, "judged") if i["scores"]["originality"] >= floor_for(spec.get("format"))]
-    taken = with_status(d, "written")
+    and for a difficulty level that already has its share, so that a batch covers its whole difficulty range. An idea that is
+    outside the range, or too long at the pace the rater measured for its round, is not taken."""
     lo, hi = (spec.get(k) or default for k, default in (("min_diff", 1), ("max_diff", 10)))
+    lim = ibee._limit(spec.get("time_limit_sec"))
+    cap = (ibee.rater_raw_ceiling(lim) or lim) if lim else math.inf
+    paces = {k: pace(d, k) for k in {i.get("round") for i in d["ideas"]}}
+    pool = [i for i in with_status(d, "judged") if i["scores"]["originality"] >= floor_for(spec.get("format"))
+            and lo - 0.5 <= i["difficulty"] <= hi + 0.5 and i.get("est_time_sec", 0) * paces[i.get("round")] <= cap]
+    taken = [i for i in with_status(d, "written") if problem_of(i)[1]]
     level = lambda i: min(max(math.floor(i["difficulty"] + 0.5), math.ceil(lo)), math.floor(hi))  # noqa: E731
     share = math.ceil((spec.get("count") or n) / max(1, math.floor(hi) - math.ceil(lo) + 1))
     out: list[dict] = []
@@ -265,6 +287,38 @@ def open_batch(name: str, phase: str) -> tuple[dict, dict]:
     return b, plan
 
 
+@functools.lru_cache(1)
+def timed_real_problems() -> list[tuple[float, float, str]]:
+    """(rater's seconds, rater's D, statement) of the real integrals the sealed rater has timed. Never MIT 2026: held out."""
+    import calib
+    out, seen = [], {}
+    for y in calib.TRAIN_YEARS:
+        seen |= {p["id"]: p["statement"] for rnd in calib.ROUNDS for p in calib.round_problems(y, rnd)}
+        for name in ("q", "qf"):
+            paper = ibee.load(ibee.BANK / "read" / f"mit-{y}-{name}.yaml") if (ibee.BANK / "read" / f"mit-{y}-{name}.yaml").exists() else {}
+            seen |= {p["id"]: p["statement"] for v in paper.values() if isinstance(v, list) for p in v if isinstance(p, dict) and "statement" in p}
+    rated = {f.stem: f for folder in [*sorted(calib.RATINGS.glob("*")), calib.RATINGS.parent / "qualifier-check"] for f in folder.glob("mit-*.yaml")}
+    for pid, f in sorted(rated.items()):
+        if pid in seen:
+            r = ibee.load(f)
+            out.append((r["est_time_sec"], r["difficulty"], " ".join(seen[pid].split())))
+    return sorted(out)
+
+
+def clock_lines(b: dict, cap: float) -> list[str]:
+    """What the rater's clock calls short: real problems with its times, some that fit and some that do not."""
+    lo, hi = b["spec"]["min_diff"], b["spec"]["max_diff"]
+    near = [t for t in timed_real_problems() if lo - 1 <= t[1] <= hi + 1 and len(t[2]) < 200]
+    spread = lambda L, n: L if len(L) <= n else [L[round(k * (len(L) - 1) / (n - 1))] for k in range(n)]  # noqa: E731
+    fits, over = spread([t for t in near if t[0] <= cap], 8), spread([t for t in near if 1.2 * cap <= t[0] <= 3 * cap], 4)
+    if not fits:
+        return []
+    show = lambda L: [f"  {sec:g} s, D{diff:g}: {st}" for sec, diff, st in L]  # noqa: E731
+    return [f"Its clock is slower than you think: it counts finding the idea, every line by hand and a check, and inventors here have guessed "
+            f"about half of its times. Judge yours against these real problems it has timed (for their length only, never as models). "
+            f"Within {cap:.0f} s:", *show(fits), *(["Too long:", *show(over)] if over else [])]
+
+
 def spec_lines(b: dict) -> list[str]:
     s = b["spec"]
     lim = ibee._limit(s.get("time_limit_sec"))
@@ -272,8 +326,9 @@ def spec_lines(b: dict) -> list[str]:
     out = [f"Audience {s['audience']}; style {s['flavor']}; round {s['format']}; difficulty {s['min_diff']:g} to {s['max_diff']:g} on the "
            "1-10 scale of skills/integral-difficulty."]
     if lim:
-        out.append(f"Hard limit {lim:g} s per integral. An independent rater times every problem and rejects one that is too long, so aim "
-                   f"for at most {(cap or lim) * 0.8:.0f} s for a strong solver who still has to find the idea.")
+        out.append(f"Hard limit {lim:g} s per integral. A sealed rater times every problem, and one over {cap or lim:.0f} s on its clock is thrown "
+                   f"away, so aim for at most {(cap or lim) * 0.8:.0f} s on that clock.")
+        out += clock_lines(b, cap or lim)
     if s.get("min_shock"):
         out.append(f"Shock factor at least {s['min_shock']}.")
     if s.get("techniques"):
@@ -420,8 +475,8 @@ def check_idea(i: dict, b: dict, others: list[dict]) -> tuple[list[str], dict]:
     if est != "pass":
         why.append("answer not elementary: " + "; ".join(reasons)[:200])
     lim = ibee._limit(b["spec"].get("time_limit_sec"))
-    if lim and i["est_time_sec"] > lim:
-        why.append(f"too long: {i['est_time_sec']} s")
+    if lim and i["est_time_sec"] > (cap := ibee.rater_raw_ceiling(lim) or lim):
+        why.append(f"too long: {i['est_time_sec']} s, and the rater's clock allows {cap:.0f} s")
     report = {}
     if not why:     # the search is the slow part
         report = ibee.novelty_report(p, others)
