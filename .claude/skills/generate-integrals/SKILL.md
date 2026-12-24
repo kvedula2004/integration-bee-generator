@@ -49,7 +49,7 @@ Code owns the order of steps. You start a batch, then loop: run `ibee next <batc
 `ibee X` is short for `.venv/bin/python harness/ibee.py X`. `next` prints full commands.
 ```bash
 ibee batch-start <name> --count N --audience <a> --flavor <f> --format <fmt> --time-limit <sec> \
-    --min-diff d --max-diff d [--min-shock s] [--technique id ...] [--notes "..."]
+    --min-diff d --max-diff d [--min-shock s] [--indefinite min max] [--technique id ...] [--notes "..."]
 ibee next <name>            # add --json for a machine-readable plan
 ```
 
@@ -66,6 +66,7 @@ each problem, not positions in a test.
 | time limit per integral | seconds; every problem's `est_time_sec` must be ≤ it | 300 (MIT final: 5 min) |
 | difficulty range | 1–10 (`integral-difficulty`) | 7–9 |
 | shock, techniques, notes | optional; say "any" if the user has no preference | |
+| mix | optional: how many are indefinite integrals, as a least and a most (`--indefinite`); code tells the inventors and holds the picker to it | 2 4 |
 
 1. Fill in only what the user stated explicitly. A round name alone does not set the time limit
    (MIT finals are 5 min, but other bees differ), so ask for it unless the user gave it.

@@ -1735,10 +1735,12 @@ def cmd_batch_start(args):
         sys.exit("--time-limit is the round's limit per integral in seconds (10-3600), e.g. 300 for a 5-minute final")
     if not 1 <= args.min_diff <= args.max_diff <= 10:
         sys.exit("--min-diff and --max-diff must satisfy 1 <= min <= max <= 10")
+    if args.indefinite and not 0 <= args.indefinite[0] <= args.indefinite[1] <= args.count:
+        sys.exit("--indefinite MIN MAX must satisfy 0 <= min <= max <= count")
     spec = {"count": args.count, "audience": args.audience, "flavor": args.flavor, "format": args.format,
             "time_limit_sec": args.time_limit, "writer": args.writer,
             "min_diff": args.min_diff, "max_diff": args.max_diff, "min_shock": args.min_shock,
-            "techniques": args.technique or [], "notes": args.notes or ""}
+            "indefinite": args.indefinite, "techniques": args.technique or [], "notes": args.notes or ""}
     b = {"name": args.name, "created": dt.datetime.now().isoformat(timespec="seconds"),
          "author": f"claude-gen-{args.name}", "author_session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
          "spec": spec, "max_attempts": args.max_attempts, "slots": [], "rejections": [], "finished": None}
@@ -3446,6 +3448,7 @@ def main(argv=None):
     s.add_argument("--min-diff", type=float, required=True)
     s.add_argument("--max-diff", type=float, required=True)
     s.add_argument("--min-shock", type=int)
+    s.add_argument("--indefinite", type=int, nargs=2, metavar=("MIN", "MAX"), help="how many of the problems are indefinite integrals")
     s.add_argument("--technique", action="append")
     s.add_argument("--notes")
     s.add_argument("--max-attempts", type=int, default=DEFAULT_MAX_ATTEMPTS)

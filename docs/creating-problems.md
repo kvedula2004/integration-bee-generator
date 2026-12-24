@@ -20,6 +20,8 @@ ibee batch-start spring-final --count 10 --audience college --flavor mit --forma
 ibee next spring-final
 ```
 
+Three limits are optional: `--min-shock 3`, `--indefinite 2 4` (from 2 to 4 of the problems are indefinite integrals) and `--technique <id>`. Code holds the batch to the first two; techniques are only a request to the inventors.
+
 `ibee next <batch>` names the one next step. Do it, then run `ibee next` again. The answer comes from the files in the database, so you can stop at any point and continue in another session. `ibee next` without a name lists the open batches.
 
 ## The steps
