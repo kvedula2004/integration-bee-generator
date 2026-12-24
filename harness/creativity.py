@@ -150,14 +150,19 @@ def total(i: dict) -> int:
     return sum(w * i["scores"][k] for k, w in WEIGHTS.items())
 
 
-def pick(d: dict, fmt: str | None, n: int) -> list[dict]:
-    """The best judged ideas, kept varied: every idea already chosen with the same mechanism or setting costs points."""
-    pool = [i for i in with_status(d, "judged") if i["scores"]["originality"] >= floor_for(fmt)]
+def pick(d: dict, spec: dict, n: int) -> list[dict]:
+    """The best judged ideas, kept varied: an idea costs points for every one already chosen with the same mechanism or setting,
+    and for a difficulty level that already has its share, so that a batch covers its whole difficulty range."""
+    pool = [i for i in with_status(d, "judged") if i["scores"]["originality"] >= floor_for(spec.get("format"))]
     taken = with_status(d, "written")
+    lo, hi = (spec.get(k) or default for k, default in (("min_diff", 1), ("max_diff", 10)))
+    level = lambda i: min(max(math.floor(i["difficulty"] + 0.5), math.ceil(lo)), math.floor(hi))  # noqa: E731
+    share = math.ceil((spec.get("count") or n) / max(1, math.floor(hi) - math.ceil(lo) + 1))
     out: list[dict] = []
     while pool and len(out) < n:
         used = [*taken, *out]
-        cost = lambda i: 3 * sum(j["mechanism"] == i["mechanism"] for j in used) + sum(j["setting"] == i["setting"] for j in used)  # noqa: E731
+        cost = lambda i: (3 * sum(j["mechanism"] == i["mechanism"] for j in used) + sum(j["setting"] == i["setting"] for j in used)  # noqa: E731
+                          + 2 * max(0, sum(level(j) == level(i) for j in used) - share + 1))
         best = max(pool, key=lambda i: (total(i) - cost(i), i["scores"]["originality"], i["id"]))
         pool.remove(best)
         out.append(best)
@@ -166,8 +171,8 @@ def pick(d: dict, fmt: str | None, n: int) -> list[dict]:
 
 def next_step(b: dict, n: int) -> tuple[str, str]:
     """(phase, why) for a batch with n open slots: write what is chosen, else judge what is new, else invent more."""
-    d, fmt = load_ideas(b["name"]), b["spec"].get("format")
-    if ready := pick(d, fmt, n):
+    d = load_ideas(b["name"])
+    if ready := pick(d, b["spec"], n):
         return "write", f"{len(ready)} chosen idea(s) for {n} open slot(s)"
     if new := with_status(d, "candidate"):
         return "judge", f"{len(new)} idea(s) passed the machine checks and wait for the judge"
@@ -739,7 +744,7 @@ def cmd_write_run(args) -> None:
     if b["spec"].get("writer") != "sealed":
         sys.exit(f"batch {args.batch} is written by hand; see `ibee next {args.batch}`")
     d = load_ideas(args.batch)
-    chosen = pick(d, b["spec"].get("format"), ibee.open_slots(b))
+    chosen = pick(d, b["spec"], ibee.open_slots(b))
     by = {i["id"]: i for i in d["ideas"]}
     done = Counter()
 
