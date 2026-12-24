@@ -9,7 +9,9 @@ from __future__ import annotations
 import json
 import shutil
 import stat
+import sys
 import unittest
+from pathlib import Path
 
 import yaml
 
@@ -142,6 +144,34 @@ READABLE = (r"\textbf{Key idea.} Integrate term by term." "\n"
             r"\end{steps}" "\n"
             r"So the integral is $\dfrac{45}{28}$." "\n"
             r"\textit{Why it's legal.} The integrand is a polynomial, so nothing can go wrong.")
+
+
+class PrintedSumTest(unittest.TestCase):
+    """sympy's own numeric code crashes on a sum that ends at floor(x) or infinity, and on every product."""
+
+    def check(self, integrand, lower, upper, answer, **more):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import ibee
+        return ibee.verify_problem({"statement": r"\int f(x)\,dx", "verification": {
+            "method": "definite", "var": "x", "integrand": integrand, "lower": lower, "upper": upper, "answer": answer, **more}})
+
+    def test_sums_and_products_are_evaluated(self):
+        for args, more in ((("Sum(x**k/factorial(k),(k,0,oo))", "0", "1", "E-1"), {}),
+                           (("Sum(x**k*3**(-k),(k,0,oo))", "0", "1", "3*log(Rational(3,2))"), {}),      # 3**(-k) at full precision
+                           (("Sum(k,(k,0,floor(x)))", "0", "4", "10"), {"breakpoints": ["1", "2", "3"]}),
+                           (("Sum(Sum(x**j,(j,0,k)),(k,0,2))", "0", "1", "Rational(13,3)"), {}),        # an end that is another index
+                           (("Product(cos(k*x),(k,1,3))", "0", "2*pi", "pi/2"), {}),
+                           (("Product(1+x**(2**k),(k,0,oo))", "0", "Rational(1,2)", "log(2)"), {})):
+            self.assertEqual(self.check(*args, **more)[0], "pass", args)
+
+    def test_a_wrong_answer_still_fails(self):
+        self.assertEqual(self.check("Sum(x**k/factorial(k),(k,0,oo))", "0", "1", "E-2")[0], "fail")
+
+    def test_what_cannot_be_added_up_never_passes(self):
+        for f, upper in (("Sum(1/(k**2+x),(k,1,oo))", "1"), ("Sum((-1)**k*exp(-k*x),(k,0,floor(x)))", "oo")):
+            status, msg = self.check(f, "0", upper, "1")
+            self.assertIn(status, ("unstable", "error"))
+            self.assertRegex(msg, "too slowly|too many terms")
 
 
 class SolutionFormatTest(CliCase):

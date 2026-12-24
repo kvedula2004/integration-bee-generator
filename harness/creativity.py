@@ -452,7 +452,7 @@ def small_cases(p: dict) -> tuple[str, str] | None:
     try:
         want, off = mpmath.mpf(sp.N(e["answer"], 20)), []
         for size in (10, 80, 640):
-            f = sp.lambdify(sym, e["integrand"].subs(n, size), "mpmath")
+            f = ibee.numeric(sym, e["integrand"].subs(n, size))
             a, b = (sp.lambdify((), e[k].subs(n, size), "mpmath")() for k in ("lower", "upper"))
             cuts = [a, b] if mpmath.isinf(a) or mpmath.isinf(b) else mpmath.linspace(a, b, 17)
             off.append(float(abs(mpmath.quad(f, cuts) - want) / (1 + abs(want))))

@@ -42,7 +42,7 @@ to get a pass. Use `symbolic` if sympy can differentiate the printed answer, oth
   | `phi`, `GoldenRatio` | φ |
   | `floor`, `ceiling`, `Abs`/`abs` | ⌊⌋, ⌈⌉, \|\| |
   | `log`, `ln` | natural log |
-  | all sympy functions | `sqrt`, `exp`, `sin`…`sec`/`csc`/`cot`, `atan`/`asin`/`acot`, `sinh`/`sech`/`asinh`, `Max`, `Min`, `sign`, `binomial`, `factorial`, `beta`, `polylog`, `LambertW`, `real_root`, `Rational`, `Sum`, `Integral` |
+  | all sympy functions | `sqrt`, `exp`, `sin`…`sec`/`csc`/`cot`, `atan`/`asin`/`acot`, `sinh`/`sech`/`asinh`, `Max`, `Min`, `sign`, `binomial`, `factorial`, `beta`, `polylog`, `LambertW`, `real_root`, `Rational`, `Sum`, `Product`, `Integral` |
 
 - Cube roots of negative numbers: `x**(1/3)` is complex for x < 0. Use `real_root(x, 3)` or
   `cbrt` only on x ≥ 0.
@@ -205,6 +205,7 @@ second quadrature with a different panel layout). Paste the command and its outp
 | Indefinite | `indefinite` with explicit `domain` |
 | Indefinite with a huge exponent or rate | `symbolic`, else `family` |
 | Definite with a huge exponent or rate | `family` |
+| Printed sum or product of a few terms, or an infinite one with fast terms | `definite`, with the `Sum`/`Product` as printed (an end such as `floor(x)` or `oo` is fine) |
 | Printed sum or product of many terms | `family`, with the `Sum`/`Product` as printed |
 | Multiple or nested integral | Never a statement (house rule 3 in `integral-construction`; `verify` reports STATEMENT FAIL). Print the single integral it reduces to and verify that |
 
