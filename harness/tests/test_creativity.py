@@ -140,6 +140,15 @@ class PipelineTest(CreativityCase):
         self.assertEqual(check(r"\int_0^1 x^n\,dx", "x**n", "1"), "unstable")        # no limit is printed: the writer decides
         self.assertEqual(check(r"\int_0^1 x^2\,dx", "x**2", "1/3"), "pass")
 
+    def test_only_a_clear_miss_counts_against_an_idea(self):
+        import creativity
+        for msg, left_open in (("quad=3.1464142605207 answer=3.14159265358979 err=0.00482", True), ("ZeroDivisionError: ", True),
+                               ("quad=3.3 answer=3.14159265358979 err=0.16", False), ("quad=nan answer=1.0 err=nan", False),
+                               ("SympifyError: x**", False), ("quad=0.001 answer=0 err=0.001", False)):
+            self.assertEqual(creativity.undecided(msg), left_open, msg)
+        self.assertEqual(creativity.verify({"statement": r"\lim_{n\to\infty}\int_0^1 \frac{n}{2026+n}\,dx", "verification": {
+            "method": "definite", "var": "x", "integrand": "n/(2026+n)", "lower": "0", "upper": "1", "answer": "1"}})[0], "unstable")
+
     def test_recheck_applies_the_same_rules_to_every_unjudged_idea(self):
         self.start()
         self.ibee("ideate", "--batch", "b")

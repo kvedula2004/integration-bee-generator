@@ -738,13 +738,28 @@ class Index:
                     out[i] = (key, size(s), s)
         return out
 
-    def by_fingerprint(self, a: dict) -> dict[int, tuple[str, tuple]]:
-        """{entry number: (why, which of our stretches equals which of theirs, how many of our stretches have a match)}"""
+    def owners(self, r: np.ndarray) -> set[int]:
+        """Every entry that has this row."""
+        if not len(self.rows):
+            return set()
+        tol, first = FP_TOL * (0.05 + abs(float(r[0]))) * 1.2, self.rows[:, 0]
+        lo, hi = np.searchsorted(first, r[0] - tol), np.searchsorted(first, r[0] + tol)
+        near = np.all(np.abs(self.rows[lo:hi] - r) <= FP_TOL * (0.05 + np.abs(r)), axis=1)
+        return {int(self.owner[k]) for k in np.nonzero(near)[0] + lo}
+
+    def standard(self, members: set[int]) -> bool:
+        """Do these entries, which agree on something, include a drill, or are they simply many? Then it proves no copy."""
+        return bool(members) and (min(self.size[i] for i in members) < KERNEL_SIZE or len({self.group[i] for i in members}) > COMMON_KERNEL)
+
+    def by_fingerprint(self, a: dict, bank: Index | None = None) -> dict[int, tuple[str, tuple, int, bool]]:
+        """{entry number: (why, which of our stretches equals which of theirs, how many of our stretches have a match,
+        is it standard in the bank)}: the most telling match of each entry."""
         out, agree = {}, {}
         first = self.rows[:, 0] if len(self.rows) else None
         if first is None:
             return out
         for label, forward, backward in a["rows"]:
+            common = None
             for way, table in (("", forward), ("reversed ", backward)):
                 for name, r in table.items():
                     tol = FP_TOL * (0.05 + abs(float(r[0]))) * 1.2
@@ -755,10 +770,13 @@ class Index:
                             theirs = self.tag[k]
                             i, pair = int(self.owner[k]), (label, theirs[0])
                             agree.setdefault(i, set()).add(label)
-                            if i not in out or self.whole(pair, i, a) and not self.whole(out[i][1], i, a):
+                            if bank and common is None:     # does this stretch come down to a standard kernel in any way?
+                                common = any(bank.standard(bank.owners(q)) for t in (forward, backward) for q in t.values())
+                            rank = (self.whole(pair, i, a), not common)
+                            if i not in out or rank > (self.whole(out[i][1], i, a), not out[i][2]):
                                 out[i] = (f"{way}{name} here matches {theirs[1]} there"
-                                          + ("" if label == theirs[0] == "as printed" else f" ({label}; {theirs[0]})"), pair)
-        return {i: (*v, len(agree[i])) for i, v in out.items()}
+                                          + ("" if label == theirs[0] == "as printed" else f" ({label}; {theirs[0]})"), pair, common)
+        return {i: (why, pair, len(agree[i]), common) for i, (why, pair, common) in out.items()}
 
     def whole(self, pair: tuple, i: int, a: dict) -> bool:
         """Does this match cover a whole problem, and not just stretches that two problems happen to share?"""
@@ -804,8 +822,9 @@ def simple_ratio(v: float, limit: int) -> bool:
     return False
 
 
-def compare(index: Index, statement: str, analyses: list[dict], values: list[float], skip=lambda src: False) -> list[Hit]:
-    """Every known problem that one of the signals connects to this one."""
+def compare(index: Index, statement: str, analyses: list[dict], values: list[float], skip=lambda src: False, bank: Index | None = None) -> list[Hit]:
+    """Every known problem that one of the signals connects to this one. With `bank`, the index holds the other problems of a
+    database: too few to show what is standard, so the bank is asked how common an agreement is."""
     hits: dict[int, Hit] = {}
 
     def add(i, level, signal, why, score, family=None, partial=False):
@@ -836,8 +855,7 @@ def compare(index: Index, statement: str, analyses: list[dict], values: list[flo
         # A long integrand that collapses to sin^2 x is not the drill "integrate sin^2 x": most problems end in a drill. Being
         # the same function is proof only when that function is nobody's drill and the known problem is itself substantial.
         same = index.by_integrand(a)
-        telling = a["size"] >= BLOCK_SIZE and min((index.size[i] for i in same), default=0) >= KERNEL_SIZE \
-            and len({index.group[i] for i in same}) <= COMMON_KERNEL
+        telling = a["size"] >= BLOCK_SIZE and not index.standard(same) and not (same and bank and bank.standard(bank.by_integrand(a)))
         for i in same:
             add(i, "block" if telling and index.size[i] >= BLOCK_SIZE else "adjudicate", "integrand",
                 "the same integrand up to a constant factor", 3, "integrand")
@@ -847,20 +865,19 @@ def compare(index: Index, statement: str, analyses: list[dict], values: list[flo
             else:
                 add(i, "adjudicate", "structure", "the same shape with other numbers and powers", 1.5, shape)
         with np.errstate(all="ignore"):
-            prints = index.by_fingerprint(a)
+            prints = index.by_fingerprint(a, bank)
         members: dict[tuple, list[int]] = {}
-        for i, (_, family, _) in prints.items():
+        for i, (_, family, _, _) in prints.items():
             members.setdefault(family, []).append(i)
         # Two problems that share only part of their area, or that both come down to a standard kernel such as du/u^3, are
         # different problems: reviewers see them, but only a match of the whole printed integrals blocks by itself.
-        proof = {f for f, m in members.items()
-                 if min(index.size[i] for i in m) >= KERNEL_SIZE and len({index.group[i] for i in m}) <= COMMON_KERNEL}
-        for i, (why, family, agree) in prints.items():
+        proof = {f for f, m in members.items() if not index.standard(m)}
+        for i, (why, family, agree, common) in prints.items():
             whole = index.whole(family, i, a)
             # A year-sized number is compared through small cases: when several of them agree, so does the pattern.
             pattern = all(label.startswith("small case") for label in family)
             weak = (1.9 + 0.1 * min(agree, 4), "small cases") if pattern else (1.4 + 0.1 * min(agree - 1, 4), None, True)
-            add(i, "block" if family in proof and whole and a["size"] >= KERNEL_SIZE else "adjudicate", "fingerprint",
+            add(i, "block" if family in proof and whole and not common and a["size"] >= KERNEL_SIZE else "adjudicate", "fingerprint",
                 f"equal after a substitution: {why}", *((2.8, family) if whole else weak))
     equal = {i: w for i, w in index.by_value(values).items() if not skip(index.entries[i]["src"])}
     if len(equal) <= COMMON_VALUE:
@@ -946,7 +963,7 @@ def check_problem(p: dict, known: Index, others: Index | None = None, analyses: 
     hits = compare(known, str(p.get("statement", "")), found, values)
     if others is not None:
         mine = f"database:{p.get('id')}"
-        hits += compare(others, str(p.get("statement", "")), found, values, skip=lambda src: src == mine)
+        hits += compare(others, str(p.get("statement", "")), found, values, skip=lambda src: src == mine, bank=known)
         hits.sort(key=lambda h: ({"block": 0, "adjudicate": 1, "near": 2}[h.level], -h.score))
     status = next((h.level for h in hits if h.level != "near"), "pass")
     return Report(status, [h for h in hits if h.level != "near"], lineup(hits))
