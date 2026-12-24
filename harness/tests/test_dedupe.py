@@ -195,6 +195,17 @@ class SameFunctionIsNotSameProblem(unittest.TestCase):
         self.assertNotIn("block", self.level([r"\int_0^1 \sum_{n=0}^{\infty}\left(\frac{x^n}{(2n)!}+\frac{x^{2n}}{n!}\right)dx"],
                                              r"\int_0^1 \sum_{n=0}^{\infty}\left(\frac{x^{3n}}{(n+1)!}+\frac{x^{n^2}}{(n+4)!}\right)dx"))
 
+    def test_two_new_problems_may_share_a_standard_kernel(self):
+        """Among a few siblings a kernel looks rare, so the bank says whether it is one."""
+        kernel, rare = r"\int_0^1 x^4\,dx", r"\int_0^3 \frac{\ln(1+x)}{(x+2)\sqrt{x+7}}\,dx"
+        bank = dedupe.Index([{"src": "drill", "statement": kernel}], [dedupe.analyze(kernel)])
+        def level(old, new):
+            ix = dedupe.Index([{"src": "sibling", "statement": old}], [dedupe.analyze(old)])
+            return [[h.level for h in dedupe.compare(ix, new, dedupe.analyze(new), [], bank=b)] for b in (None, bank)]
+        self.assertEqual(level(r"\int_0^{\pi/2} \sin^4 x\cos x\,dx", r"\int_0^1 \frac{(e^x-1)^4 e^x}{(e-1)^5}\,dx"), [["block"], ["adjudicate"]])
+        copy = r"\int_0^{\sqrt3} \frac{2x\ln(1+x^2)}{(x^2+2)\sqrt{x^2+7}}\,dx"
+        self.assertEqual(level(rare, copy), [["block"], ["block"]])
+
     def test_a_map_that_folds_the_range_is_no_substitution(self):
         """x^2 sends every even hump to the same row of ones, and so does cos x with any whole period."""
         self.assertNotIn("block", self.level([r"\int_0^{2\pi} (1+2\cos x)(3+\cos 3x)\cos 4x\,dx"], r"\int (x\cos x+7\sin x)\,dx"))

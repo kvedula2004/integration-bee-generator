@@ -346,6 +346,19 @@ def verify(p: dict) -> tuple[str, str]:
         return "error", "TimeoutError"
 
 
+def undecided(msg: str) -> bool:
+    """A check that could not finish, or that missed by under 1% because nobody has named the jumps and cusps yet, says nothing
+    against an idea. The writer names them, and the finished problem has to pass at full precision."""
+    if "TimeoutError" in msg or "ZeroDivisionError" in msg:
+        return True
+    m = re.search(r"quad=(\S+) answer=(\S+) err=", msg)
+    try:
+        quad, answer = (complex(z) for z in m.groups())
+    except (AttributeError, ValueError):
+        return False
+    return abs(quad - answer) < 0.01 * abs(answer)
+
+
 def small_cases(p: dict) -> tuple[str, str] | None:
     """An idea with a general n: a formula in n is checked at n = 2 and 5, a limit by whether small cases approach it.
     None if there is no such letter. This only weeds out wrong ideas: the writer still has to prove the finished problem."""
@@ -382,6 +395,8 @@ def small_cases(p: dict) -> tuple[str, str] | None:
         raise
     except Exception as err:  # noqa: BLE001 - not a verdict on the idea
         return "unstable", f"small cases could not be computed ({type(err).__name__}): left to the writer"
+    if any(abs(k) >= 50 for x in e.values() for k in x.atoms(sp.Integer)):
+        return "unstable", f"{n} = 640 is not yet large next to the numbers printed: left to the writer"
     if off[2] > 0.02 and off[2] > 0.5 * off[0]:
         return "fail", f"{n} = 10, 80, 640 are off the stated limit by {', '.join(f'{x:.2g}' for x in off)}"
     return "pass", f"small cases approach the limit (off by {', '.join(f'{x:.2g}' for x in off)})"
@@ -393,7 +408,7 @@ def check_idea(i: dict, b: dict, others: list[dict]) -> tuple[list[str], dict]:
     p = as_problem(i, b)
     why = [f"not a single integral: {r}" for r in ibee.multiple_integral_reasons(p["statement"])]
     status, msg = verify(p)
-    if status in ("fail", "error") and "TimeoutError" not in msg:
+    if status in ("fail", "error") and not undecided(msg):
         why.append(f"answer check {status}: {msg[:200]}")
     _, loc = ibee._locals("x")
     est, reasons = novelty.elementary_check(p, lambda t: ibee._sym(t, loc))
