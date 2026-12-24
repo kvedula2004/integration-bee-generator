@@ -152,6 +152,30 @@ class BarTest(OriginalityCase):
         self.ibee("settle", "b")
         self.assertEqual(self.plan()["phase"], "write")
 
+    def test_the_user_can_waive_the_mean_but_not_the_floor(self):
+        a, b = self.start(2, FINAL, attempts="2")
+        for pid in (a, b):
+            self.review("novelty_review", pid=pid, score=3)
+            self.review("final_audit", pid=pid, score=3)
+        self.ibee("verify", a, b)
+        path = self.db / "batches" / "b.yaml"
+        def waive(text):
+            d = yaml.safe_load(path.read_text())
+            d["spec"]["mean_waiver"] = text
+            path.write_text(yaml.safe_dump(d))
+        waive("it is close enough")
+        self.assertIn("must quote the user's own decision", self.ibee("next", "b", ok=False).stderr)
+        waive("user, 2026-12-24: at least 3 each, no average")
+        self.assertEqual(self.plan()["phase"], "finish")
+        self.assertIn("waived for this batch: user, 2026-12-24", self.ibee("batch-finish", "b").stdout)
+        import ibee
+        self.assertIsNotNone(ibee.rejection({"novelty_review": {"by": "r", "verdict": "novel", "closest_known": "k", "why_different": "w",
+                                                                "novelty_score": 2}}, "live-final"))
+        test = {"format": "live-final"}
+        audited = [{"id": "x", "final_audit": {"novelty_score": 3}}]
+        self.assertTrue(ibee.test_novelty_reasons(test, audited, [])[0])
+        self.assertEqual(ibee.test_novelty_reasons({**test, "mean_waiver": "user, 2026-12-24: no average"}, audited, [])[0], [])
+
     def test_a_shortfall_is_reported_and_a_test_refuses_the_set(self):
         pid = self.start(spec=FINAL, attempts="1")[0]
         self.review("novelty_review", pid=pid, score=3)

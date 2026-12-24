@@ -696,13 +696,22 @@ def round_of(p: dict) -> str | None:
     return _batch_spec(p).get("format") or ("live-final" if "live-final" in fmts else None)
 
 
-def bar_reasons(scores: list[int], fmt: str | None, what: str) -> list[str]:
+def mean_waiver(d: dict) -> str | None:
+    """The user's decision to drop the mean novelty bar for one batch or test, quoted as "user, <date>: ...". The bar on each
+    problem always stays."""
+    w = d.get("mean_waiver")
+    if w and not re.match(r"user, \d{4}-\d\d-\d\d: \S", str(w)):
+        sys.exit("mean_waiver must quote the user's own decision, as \"user, YYYY-MM-DD: ...\"")
+    return str(w) if w else None
+
+
+def bar_reasons(scores: list[int], fmt: str | None, what: str, waiver: str | None = None) -> list[str]:
     """Why a set of problems is not original enough as a whole (empty when it is, or the round has no bar)."""
     bar = novelty_bar(fmt)
     if not bar or not scores:
         return []
     out, mean = [], sum(scores) / len(scores)
-    if mean < bar["mean"] - 1e-9:
+    if mean < bar["mean"] - 1e-9 and not waiver:
         out.append(f"{what}'s mean novelty score is {mean:.2f}; {fmt} needs {bar['mean']}")
     low = sum(s <= bar["each"] for s in scores)
     if "at_floor" in bar and low > bar["at_floor"] * len(scores) + 1e-9:
@@ -1138,6 +1147,8 @@ def cmd_test_stats(args):
     bar = novelty_bar(t.get("format"))
     print(f"  novelty    mean {sum(known) / max(len(known), 1):.2f} over {len(known)} scored"
           + (f" ({t['format']} needs a mean of {bar['mean']} and at least {bar['each']} each)" if bar else " (no bar for this round)"))
+    if w := mean_waiver(t):
+        print(f"  novelty    MEAN WAIVED: {w}")
     print(f"  shock >= 4 {sum((m.get('shock_factor') or 0) >= 4 for m in metas)}")
     print(f"  kinds      {dict(Counter(p.get('kind') for p in ps))}")
     print(f"  primary    {', '.join(f'{k}:{v}' for k, v in primary.most_common())}")
@@ -1618,7 +1629,7 @@ def _slot_scores(states: list) -> dict[str, int]:
 
 
 def batch_bar_reasons(b: dict, states: list) -> list[str]:
-    return bar_reasons(list(_slot_scores(states).values()), b["spec"].get("format"), "the batch")
+    return bar_reasons(list(_slot_scores(states).values()), b["spec"].get("format"), "the batch", mean_waiver(b["spec"]))
 
 
 def weakest(b: dict, states: list) -> list[str]:
@@ -1632,7 +1643,7 @@ def weakest(b: dict, states: list) -> list[str]:
     for pid in sorted(scores, key=lambda i: (scores[i], -left[i])):
         if left[pid] <= 0:
             continue
-        if not bar_reasons(list(now.values()), fmt, "the batch"):
+        if not bar_reasons(list(now.values()), fmt, "the batch", mean_waiver(b["spec"])):
             break
         now[pid] = max(scores[pid], bar["each"]) + 1   # what a more original replacement would score
         out.append(pid)
@@ -1907,6 +1918,8 @@ def cmd_batch_finish(args):
     for r in b.get("rejections") or []:
         print(f"- rejected {r['id']} (slot {r['slot']}): {r.get('verdict')} by {r.get('by')}: {r.get('reason')}"
               + ("  [cites a source from memory: the user may overrule]" if r.get("from_memory") else ""))
+    if w := mean_waiver(b["spec"]):
+        print(f"- the mean novelty bar was waived for this batch: {w}")
     if short := batch_bar_reasons(b, slot_states(b)):
         print("\nSHORTFALL (no attempts left): " + "; ".join(short) + ". Tell the user; a test may refuse this set.")
     for d in b.get("decoys") or []:
@@ -1946,7 +1959,7 @@ def test_novelty_reasons(t: dict, ps: list[dict], sps: list[dict]) -> tuple[list
         return [], []
     scores = [s for s in ((p.get("final_audit") or {}).get("novelty_score") for p in ps) if isinstance(s, int)]
     single = [(p.get("id"), ": ".join(r)) for p in ps + sps if (r := rejection(p, fmt))]
-    return bar_reasons(scores, fmt, "the test"), single
+    return bar_reasons(scores, fmt, "the test", mean_waiver(t)), single
 
 
 def render_fingerprint(t: dict, ps: list[dict]) -> str:
