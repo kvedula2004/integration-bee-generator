@@ -257,6 +257,40 @@ class PickTest(unittest.TestCase):
         self.assertEqual([creativity.floor_for(f) for f in ("live-final", "written-qualifier", "practice")], [4, 3, 1])
 
 
+class ClockTest(CreativityCase):
+    """The rater's clock is slower than the inventors': 17 of the first 20 qualifier problems were too long."""
+
+    def test_an_idea_too_long_at_the_measured_pace_is_not_picked(self):
+        import tempfile
+        from pathlib import Path as P
+        from unittest import mock
+        import creativity
+        def judged(k, sec, rnd, status="judged", **over):
+            return {"id": f"i{k}", "status": status, "round": rnd, "difficulty": 3, "est_time_sec": sec, "mechanism": f"m{k}",
+                    "setting": f"s{k}", "scores": {"originality": 3, "aha": 3, "naturalness": 3, "fit": 3}, **over}
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(creativity.ibee, "PROBLEMS", P(t)), \
+                mock.patch.object(creativity.ibee, "ARCHIVE", P(t) / "gone"), mock.patch.object(creativity.ibee, "rater_raw_ceiling", lambda lim: 80.0):
+            for k in range(4):
+                (P(t) / f"ib-000{k}.yaml").write_text(yaml.safe_dump({"difficulty_review": {"est_time_sec": 100}}))
+            d = {"ideas": [judged(k, 50, 1, "written", problem=f"ib-000{k}") for k in range(4)]
+                 + [judged(10, 60, 1), judged(11, 35, 1), judged(12, 60, 2), judged(13, 30, 2, difficulty=6)]}
+            self.assertEqual((creativity.pace(d, 1), creativity.pace(d, 2)), (2.0, 1.0))
+            spec = {"format": "written-qualifier", "count": 8, "min_diff": 2, "max_diff": 4, "time_limit_sec": 120}
+            self.assertEqual({i["id"] for i in creativity.pick(d, spec, 4)}, {"i11", "i12"})
+
+    def test_the_packet_shows_real_problems_with_the_raters_times(self):
+        from unittest import mock
+        import creativity
+        rows = [(40, 2, "short one"), (70, 3, "just fits"), (120, 3, "too long"), (60, 8, "another level")]
+        with mock.patch.object(creativity, "timed_real_problems", lambda: rows):
+            text = "\n".join(creativity.clock_lines({"spec": {"min_diff": 2, "max_diff": 4}}, 78))
+        self.assertLess(text.index("just fits"), text.index("Too long"))
+        self.assertLess(text.index("Too long"), text.index("too long"))
+        self.assertNotIn("another level", text)
+        with mock.patch.object(creativity, "timed_real_problems", lambda: []):
+            self.assertEqual(creativity.clock_lines({"spec": {"min_diff": 2, "max_diff": 4}}, 78), [])
+
+
 class TasteTest(CreativityCase):
     def test_the_judge_waits_for_the_users_taste(self):
         self.start()
