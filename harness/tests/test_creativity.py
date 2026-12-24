@@ -140,6 +140,17 @@ class PipelineTest(CreativityCase):
         self.assertEqual(check(r"\int_0^1 x^n\,dx", "x**n", "1"), "unstable")        # no limit is printed: the writer decides
         self.assertEqual(check(r"\int_0^1 x^2\,dx", "x**2", "1/3"), "pass")
 
+    def test_the_winners_cover_the_difficulty_range(self):
+        import creativity
+        def judged(k, difficulty, points):
+            return {"id": f"i{k}", "status": "judged", "difficulty": difficulty, "mechanism": f"m{k}", "setting": f"s{k}",
+                    "scores": {"originality": 3, "aha": points, "naturalness": 3, "fit": 3}}
+        d = {"ideas": [judged(k, 6, 5) for k in range(6)] + [judged(10, 2, 4), judged(11, 4, 4), judged(12, 3, 1)]}
+        spec = {"format": "written-qualifier", "count": 6, "min_diff": 2, "max_diff": 6}
+        chosen = [i["difficulty"] for i in creativity.pick(d, spec, 6)]
+        self.assertEqual(sorted(set(chosen)), [2, 4, 6])       # but a weak idea is not taken for its level alone
+        self.assertEqual(chosen.count(6), 4)
+
     def test_only_a_clear_miss_counts_against_an_idea(self):
         import creativity
         for msg, left_open in (("quad=3.1464142605207 answer=3.14159265358979 err=0.00482", True), ("ZeroDivisionError: ", True),
@@ -239,10 +250,10 @@ class WriterTest(CreativityCase):
 class PickTest(unittest.TestCase):
     def test_variety_beats_a_small_lead(self):
         import creativity
-        mk = lambda k, o, m, s: {"id": f"i{k}", "status": "judged", "mechanism": m, "setting": s,  # noqa: E731
+        mk = lambda k, o, m, s: {"id": f"i{k}", "status": "judged", "mechanism": m, "setting": s, "difficulty": 2 * k,  # noqa: E731
                                  "scores": {"originality": o, "aha": 3, "naturalness": 3, "fit": 3}}
         d = {"ideas": [mk(1, 5, "u-sub", "radical"), mk(2, 5, "u-sub", "radical"), mk(3, 4, "ibp", "rational"), mk(4, 2, "floor-ceiling", "other")]}
-        self.assertEqual([i["id"] for i in creativity.pick(d, "written-qualifier", 3)], ["i2", "i3", "i1"])
+        self.assertEqual([i["id"] for i in creativity.pick(d, {"format": "written-qualifier"}, 3)], ["i2", "i3", "i1"])
         self.assertEqual([creativity.floor_for(f) for f in ("live-final", "written-qualifier", "practice")], [4, 3, 1])
 
 
