@@ -1398,7 +1398,7 @@ def batch_time_limit(p: dict) -> float | None:
 
 
 def batch_spec_reasons(p: dict) -> list[str]:
-    """Where p's metadata leaves its batch's spec: audience, flavor, format, difficulty range (empty when it fits).
+    """Where p's metadata leaves its batch's spec: audience, flavor, format, difficulty range, least shock (empty when it fits).
     A spec field that is not set (older batches) is not checked."""
     spec, m, out = _batch_spec(p), p.get("meta") or {}, []
     if spec.get("audience") and m.get("audience") != spec["audience"]:
@@ -1412,6 +1412,9 @@ def batch_spec_reasons(p: dict) -> list[str]:
         rng = f"{lo:g}" if num(lo) else "?"
         rng += f"-{hi:g}" if num(hi) else "+"
         out.append(f"meta.difficulty {d:g} is outside the batch's D{rng}")
+    shock, least = m.get("shock_factor"), spec.get("min_shock")
+    if num(shock) and num(least) and shock < least:
+        out.append(f"meta.shock_factor {shock:g} is below the batch's {least:g}")
     return out
 
 
