@@ -8,6 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import numpy as np  # noqa: E402
+
 import dedupe  # noqa: E402
 import texmath  # noqa: E402
 
@@ -193,6 +195,17 @@ class SameFunctionIsNotSameProblem(unittest.TestCase):
         self.assertNotIn("block", self.level([r"\int_0^1 \sum_{n=0}^{\infty}\left(\frac{x^n}{(2n)!}+\frac{x^{2n}}{n!}\right)dx"],
                                              r"\int_0^1 \sum_{n=0}^{\infty}\left(\frac{x^{3n}}{(n+1)!}+\frac{x^{n^2}}{(n+4)!}\right)dx"))
 
+    def test_a_map_that_folds_the_range_is_no_substitution(self):
+        """x^2 sends every even hump to the same row of ones, and so does cos x with any whole period."""
+        self.assertNotIn("block", self.level([r"\int_0^{2\pi} (1+2\cos x)(3+\cos 3x)\cos 4x\,dx"], r"\int (x\cos x+7\sin x)\,dx"))
+        rows = dedupe.fingerprint_rows(np.linspace(-1, 1, 11)[1:-1])
+        self.assertNotIn("x^2", rows)
+        self.assertIn("x^3", rows)
+
+    def test_an_area_squeezed_into_a_spike_says_nothing(self):
+        self.assertEqual(dedupe._rows(0.001 + 1e-9 * dedupe.LEVELS ** 2, "between zeros"), [])
+        self.assertTrue(dedupe._rows(0.001 + dedupe.LEVELS ** 2, "between zeros"))
+
     def test_a_substantial_function_in_other_clothes_is_still_blocked(self):
         self.assertEqual(self.level([r"\int \frac{\ln(1+x)\,\arctan x}{(1+x)\sqrt{x+3}}\,dx"],
                                     r"\int \frac{(1-x)\ln(1+x)\arctan x}{(1-x^2)\sqrt{x+3}}\,dx"), ["block"])
@@ -209,6 +222,10 @@ class Numbers(unittest.TestCase):
         a = self.one(r"\int_0^{1/2} \frac{1}{\left|(x-1)^{\frac{3}{2}}\right|}\,dx")
         self.assertAlmostEqual(a["value"], 2 * (2 ** 0.5 - 1), places=9)
         self.assertTrue(a["rows"])
+
+    def test_a_year_in_a_power_does_not_stop_the_analysis(self):
+        a = dedupe.analyze("", {"integrand": "frac(2031*x)*(3*cos(2*pi*x))**2031", "lower": "0", "upper": "1"}, "x", True)
+        self.assertTrue(any("small case" in label for label, *_ in a[0]["rows"]))
 
     def test_a_named_function_is_not_a_product(self):
         for tex in (r"\int_7^{20} \nu(x)\,dx", r"\int_0^1 f(2x)\,dx", r"\int_0^1 g(t)\,dt"):
