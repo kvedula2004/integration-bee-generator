@@ -8,11 +8,12 @@ from __future__ import annotations
 import json
 import math
 import shutil
+import sys
 import unittest
 
 import yaml
 
-from support import SPEC, CliCase, fixture
+from support import ROOT, SPEC, CliCase, fixture
 
 
 RATED = {"FAKE_RATE_T": "20", "FAKE_RATE_D": "1"}  # agrees with the fixture's metadata
@@ -314,6 +315,16 @@ class TestNextTest(CliCase):
         p["solution"] += " Edited."
         self.write(p)
         self.assertIn("next: render", out())  # but editing a rendered problem does
+
+
+class KeyLayoutTest(unittest.TestCase):
+    def test_a_condition_is_never_followed_by_an_equals_sign(self):
+        sys.path.insert(0, str(ROOT / "harness"))
+        import ibee
+        p = {"id": "x", "kind": "definite", "answer": "3", "statement": r"\int_0^1 f(x)\,dx,\quad \text{where } f(0)=1"}
+        self.assertNotIn(r"=1 = \boxed", ibee._key_item(p, False, False))
+        self.assertIn(r"\textbf{Answer:} $\displaystyle \boxed{3}$", ibee._key_item(p, False, False))
+        self.assertIn(r"dx = \boxed{3}$", ibee._key_item({**p, "statement": r"\int_0^1 9x^2\,dx"}, False, False))
 
 
 class FeedbackNextTest(CliCase):

@@ -3156,7 +3156,11 @@ def _key_item(p: dict, solutions: bool, meta: bool) -> str:
     if p.get("correct_choice"):
         sol = f" \\quad \\textbf{{Choice: ({p['correct_choice']})}}" + sol
     plus_c = " + C" if p.get("kind") == "indefinite" else ""
-    return f"\\item $\\displaystyle {stmt} = \\boxed{{{str(p['answer']).strip()}}}{plus_c}$\n\n{tags}{sol}"
+    answer = f"\\boxed{{{str(p['answer']).strip()}}}{plus_c}"
+    # after a condition ("..., x > 0") an equals sign would read as part of the condition
+    head = (f"$\\displaystyle {stmt}$\\\\[6pt]\\textbf{{Answer:}} $\\displaystyle {answer}$" if re.search(r"\\q?quad|\\text\b", stmt)
+            else f"$\\displaystyle {stmt} = {answer}$")
+    return f"\\needspace{{9\\baselineskip}}\n\\item {head}\n\n{tags}{sol}"
 
 
 def _live_slide(label: str, p: dict, limit: float | None = None) -> str:
