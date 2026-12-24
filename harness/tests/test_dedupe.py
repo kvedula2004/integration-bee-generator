@@ -141,6 +141,16 @@ class Problems(unittest.TestCase):
                          method="definite", integrand="tanh(x)/(x*cosh(2*x))", lower="0", upper="oo", answer="log(2)")
         self.assertEqual(dedupe.check_problem(p, index()).status, "block")
 
+    def test_a_known_integrand_cannot_hide_behind_its_series(self):
+        known = r"\int_0^{1/2} \frac{\ln(1+x)}{(1+x)\sqrt{1+x^3}}\,dx"
+        index = dedupe.Index([{"src": "k", "statement": known, "tier": "bee"}], [dedupe.analyze(known)])
+        p = self.problem(r"\int_0^{1/2} \frac{\sum_{k=1}^{\infty}\frac{(-1)^{k+1}x^k}{k}}{(1+x)\sqrt{1+x^3}}\,dx", method="definite", lower="0",
+                         upper="Rational(1,2)", integrand="Sum((-1)**(k+1)*x**k/k,(k,1,oo))/((1+x)*sqrt(1+x**3))", answer="0")
+        self.assertEqual(dedupe.check_problem(p, index).status, "block")
+        for series, plain in (("Sum(x**k/k,(k,1,oo))", "-log(1 - x)"), ("Product(cos(k*x),(k,1,2))", "cos(x)*cos(2*x)"),
+                              ("Sum(x**(k**2),(k,0,oo))", None)):     # no closed form: compared as printed
+            self.assertEqual(dedupe.summed(series), plain)
+
     def test_what_cannot_be_read_is_not_waved_through(self):
         self.assertEqual(dedupe.check_problem(self.problem(r"\text{Find the integral.}"), index()).status, "uncheckable")
 

@@ -907,6 +907,17 @@ def lineup(hits: list[Hit], n: int = LINEUP) -> list[Hit]:
 
 
 # ---------------------------------------------------------------- a problem against the bank and the database
+def summed(integrand: str, var: str = "x") -> str | None:
+    """The integrand with its sums and products worked out, so that a known function cannot hide behind its series."""
+    import ibee
+    loc = ibee._locals(var)[1]
+
+    def closed(e):      # sympy answers with a Piecewise: take the branch where the series converges
+        return e.doit().replace(lambda r: isinstance(r, sp.Piecewise) and r.has(sp.Sum, sp.Product), lambda r: r.args[0].expr)
+    f = _within(15, lambda: sp.sympify(ibee._sym(integrand, loc)).replace(lambda e: isinstance(e, (sp.Sum, sp.Product)), closed))
+    return str(f) if f is not None and not f.has(sp.Sum, sp.Product, sp.zoo, sp.nan) and sp.count_ops(f) <= 400 else None
+
+
 def problem_items(p: dict) -> list[tuple]:
     """What to analyze for one problem file: the integrals it prints, and the integrand its answer check uses."""
     st = str(p.get("statement", ""))
@@ -918,6 +929,8 @@ def problem_items(p: dict) -> list[tuple]:
             fields = {k: re.sub(rf"(?<![A-Za-z_]){re.escape(str(v['param']))}(?![A-Za-z_])", f"({v.get('target')})", s)
                       for k, s in fields.items()}
         items.append((st, fields, str(v.get("var") or "x"), True))
+        if re.search(r"\b(?:Sum|Product)\(", fields["integrand"]) and (plain := summed(fields["integrand"], str(v.get("var") or "x"))):
+            items.append((st, {**fields, "integrand": plain}, str(v.get("var") or "x"), True))
     if v.get("expr"):   # an `expression` check: every integral inside it
         import ibee
         try:

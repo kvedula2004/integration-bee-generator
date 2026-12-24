@@ -18,7 +18,7 @@ The code behind the workflows. To make problems or tests, start with the [main R
 | `templates/` | LaTeX for the three kinds of PDF |
 | `hooks/guard.py` | refuses private files in git, edited reviews and forced renders |
 | `hooks/coach.py` | shows Claude the bank's state, idea cards and the closest known problems |
-| `dev/` | `leakscan.py` looks for private problems in unpushed work, `quick_exam.py` is a fast version of the bank exam, `hand_downloads.py` lists the papers a person must download |
+| `dev/` | `leakscan.py` looks for private problems and ideas in unpushed work, `quick_exam.py` is a fast version of the bank exam, `hand_downloads.py` lists the papers a person must download |
 | `tests/` | the test suite |
 
 ## Commands
@@ -134,4 +134,4 @@ They use temporary folders and a stand-in for Claude, so they cost nothing and n
 3. Update the page that describes what you changed. `test_docs.py` fails when a page names a command, option or file that does not exist, or when a command is missing from this page.
 4. After a change to the matching engine, run `ibee bank exam` with several seeds. If an analysis now stores something else, raise `ENGINE` in `dedupe.py` and run `ibee bank build`.
 5. After an edit to a skill the rater reads, see [Calibration](../docs/calibration.md#when-you-edit-a-rubric-skill).
-6. Commit, then run `.venv/bin/python harness/dev/leakscan.py` in the folder that holds `problems/`. It compares everything not yet on GitHub with your private problems.
+6. Commit, then run `.venv/bin/python harness/dev/leakscan.py` in the folder that holds `problems/`. It compares everything not yet on GitHub with your private problems and ideas; add the branch name when the work is in another worktree.

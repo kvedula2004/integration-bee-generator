@@ -244,6 +244,51 @@ def _locals(var):
     return x, names
 
 
+MAX_TERMS = 5000          # a printed sum or product that needs more terms than this at one point is not added up
+
+
+def _accumulate(term, a, b, product: bool = False):
+    """Sum (or product) of term(k) for k = a..b. b may be a computed number such as floor(x), or infinity: then the terms are
+    taken until 25 in a row change nothing. An empty range gives 0 (or 1)."""
+    import mpmath as mp
+    out, quiet, k, b = mp.mpf(1 if product else 0), 0, mp.ceil(a), mp.mpf(b)
+    if not mp.isfinite(k) or mp.isfinite(b) and b - k > MAX_TERMS:
+        raise TimeoutError("a printed sum or product has too many terms to add up")
+    first = k
+    while k <= b:
+        t = term(k)
+        out = out * t if product else out + t
+        if mp.isinf(b):
+            quiet = quiet + 1 if abs(t - 1 if product else t) <= mp.eps * (1 if product else abs(out)) else 0
+            if quiet == 25:
+                break
+            if k - first > MAX_TERMS:
+                raise TimeoutError("a printed infinite sum or product converges too slowly to add up")
+        k += 1
+    return out
+
+
+def numeric(x, expr):
+    """expr as a function of x in mpmath. sympy's own code cannot do a sum whose end is floor(x) or infinity, or any product."""
+    import sympy as sp
+    from sympy.printing.lambdarepr import MpmathPrinter
+
+    class Printer(MpmathPrinter):
+        def _print_Sum(self, e, product=False):
+            out = self._print(e.function)
+            for k, a, b in e.limits:      # the first limit is the innermost
+                out = f"_accumulate(lambda {self._print(k)}: {out}, {self._print(a)}, {self._print(b)}, {product})"
+            return out
+
+        def _print_Product(self, e):
+            return self._print_Sum(e, product=True)
+    expr = sp.sympify(expr)
+    if not expr.has(sp.Sum, sp.Product):
+        return sp.lambdify(x, expr, modules=["mpmath"])
+    plain = {"fully_qualified_modules": False, "inline": True, "allow_unknown_functions": True, "user_functions": {}}
+    return sp.lambdify(x, expr, modules=[{"_accumulate": _accumulate}, "mpmath"], printer=Printer(plain))
+
+
 def _strip_limits(stmt: str) -> str:
     """Drop integral/sum limits and (-1)^k signs, which are not powers of the integrand."""
     s = re.sub(r"\\(?:int|sum|prod)\s*(?:_\{[^{}]*\}|_\S)?\s*(?:\^\{[^{}]*\}|\^\S+)?", " ", str(stmt))
@@ -322,7 +367,6 @@ def _probe(f, lo, hi, breakpoints=0) -> list[str]:
 def instability_reasons(p: dict) -> list[str]:
     """Why this problem must not be checked in floating point at its printed size (empty if it may be)."""
     import mpmath as mp
-    import sympy as sp
     v = p.get("verification") or {}
     method = v.get("method", "definite")
     if method not in ("definite", "indefinite"):
@@ -334,7 +378,7 @@ def instability_reasons(p: dict) -> list[str]:
     fast = large_frequencies(p, loc, x)
     reasons += [f"rate {fast[-1]} inside a trig or exponential is at or above {LARGE_EXPONENT}"] if fast else []
     try:
-        f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
+        f = numeric(x, _sym(v["integrand"], loc))
         ends = v.get("domain", [0.1, 0.9]) if method == "indefinite" else [v["lower"], v["upper"]]
         lo, hi = (_bound(_sym(t, loc)) for t in ends)
         reasons += _probe(f, lo, hi, len(v.get("breakpoints", []) or []))
@@ -355,7 +399,7 @@ def _definite_value(v: dict, x, loc: dict, dps: int, split: bool = False):
     import mpmath as mp
     import sympy as sp
     with mp.workdps(dps):
-        f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
+        f = numeric(x, _sym(v["integrand"], loc))
         pts = [_bound(_sym(v["lower"], loc))]
         pts += [mp.mpf(sp.N(_sym(bp, loc), dps)) for bp in v.get("breakpoints", []) or []]
         pts.append(_bound(_sym(v["upper"], loc)))
@@ -390,8 +434,8 @@ def _check_definite(v: dict, x, loc: dict, dps: int, tol: float) -> tuple[str, s
 def _check_indefinite(v: dict, x, loc: dict) -> tuple[str, str]:
     import mpmath as mp
     import sympy as sp
-    F = sp.lambdify(x, _sym(v["antiderivative"] if "antiderivative" in v else v["answer"], loc), modules=["mpmath"])
-    f = sp.lambdify(x, _sym(v["integrand"], loc), modules=["mpmath"])
+    F = numeric(x, _sym(v["antiderivative"] if "antiderivative" in v else v["answer"], loc))
+    f = numeric(x, _sym(v["integrand"], loc))
     lo, hi = (float(sp.N(_sym(t, loc))) for t in v.get("domain", [0.1, 0.9]))
     rng = random.Random(0)
     worst = mp.mpf(0)
