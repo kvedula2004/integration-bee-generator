@@ -75,7 +75,7 @@ each problem, not positions in a test.
 3. Show the user the complete spec in one line and start the batch only after they confirm or have
    answered every question.
 
-Name the batch with lowercase letters, digits and hyphens (e.g. `mit-final-1210`). Each slot gets up to 3 attempts (`--max-attempts`): a rejected problem reopens its slot for a replacement, and a slot that runs out is reported as exhausted rather than retried forever.
+Name the batch with lowercase letters, digits and hyphens (e.g. `mit-final-1210`). Each slot gets up to 3 attempts (`--max-attempts`): a rejected problem reopens its slot for a replacement, and a slot that runs out is exhausted (see When a batch runs short).
 
 ## Phase guides
 `next` prints the phase, the ids it covers, the exact action and the commands. The guide for each phase:
@@ -109,6 +109,7 @@ A batch started with `--writer hand` (only when the user asks to write a problem
 ### out-of-ideas
 Five rounds of ideas did not give enough original problems. Tell the user how many slots are open and why ideas were dropped, and let them
 choose: another round (`ibee ideate --batch <name> --more`) or fewer problems (`ibee batch-finish <name>`). Never lower the bar.
+First reuse set-aside problems (When a batch runs short, step 1).
 
 ### verify
 Run the commands `next` prints (`verify` and `lint`). Review fails at this stage and `status` stays `draft`; that is expected. A `SOLUTION WARN` never blocks, but fix it now: the solution text is not part of the review hash, so rewriting it later is allowed but costs another pass.
@@ -168,6 +169,8 @@ Run the command `next` prints (`ibee review-run --batch <name> --block difficult
   stops the batch (`stopped`): tell the user, and wait.
 - **Bars:** finals need both scores ≥ 3 for each problem and a mean ≥ 3.5. Other rounds need ≥ 2, a mean ≥ 2.75 and at most a third at 2. `practice` has no bar.
   A review is never run again to get a better score.
+- **Waiver:** only the user can drop the mean, for one named batch: `mean_waiver: "user, <date>: <their decision>"` under `spec` in the batch file.
+  Never add it without their word. The bar on each problem has no waiver.
 
 ### settle, raise
 Run `ibee settle <name>`. Code does the rest:
@@ -181,8 +184,19 @@ batch whose limit it fits, under a new id. It keeps its rating and still needs b
 
 Keep `--by` truthful in any `feedback` you write: use `user` only for the user's own words.
 
+### When a batch runs short
+`next` goes on to `finish` even when slots are exhausted, and a finished batch takes no more problems. So if any slot is exhausted, do this first
+(the user's procedure, 2026-12-24):
+1. **Reuse.** Look in `problems_archive/` for problems set aside only because the rater found them too long for another round, and bring back those
+   that fit: `ibee adopt <id> --batch <name>`. Code refuses the others.
+2. **Try once more.** Give each slot that is still empty one new attempt through `ibee next`.
+3. **Ask.** If slots are still empty, stop and let the user choose: fewer problems, more attempts, or a waiver of the mean.
+
+To reopen exhausted slots, raise `max_attempts` in `problems/batches/<name>.yaml`: by one for step 1, by one more for step 2, and never further without
+the user. An adopted problem uses an attempt like any other. Say in the report which attempts you added.
+
 ### finish
-Run `ibee batch-finish <name>`. It indexes the database and prints the report table. The table shows id, statement, difficulty, time, shock, both novelty scores, techniques and answer-check method; it gives no answers or solutions. Relay it to the user, and make sure the report says:
+If a slot is exhausted, follow When a batch runs short first. Then run `ibee batch-finish <name>`. It indexes the database and prints the report table. The table shows id, statement, difficulty, time, shock, both novelty scores, techniques and answer-check method; it gives no answers or solutions. Relay it to the user, and make sure the report says:
 - which slots are exhausted or `awaiting user`;
 - which problems were rejected and why;
 - any rejection flagged `[cites a source from memory]` or a `flawed` verdict where the reviewer could not confirm the answer, because the user may want to overrule those;

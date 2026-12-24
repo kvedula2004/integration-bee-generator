@@ -4,15 +4,21 @@
 The database is a directory of YAML files (problems/<id>.yaml, one per problem;
 problems/tests/<name>.yaml for assembled tests). It is gitignored: problems are private.
 
-Two independent frameworks use it. Question creation (batch-start, next, new, verify, check, settle,
-supersede, batch-finish, review-run, review-packet, review-stats, archive, lint, stamp-legacy, index,
-feedback, feedback-import) puts reviewed problems into the database. Test generation (test-next, query, stats,
-test-stats, render) only reads them, except that render --mark-used marks a test's problems as used.
+Two independent frameworks use it. Question creation (bank, atlas, taste, batch-start, next, ideate, recheck,
+judge, write-run, new, verify, check, review-run, review-packet, review-stats, settle, supersede, adopt,
+batch-finish, archive, lint, stamp-legacy, index, feedback, feedback-import) puts reviewed problems into the
+database. Test generation (test-next, query, stats, test-stats, render) only reads them, except that
+render --mark-used marks a test's problems as used.
 The database is the only link between the two.
 
 Workflow (code owns the order of steps; the session does the step it is given)
-  batch-start NAME --count N [--audience --flavor --format ...]   start a question-creation batch
-  next [BATCH] [--json]    the one next step for a batch: settle, write, verify, fix, review-1, review-2, finish
+  batch-start NAME --count N --audience A --flavor F --format R --time-limit SEC --min-diff D --max-diff D
+                           start a question-creation batch; every value is the user's choice
+  next [BATCH] [--json]    the one next step for a batch: settle, ideate, judge, write, verify, fix, rate, review-1,
+                           review-2, late-ruling, raise, finish; or wait for the user: out-of-ideas, stopped
+  ideate --batch B         sealed inventors hand in ideas; code checks each one (--more: one round past the limit)
+  judge --batch B          a sealed judge scores the ideas; code picks the winners
+  write-run --batch B      each winner is written up in its own sealed session
   next --feedback          what the feedback workflow still has to do (import, archive, revise, recalibrate)
   settle BATCH             archive a batch's non-novel problems and reopen their slots; move changed ones to new ids
   adopt ID... --batch B    bring problems set aside only for their length into a batch whose limit they fit (new ids)
@@ -25,7 +31,10 @@ Commands
   verify [ID ...|--all]    answer check (numeric, or exact/family if unstable) + single-integral statement
                            + elementary-answer + novelty checks
   check [ID ...|--all]     only the single-integral statement, elementary-answer and novelty checks
-  bank CMD                 the private bank of known problems (fetch, read, import, status; see bank.py)
+  recheck --batch B        check a batch's unjudged ideas again, after the engine or the bank changed
+  bank CMD                 the private bank of known problems (fetch, read, import, build, exam, find, status; see bank.py)
+  atlas                    what real papers overuse, and rare combinations
+  taste ACTION             the user's picks that the judge is tested against (make, record, test, accept, status)
   archive                  move rejected problems out of the database into problems_archive/
   index                    rebuild problems/INDEX.md and problems/index.json
   query [filters]          list problems matching metadata filters
@@ -1982,7 +1991,8 @@ def cmd_test_next(args):
 
     if not tpath.exists():
         return say("spec", f"Spec the test and select problems (build-bee-test steps 1-2), then write "
-                   f"problems/tests/{name}.yaml with title, subtitle, style, audience, flavor, problems, spares, notes.")
+                   f"problems/tests/{name}.yaml with title, subtitle, style, format, time_limit_sec, audience, flavor, "
+                   "problems, spares, notes.")
     t = load(tpath)
     missing = [k for k in ("title", "style", "problems") if not t.get(k)]
     if missing:

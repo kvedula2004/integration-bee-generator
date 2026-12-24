@@ -150,9 +150,9 @@ to a round with a longer limit.
 1. For each problem take est_time_sec; convert to the test's conditions (written factor above).
 2. Sum → T_strong. Add 10% overhead for written tests.
 3. Compare to limit L_test:
-   - **Qualifier meant to cut to the top ~16** (MIT/FAMAT style): T_strong ≈ 2.1–2.7 × L_test,
+   - **Qualifier meant to cut to the top ~16** (MIT/FAMAT style): T_strong ≈ 1.25–1.7 × L_test,
      so strong solvers must skip/triage, and ≈ 70% solved separates qualifiers (MIT cutoff 14/20).
-   - **Written test meant to be finished by the best** (school bee, practice): T_strong ≈ 1.5–1.9 × L.
+   - **Written test meant to be finished by the best** (school bee, practice): T_strong ≈ 1 × L.
    - **UK-style depth paper**: T_strong (one solver) ≈ 4–6.5 × L; the team splits work.
 4. Check shape, not just total: easy items first by default (MIT's 2010–12 sheets were deliberately unordered), no more than
    ~20% of the budget in any single problem, and the last third holding ~40–50% of T_strong.
