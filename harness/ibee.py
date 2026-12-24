@@ -15,6 +15,7 @@ Workflow (code owns the order of steps; the session does the step it is given)
   next [BATCH] [--json]    the one next step for a batch: settle, write, verify, fix, review-1, review-2, finish
   next --feedback          what the feedback workflow still has to do (import, archive, revise, recalibrate)
   settle BATCH             archive a batch's non-novel problems and reopen their slots; move changed ones to new ids
+  adopt ID... --batch B    bring problems set aside only for their length into a batch whose limit they fit (new ids)
   supersede ID             move a problem changed after review to a new id with no reviews (archives the old id)
   batch-finish BATCH       index the database and print the batch report (no answers)
   test-next TEST           the one next step for a test: spec, select, render, inspect, complete
@@ -1762,6 +1763,54 @@ def cmd_supersede(args):
     print(f"{args.id} -> {new} (batch {batch}); {args.id} archived as superseded. Next: `ibee next {batch}`")
 
 
+def adopt_reasons(p: dict) -> list[str]:
+    """Why an archived problem may not come back: only one that was set aside for its length, and by nobody's verdict on it."""
+    out = []
+    if p.get("superseded_by"):
+        out.append(f"it already went on as {p['superseded_by']}")
+    if any(_filled(p.get(k)) for k in ("novelty_review", "final_audit")) or p.get("late_rulings"):
+        out.append("it has been reviewed, and a review is never repeated")
+    if any(f.get("by") == "user" for f in p.get("feedback") or []):
+        out.append("the user has commented on it; ask the user")
+    ok, why = rating_ok(p)
+    if not ok:
+        out.append(why)
+    return out
+
+
+def cmd_adopt(args):
+    """Bring problems that were set aside as too long for one round into a batch whose limit they fit.
+
+    Each gets a new id and goes through verify and both reviews. Its rating stays: the rater never knew the round, and
+    a rating is not repeated. The old file stays in the archive and points to the new id."""
+    for pid in args.ids:
+        old_path = ARCHIVE / f"{pid}.yaml"
+        if not old_path.exists():
+            sys.exit(f"{pid} is not in the archive")
+        p, b = load(old_path), load_batch(args.batch)
+        q = copy.deepcopy(p)
+        q["batch"] = b["name"]
+        why = adopt_reasons(p) + time_limit_reasons(q, _limit(b["spec"].get("time_limit_sec")), "the batch's")
+        if b["spec"]["audience"] != p["meta"].get("audience"):
+            why.append(f"it is for {p['meta'].get('audience')}, the batch for {b['spec']['audience']}")
+        if why:
+            sys.exit(f"{pid} cannot be adopted: " + "; ".join(why))
+        if not open_slots(b):
+            sys.exit(f"batch {args.batch} has no open slot")
+        new = reserve(args.batch)
+        for k in ("checks", "used_in", "review_attempts"):
+            q.pop(k, None)
+        q["verification"] = {**{k: v for k, v in q["verification"].items() if k not in ("message", "checked", "input_hash")}, "status": "unverified"}
+        q["meta"]["format"] = [b["spec"]["format"]]
+        q.update(id=new, created=dt.date.today().isoformat(), status="draft", supersedes=pid, novelty_review={}, final_audit={}, feedback=[])
+        save(PROBLEMS / f"{new}.yaml", q)
+        p["superseded_by"] = new
+        p.setdefault("feedback", []).append({"date": dt.date.today().isoformat(), "by": "harness", "comment": f"adopted by batch {b['name']} as {new}"})
+        save(old_path, p)
+        print(f"{pid} -> {new} in batch {b['name']}")
+    print(f"next: `ibee next {args.batch}`")
+
+
 def cmd_settle(args):
     """Reject and archive every problem in the batch whose review was not novel or whose content changed."""
     path = batch_path(args.batch)
@@ -3340,6 +3389,11 @@ def main(argv=None):
     s = sub.add_parser("supersede")
     s.add_argument("id")
     s.set_defaults(fn=cmd_supersede)
+
+    s = sub.add_parser("adopt", help="bring archived problems that were only too long for their round into another batch")
+    s.add_argument("ids", nargs="+")
+    s.add_argument("--batch", required=True)
+    s.set_defaults(fn=cmd_adopt)
 
     s = sub.add_parser("settle")
     s.add_argument("batch")

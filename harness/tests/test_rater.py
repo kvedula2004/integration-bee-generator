@@ -172,6 +172,33 @@ class RatingGateTest(CliCase):
         self.assertEqual(self.plan()["phase"], "fix")
         self.assertIn("not ready  ib-0001", self.ibee("test-stats", "t").stdout)  # a dispute keeps it out of tests
 
+    def test_a_problem_too_long_for_one_round_can_be_adopted_by_another(self):
+        limit = lambda sec: [str(sec) if k and SPEC[k - 1] == "--time-limit" else v for k, v in enumerate(SPEC)]  # noqa: E731
+        self.rate(t=200, d=1)
+        p = self.read()
+        p["meta"].update(est_time_sec=180)
+        self.write(p)
+        for name, sec in (("short", 150), ("long", 250)):
+            self.ibee("batch-start", name, "--count", "1", *limit(sec))
+        self.assertIn("not in the archive", self.ibee("adopt", "ib-0001", "--batch", "long", ok=False).stderr)
+        self.ibee("feedback", "ib-0001", "--status", "rejected", "--by", "claude-gen-g", "--comment", "too long")
+        self.ibee("settle", "g")
+        self.assertIn("rater", self.ibee("adopt", "ib-0001", "--batch", "short", ok=False).stderr)
+        self.assertIn("ib-0001 -> ib-0002", self.ibee("adopt", "ib-0001", "--batch", "long").stdout)
+        self.assertIn("already went on as ib-0002", self.ibee("adopt", "ib-0001", "--batch", "long", ok=False).stderr)
+        self.ibee("verify", "ib-0002", ok=False)
+        q = self.read("ib-0002")
+        self.assertNotEqual(q["checks"]["novelty"]["status"], "block")      # it is not a copy of its own earlier self
+        self.assertEqual(q["difficulty_review"]["est_time_sec"], 200)        # and it is not rated twice
+        self.assertEqual(json.loads(self.ibee("next", "long", "--json").stdout)["phase"], "review-1")
+
+    def test_a_reviewed_problem_cannot_be_adopted(self):
+        self.rate()
+        self.review("novelty_review", verdict="duplicate")
+        self.ibee("settle", "g")
+        self.ibee("batch-start", "other", "--count", "1", *SPEC)
+        self.assertIn("never repeated", self.ibee("adopt", "ib-0001", "--batch", "other", ok=False).stderr)
+
     def test_verified_before_the_gate_is_sent_to_rate(self):
         self.rate()
         self.reviews()
