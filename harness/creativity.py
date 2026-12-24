@@ -154,9 +154,14 @@ def total(i: dict) -> int:
 
 def problem_of(i: dict) -> tuple[dict, bool]:
     """(the problem written from an idea, is it still in the database?)"""
-    for folder, alive in ((ibee.PROBLEMS, True), (ibee.ARCHIVE, False)):
-        if i.get("problem") and (folder / f"{i['problem']}.yaml").exists():
-            return ibee.load(folder / f"{i['problem']}.yaml"), alive
+    pid = i.get("problem")
+    while pid and (ibee.ARCHIVE / f"{pid}.yaml").exists():
+        p = ibee.load(ibee.ARCHIVE / f"{pid}.yaml")
+        if not p.get("superseded_by"):
+            return p, False
+        pid = p["superseded_by"]
+    if pid and (ibee.PROBLEMS / f"{pid}.yaml").exists():
+        return ibee.load(ibee.PROBLEMS / f"{pid}.yaml"), True
     return {}, "problem" not in i
 
 

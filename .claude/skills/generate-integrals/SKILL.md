@@ -176,6 +176,9 @@ Run `ibee settle <name>`. Code does the rest:
 - In `raise`, every problem is sound but the batch as a whole is not original enough. The least original ones stay in the database, and
   their slots reopen for better ideas.
 
+A problem set aside only because the rater found it too long for this round is not lost: `ibee adopt <id> --batch <other>` brings it into a
+batch whose limit it fits, under a new id. It keeps its rating and still needs both reviews. Reviewed problems cannot come back.
+
 Keep `--by` truthful in any `feedback` you write: use `user` only for the user's own words.
 
 ### finish

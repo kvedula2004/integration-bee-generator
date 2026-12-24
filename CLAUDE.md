@@ -33,7 +33,7 @@ Every skill and agent belongs to exactly one. Neither invokes the other, and eac
 | Agents / sessions | sealed sessions started by `ideate`, `judge`, `write-run` and `review-run` (no subagent) | `test-builder` |
 | Reference skills | `integral-ideation`, `integral-construction`, `integral-techniques`, `integral-difficulty`, `integral-shock-factor`, `integral-flavors` | `integral-audience-format`, `integral-timing` |
 | Step machine | `batch-start`, `next <batch>`, `next --feedback` | `test-next` |
-| Harness | `bank`, `atlas`, `taste`, `ideate`, `judge`, `write-run`, `new`, `verify`, `check`, `settle`, `supersede`, `batch-finish`, `review-run`, `review-packet`, `review-stats`, `archive`, `lint`, `stamp-legacy`, `index`, `feedback`, `feedback-import` | `query`, `stats`, `test-stats`, `render` |
+| Harness | `bank`, `atlas`, `taste`, `ideate`, `judge`, `write-run`, `new`, `verify`, `check`, `settle`, `supersede`, `adopt`, `batch-finish`, `review-run`, `review-packet`, `review-stats`, `archive`, `lint`, `stamp-legacy`, `index`, `feedback`, `feedback-import` | `query`, `stats`, `test-stats`, `render` |
 | Writes | `problems/ib-*.yaml`, `problems/ideas/`, `problems/batches/`, `problems_archive/`, lessons | `problems/tests/`, `tests_out/` |
 
 - Reference skills are read-only rubrics, so either framework may read them for labels and scales. Using a rubric is not a dependency; invoking the other framework's workflow or agent is.
