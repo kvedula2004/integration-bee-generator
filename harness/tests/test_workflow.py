@@ -177,6 +177,7 @@ class TimeLimitTest(CliCase):
         spec[spec.index("--min-diff") + 1] = "6"
         self.assertIn("1 <= min <= max <= 10", self.ibee("batch-start", "x", "--count", "1", *spec, ok=False).stderr)
         spec[spec.index("--min-diff") + 1] = "1"
+        self.assertIn("0 <= min <= max <= count", self.ibee("batch-start", "x", "--count", "1", *spec, "--indefinite", "1", "2", ok=False).stderr)
         spec[spec.index("--flavor") + 1] = "mit-ish"
         self.ibee("batch-start", "x", "--count", "1", *spec, ok=False)  # flavor must be a known style
         spec[spec.index("--flavor") + 1] = "mit"

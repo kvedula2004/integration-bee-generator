@@ -172,17 +172,42 @@ def pace(d: dict, rnd: int) -> float:
     return statistics.median(ratios) if len(ratios) >= 4 else 1.0
 
 
+def taken_ideas(d: dict) -> list[dict]:
+    """The ideas whose problem still holds a slot."""
+    return [i for i in with_status(d, "written") if problem_of(i)[1]]
+
+
+def kind_room(spec: dict, used: list[dict]) -> dict[str, int]:
+    """How many more definite and indefinite problems the batch takes, when the user asked for a mix ({} without one)."""
+    if not (mix := spec.get("indefinite")):
+        return {}
+    have = Counter("indefinite" if i.get("kind") == "indefinite" else "definite" for i in used)
+    return {"indefinite": max(0, mix[1] - have["indefinite"]), "definite": max(0, spec["count"] - mix[0] - have["definite"])}
+
+
+def mix_lines(b: dict, d: dict) -> list[str]:
+    """What the user's mix leaves for the open slots, for the inventors and the judge."""
+    if not (room := kind_room(b["spec"], taken_ideas(d))):
+        return []
+    lo, hi = b["spec"]["indefinite"]
+    need = [k for k, r in room.items() if r]
+    return [f"Of the batch's {b['spec']['count']} problems, {lo} to {hi} are indefinite integrals and the rest definite. The open slots have room for "
+            + " and ".join(f"{room[k]} more {k}" for k in need)
+            + (f", so every idea must be {'an' if need[0] == 'indefinite' else 'a'} {need[0]} integral." if len(need) == 1 else ".")]
+
+
 def pick(d: dict, spec: dict, n: int) -> list[dict]:
     """The best judged ideas, kept varied: an idea costs points for every one already chosen with the same mechanism or setting,
     and for a difficulty level that already has its share, so that a batch covers its whole difficulty range. An idea that is
-    outside the range, or too long at the pace the rater measured for its round, is not taken."""
+    outside the range, too long at the pace the rater measured for its round, or of a kind (definite, indefinite) that already
+    fills its part of the user's mix, is not taken."""
     lo, hi = (spec.get(k) or default for k, default in (("min_diff", 1), ("max_diff", 10)))
     lim = ibee._limit(spec.get("time_limit_sec"))
     cap = (ibee.rater_raw_ceiling(lim) or lim) if lim else math.inf
     paces = {k: pace(d, k) for k in {i.get("round") for i in d["ideas"]}}
     pool = [i for i in with_status(d, "judged") if i["scores"]["originality"] >= floor_for(spec.get("format"))
             and lo - 0.5 <= i["difficulty"] <= hi + 0.5 and i.get("est_time_sec", 0) * paces[i.get("round")] <= cap]
-    taken = [i for i in with_status(d, "written") if problem_of(i)[1]]
+    taken = taken_ideas(d)
     level = lambda i: min(max(math.floor(i["difficulty"] + 0.5), math.ceil(lo)), math.floor(hi))  # noqa: E731
     share = math.ceil((spec.get("count") or n) / max(1, math.floor(hi) - math.ceil(lo) + 1))
     out: list[dict] = []
@@ -192,7 +217,8 @@ def pick(d: dict, spec: dict, n: int) -> list[dict]:
                           + 2 * max(0, sum(level(j) == level(i) for j in used) - share + 1))
         best = max(pool, key=lambda i: (total(i) - cost(i), i["scores"]["originality"], i["id"]))
         pool.remove(best)
-        out.append(best)
+        if kind_room(spec, used).get(best.get("kind", "definite"), 1):
+            out.append(best)
     return out
 
 
@@ -373,7 +399,7 @@ def deal(b: dict, d: dict, n: int) -> list[dict]:
 def idea_packet(b: dict, hand: dict, d: dict) -> str:
     import bank
     a = atlas()
-    lines = [f"Invent {IDEAS_PER_SESSION} integrals for a new batch. Nobody else has your cards.", "", *spec_lines(b),
+    lines = [f"Invent {IDEAS_PER_SESSION} integrals for a new batch. Nobody else has your cards.", "", *spec_lines(b), *mix_lines(b, d),
              f"Aim for difficulty about {hand['difficulty']:g}; the ideas may differ by a point.", "", "Your cards:",
              f"  where it comes from: {hand['origin']}", f"  must be visible in the print: {hand['object']}",
              f"  constraint: {hand['constraint']}", f"  what the solver should feel: {hand['surprise']}",
@@ -676,7 +702,8 @@ def cmd_taste(args) -> None:
 
 # ---------------------------------------------------------------- judge
 def judge_packet(b: dict, ideas: list[dict]) -> str:
-    lines = [f"Score these {len(ideas)} ideas for integrals. They come from different inventors, in random order.", "", *spec_lines(b), *taste_lines()]
+    lines = [f"Score these {len(ideas)} ideas for integrals. They come from different inventors, in random order.", "", *spec_lines(b),
+             *mix_lines(b, load_ideas(b["name"])), *taste_lines()]
     for n, i in enumerate(ideas, 1):
         lines += ["", f"{n}. {i['statement_latex']}", f"   answer: {i['answer_latex']}", "   intended path:",
                   *[f"     {s}" for s in str(i["path"]).splitlines() if s.strip()][:10]]

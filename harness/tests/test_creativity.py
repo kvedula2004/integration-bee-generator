@@ -257,6 +257,26 @@ class PickTest(unittest.TestCase):
         self.assertEqual([creativity.floor_for(f) for f in ("live-final", "written-qualifier", "practice")], [4, 3, 1])
 
 
+    def test_the_mix_of_definite_and_indefinite_holds(self):
+        import creativity
+        mk = lambda k, kind, o: {"id": f"i{k}", "status": "judged", "kind": kind, "mechanism": f"m{k}", "setting": f"s{k}", "difficulty": 5,  # noqa: E731
+                                 "scores": {"originality": o, "aha": 3, "naturalness": 3, "fit": 3}}
+        d = {"ideas": [mk(1, "indefinite", 5), mk(2, "indefinite", 5), mk(3, "definite", 4), mk(4, "definite", 4), mk(5, "definite", 4)]}
+        kinds = lambda spec: sorted(i["kind"] for i in creativity.pick(d, {"format": "live-final", "count": 3, **spec}, 3))  # noqa: E731
+        self.assertEqual(kinds({}).count("indefinite"), 2)
+        self.assertEqual(kinds({"indefinite": [0, 1]}).count("indefinite"), 1)
+        for i in d["ideas"][2:]:
+            i["scores"]["originality"] = 5
+            i["scores"]["aha"] = 5
+        self.assertEqual(kinds({}).count("indefinite"), 0)
+        self.assertEqual(kinds({"indefinite": [1, 2]}).count("indefinite"), 1)      # the least is kept free for it
+        self.assertEqual(len(kinds({"indefinite": [3, 3]})), 2)                       # a slot stays open rather than break the mix
+        said = lambda mix: "".join(creativity.mix_lines({"spec": {"count": 3, "indefinite": mix}}, d))  # noqa: E731
+        self.assertIn("room for 1 more indefinite and 3 more definite.", said([0, 1]))
+        self.assertIn("so every idea must be an indefinite integral.", said([3, 3]))
+        self.assertEqual(said(None), "")
+
+
 class ClockTest(CreativityCase):
     """The rater's clock is slower than the inventors': 17 of the first 20 qualifier problems were too long."""
 
