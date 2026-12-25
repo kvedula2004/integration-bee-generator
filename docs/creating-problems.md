@@ -28,7 +28,7 @@ Three limits are optional: `--min-shock 3`, `--indefinite 2 4` (from 2 to 4 of t
 
 | Step | What happens |
 |---|---|
-| `ideate` | Sealed inventors each draw cards (a starting point, an object, a constraint, a surprise) and hand in raw ideas. Code checks every idea at once and drops wrong, too long or known ones, with the reason. |
+| `ideate` | Sealed inventors each draw cards (a starting point, an object, a constraint, a surprise) and hand in raw ideas. Each inventor prices every step of the solution, with the same table the rater uses. Code checks every idea at once and drops wrong, too long or known ones, with the reason. |
 | `judge` | One sealed judge scores the anonymous ideas. Code picks the winners and keeps them varied. |
 | `write` | Each winner is written up in its own fresh session. The writer gets two turns to repair what the checks find. |
 | `verify` | Code checks the answer, the rules, the time, the spec and the match with known problems. |
