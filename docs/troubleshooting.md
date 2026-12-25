@@ -17,6 +17,7 @@ ibee bank status          # the state of the bank
 | What you see | What to do |
 |---|---|
 | `stopped: claude -p failed`, often a usage limit | Wait for the limit to reset, then run the same command again. Finished work is kept. |
+| `stopped: paused at 90% of the five-hour usage window` | You asked for this with `IBEE_PAUSE_AT`. Run the same command again after the time it names. |
 | The Claude Code session was closed | Open a new one and say "continue the batch `<name>`". |
 | `the claude CLI was not found on PATH` | Install Claude Code and sign in. |
 | `the session authenticated with ..., not the Claude Code login` | Sign in to Claude Code with your account. The harness refuses API keys. |

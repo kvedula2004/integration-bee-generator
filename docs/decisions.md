@@ -30,6 +30,7 @@ The rules the project follows, when they were set, and why. The owner of the pro
 | 2026-12-24 | When a batch runs short: reuse, try once more, then ask ([details](creating-problems.md#when-a-batch-runs-short)). | It avoids both endless retries and needless interruptions. |
 | 2026-12-24 | A written qualifier holds 1.25 to 1.7 times as much work as its time limit, by the rater's clock. | Two skills gave different figures. This one matches the ready-made test plans. |
 | 2026-12-24 | In a live round the slides may show a shorter clock than the ceiling for a problem, if the owner chooses it. | In real early rounds a strong player finishes about half of the problems. |
+| 2026-12-24 | A long run can pause before a usage window is full and go on after the reset. | Nothing is cut off midway, and the owner keeps some usage. |
 | 2026-12-24 | A test compares the documentation with the code. | Pages had named commands and steps that no longer existed. |
 
 To change a decision, add a row and update the rule in [CLAUDE.md](../CLAUDE.md), the skill that explains it, and the code that enforces it.

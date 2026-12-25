@@ -156,6 +156,7 @@ Outcomes:
 - **VOID**: a tool call reached for the database. The review is not written; `next` asks for it again.
 - **Stuck**: after two voided or invalid runs, the problem goes to `fix` so a person can read `problems/review-logs/` before `--retry`.
 - **Stopped (exit 2)**: the CLI failed, a session timed out, or the usage limit was hit. Reviews already written stay. Run the same command again later.
+- **Paused (exit 2)**: with `IBEE_PAUSE_AT=90` set, no new session starts once a usage window is 90% full. The message names the reset time.
 - **Not on the login**: if a session authenticated with anything but the Claude Code login, the run refuses to continue.
 
 ### rate

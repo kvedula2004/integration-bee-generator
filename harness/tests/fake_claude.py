@@ -6,13 +6,15 @@ Controlled by environment variables: FAKE_STATE (directory for sessions and call
 (blind answer), FAKE_VERDICT, FAKE_SCORE, FAKE_RATE_T / FAKE_RATE_D / FAKE_RECOGNIZED
 (the difficulty rater's time, D and recognized source), FAKE_TOOL_1 / FAKE_TOOL_2 (a Bash command to report in that
 phase; {saved} and {sid} expand to the announced saved-output path and the session id), FAKE_PERSIST_1 /
-FAKE_PERSIST_2 (a file name: announce an oversized tool output saved under the session's own folder), FAKE_API_KEY_SOURCE, FAKE_FAIL (phase number that errors) and FAKE_SECRET (a string that must
+FAKE_PERSIST_2 (a file name: announce an oversized tool output saved under the session's own folder), FAKE_API_KEY_SOURCE, FAKE_FAIL (phase number that errors),
+FAKE_USAGE (share of the 5-hour window used, reported with a reset an hour from now, or FAKE_RESET seconds from now) and FAKE_SECRET (a string that must
 not appear anywhere in the sandbox).
 """
 import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 args = sys.argv[1:]
@@ -130,6 +132,9 @@ else:
            "verdict": verdict, "novelty_score": int(os.environ.get("FAKE_SCORE", "3")),
            "closest_known": "none found", "closest_from_memory": False, "reason": "fake reason",
            "math_check": "fake check", "blind_vs_stored": "fake"}
+if os.environ.get("FAKE_USAGE"):
+    events.append({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "unifiedWindows": {"five_hour": {
+        "utilization": float(os.environ["FAKE_USAGE"]), "resetsAt": int(time.time()) + int(os.environ.get("FAKE_RESET", "3600"))}}}})
 failed = os.environ.get("FAKE_FAIL") == str(phase)
 events.append({"type": "result", "subtype": "error" if failed else "success", "is_error": failed,
                "result": "usage limit reached" if failed else "", "session_id": sid,

@@ -1364,6 +1364,7 @@ def cmd_feedback_import(args):
 # separate state file that could drift: the batch file only records the spec and which ids fill which slot.
 BATCHES = PROBLEMS / "batches"
 FEEDBACK_STATE = PROBLEMS / "feedback-state.yaml"
+USAGE_FILE = PROBLEMS / "usage.json"   # the newest usage figures a sealed session reported
 BATCH_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 DEFAULT_MAX_ATTEMPTS = 3  # per slot: the first problem plus two replacements
 CALIBRATION_EVERY = 25    # feedback entries between calibration reviews (integral-feedback step 4)
@@ -2429,8 +2430,32 @@ def _child_env() -> dict:
             "BASH_DEFAULT_TIMEOUT_MS": str(SESSION_COMMAND_LIMIT_MS), "BASH_MAX_TIMEOUT_MS": str(SESSION_COMMAND_LIMIT_MS)}
 
 
+def note_usage(events: list[dict]) -> None:
+    """Keep the newest usage figures a session reported (share of each window used, and when it resets)."""
+    seen = [w for e in events if e.get("type") == "rate_limit_event"
+            and (w := (e.get("rate_limit_info") or {}).get("unifiedWindows"))]
+    if seen:
+        part = USAGE_FILE.with_name(f".usage-{os.getpid()}.json")   # several sessions may end at once
+        part.write_text(json.dumps({"seen": int(time.time()), "windows": seen[-1]}))
+        os.replace(part, USAGE_FILE)
+
+
+def usage_pause() -> str | None:
+    """With IBEE_PAUSE_AT=<percent>: why no new session may start now, or None."""
+    limit = os.environ.get("IBEE_PAUSE_AT")
+    if not limit or not USAGE_FILE.exists():
+        return None
+    for name, w in json.loads(USAGE_FILE.read_text())["windows"].items():
+        if w.get("resetsAt", 0) > time.time() and (used := 100 * (w.get("utilization") or 0)) >= float(limit):
+            return (f"paused at {used:.0f}% of the {name.replace('_', '-')} usage window, "
+                    f"which resets at {dt.datetime.fromtimestamp(w['resetsAt']):%Y-%m-%d %H:%M}")
+    return None
+
+
 def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effort: str,
                 resume: bool, timeout_min: float, model: str, search: bool = False) -> list[dict]:
+    if not resume and (why := usage_pause()):   # a session that has started may finish
+        raise ReviewStop(why)
     cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", model, "--effort", effort,
            "--restricted", "--safe-mode", "--strict-mcp-config",
            "--tools", ",".join(REVIEW_TOOLS), "--allowedTools", "Read", "Grep", "Glob", "Bash(./py *)", *(["Bash(./lookup *)"] if search else []),
@@ -2450,6 +2475,7 @@ def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effo
             events.append(json.loads(line))
         except json.JSONDecodeError:
             continue
+    note_usage(events)
     result = next((e for e in reversed(events) if e.get("type") == "result"), None)
     if r.returncode != 0 or result is None or result.get("is_error"):
         why = (result or {}).get("result") or (r.stderr or "").strip()[-300:] or f"exit {r.returncode}"

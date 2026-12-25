@@ -103,7 +103,7 @@ Ratings and reviews carry a fingerprint of the statement and answer. Changing ei
 
 ## Settings
 
-Environment variables move the private folders or replace a program. The tests use them to stay away from the real database.
+Environment variables move the private folders, replace a program or pause long runs. The tests use them to stay away from the real database.
 
 | Variable | Default |
 |---|---|
@@ -112,6 +112,7 @@ Environment variables move the private folders or replace a program. The tests u
 | `IBEE_CALIB`, `IBEE_CALIBRATION` | `calibration/`, `harness/calibration.json` |
 | `IBEE_SANDBOX` | a folder for sealed sessions in the system's temporary directory |
 | `IBEE_CLAUDE` | `claude` |
+| `IBEE_PAUSE_AT` | not set. A percentage, such as `90`: no new sealed session starts once a usage window is that full; the message names the reset time |
 
 ## Run the tests
 
