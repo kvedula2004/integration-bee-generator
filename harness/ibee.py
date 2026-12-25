@@ -2157,12 +2157,12 @@ def feedback_next(args):
 # ---------------------------------------------------------------- sealed review runner
 # Every review is written by code from a fresh headless Claude Code session (`claude -p`, the user's own
 # login, no API key). The session runs in a scratch directory holding only research/, the reference
-# skills, a search of the known-problem bank (./find), other problems' statements and a sympy wrapper: never answers, reviews or
+# skills, a search of the known-problem bank (./lookup), other problems' statements and a sympy wrapper: never answers, reviews or
 # logs. Phase 1 is blind (code records the answer), phase 2 resumes the same session with the reveal.
 # Code audits every tool call and voids the review if one reached for the database ("detect and void").
 RATER_MODEL = "claude-opus-5-5"    # the time and D corrections in calibration.json were fitted to its ratings: do not change
 REVIEW_MODEL = "claude-opus-5-6"   # reviewers, and everyone who invents, judges or writes
-MIN_SEARCHES = 2                   # different ./find searches a review needs
+MIN_SEARCHES = 2                   # different ./lookup searches a review needs
 DECOY_MIN_BATCH = 3                # smaller batches (a one-problem revision) run without a hidden decoy
 REVIEW_TOOLS = ("Read", "Grep", "Glob", "Bash")
 BRIEFS = ROOT / "harness" / "briefs"
@@ -2390,7 +2390,8 @@ def build_sandbox(p: dict, sid: str) -> Path:
         rows.append(f"- {q.get('id')} ({where}): `{' '.join(str(q.get('statement')).split())}`")
     (box / "statements.md").write_text("\n".join(rows) + "\n")
     wrapper(box / "py")
-    wrapper(box / "find", ROOT / "harness" / "bank.py", "find")
+    # not named `find`: Claude Code takes that for the Unix command and refuses every argument with * or [, even in quotes
+    wrapper(box / "lookup", ROOT / "harness" / "bank.py", "find")
     return box
 
 
@@ -2419,7 +2420,7 @@ def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effo
                 resume: bool, timeout_min: float, model: str, search: bool = False) -> list[dict]:
     cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", model, "--effort", effort,
            "--restricted", "--safe-mode", "--strict-mcp-config",
-           "--tools", ",".join(REVIEW_TOOLS), "--allowedTools", "Read", "Grep", "Glob", "Bash(./py *)", *(["Bash(./find *)"] if search else []),
+           "--tools", ",".join(REVIEW_TOOLS), "--allowedTools", "Read", "Grep", "Glob", "Bash(./py *)", *(["Bash(./lookup *)"] if search else []),
            "--permission-mode", "dontAsk", "--output-format", "stream-json", "--verbose",
            "--json-schema", json.dumps(schema), "--append-system-prompt", brief,
            *(["--resume", sid] if resume else ["--session-id", sid])]
@@ -2534,12 +2535,12 @@ def _check_output(out, schema: dict) -> list[str]:
 
 
 def bank_searches(events: list[dict]) -> list[str]:
-    """The different ./find searches a session ran."""
+    """The different ./lookup searches a session ran."""
     out = []
     for e in events:
         for c in ((e.get("message") or {}).get("content") or []) if e.get("type") == "assistant" else []:
             cmd = str((c.get("input") or {}).get("command", "")) if c.get("type") == "tool_use" else ""
-            out += [" ".join(m.split()).rstrip(" ;&|") for m in cmd.split("./find")[1:] if m.strip()]
+            out += [" ".join(m.split()).rstrip(" ;&|") for m in cmd.split("./lookup")[1:] if m.strip()]
     return list(dict.fromkeys(out))
 
 
@@ -2631,7 +2632,7 @@ def review_one(pid: str, block: str, args) -> str:
         out = next(e for e in reversed(ev2) if e.get("type") == "result").get("structured_output")
         errs = _check_output(out, VERDICT_SCHEMA) or ruling_errors(p, out)
         if len(searches := bank_searches(ev1 + ev2)) < MIN_SEARCHES:
-            errs.append(f"only {len(searches)} different ./find searches; a review needs {MIN_SEARCHES}")
+            errs.append(f"only {len(searches)} different ./lookup searches; a review needs {MIN_SEARCHES}")
         if errs:
             return record("invalid", [f"reveal phase: {e}" for e in errs])
     except ReviewStop as e:

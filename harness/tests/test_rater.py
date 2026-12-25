@@ -41,7 +41,7 @@ class RaterTest(CliCase):
         self.assertEqual(blind["sid"], reveal["sid"])
         self.assertEqual(blind["files"], ["py", "skills"])  # no research/, bank search, statements or calibration
         self.assertEqual((blind["model"], reveal["model"]), ("claude-opus-5-5",) * 2)  # the calibration was fitted to it
-        self.assertNotIn("Bash(./find *)", blind["allowed"])
+        self.assertNotIn("Bash(./lookup *)", blind["allowed"])
         self.assertEqual(blind["leaked"], [])
         for secret in ("SECRET-SOLUTION-TEXT", "SECRET-META", "ib-0001", "45}{28", "est_time"):
             self.assertNotIn(secret, blind["prompt"], secret)

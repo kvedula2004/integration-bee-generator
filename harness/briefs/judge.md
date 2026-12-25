@@ -7,4 +7,4 @@ Score each idea from 1 to 5 on four scales, and use the whole range:
 - `aha`: how good is the moment when it opens up? 1, there is none. 5, people will retell it.
 - `fit`: does it suit the audience, difficulty and time limit in the packet? 1 means it cannot be used there.
 
-For any idea you would score 4 or 5 on originality, run `./find` at least once on it, or on the integral it reduces to, and name what comes closest. If you recognize a source, give a 1 and name it. Compare the ideas with each other: when several share one trick, only the best of them deserves a high score.
+For any idea you would score 4 or 5 on originality, run `./lookup` at least once on it, or on the integral it reduces to, and name what comes closest. If you recognize a source, give a 1 and name it. Compare the ideas with each other: when several share one trick, only the best of them deserves a high score.

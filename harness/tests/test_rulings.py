@@ -95,7 +95,7 @@ class RulingTest(OriginalityCase):
     def test_a_review_that_barely_searched_is_not_written(self):
         pid = self.start()[0]
         r = self.review("novelty_review", ok=False, pid=pid, searches=1)
-        self.assertIn("only 1 different ./find searches", r.stderr)
+        self.assertIn("only 1 different ./lookup searches", r.stderr)
 
     def test_the_verdict_must_follow_from_the_rulings(self):
         pid = self.start()[0]

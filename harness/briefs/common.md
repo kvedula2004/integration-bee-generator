@@ -10,10 +10,10 @@ Reply to each phase with the JSON it asks for. The harness writes your review in
 ## Your working directory
 - `research/`: notes on real integration bees (MIT, UK, high school, US college, Kaizo, technique taxonomy).
 - `skills/`: the house rubrics (construction rules, techniques, difficulty, shock factor, flavors, audience and format, timing).
-- `./find`: a search of the bank of known problems: papers of real integration bees and contests, NuminaMath and Math StackExchange, about 90,000 integrals. It works offline, so using it sends the problem nowhere.
-  - `./find '\int_0^1 \frac{\ln(1+x)}{1+x^2}\,dx'` compares a formula by wording, by shape with other numbers, by value, and after common substitutions.
-  - `./find --value 'pi*log(2)/8'` finds integrals with that value up to a rational factor (sympy syntax).
-  - `./find --words '\tanh' '\cosh'` finds statements that contain every given piece of LaTeX. Add `--limit 40` to see more.
+- `./lookup`: a search of the bank of known problems: papers of real integration bees and contests, NuminaMath and Math StackExchange, about 90,000 integrals. It works offline, so using it sends the problem nowhere.
+  - `./lookup '\int_0^1 \frac{\ln(1+x)}{1+x^2}\,dx'` compares a formula by wording, by shape with other numbers, by value, and after common substitutions.
+  - `./lookup --value 'pi*log(2)/8'` finds integrals with that value up to a rational factor (sympy syntax).
+  - `./lookup --words '\tanh' '\cosh'` finds statements that contain every given piece of LaTeX. Add `--limit 40` to see more.
 - `statements.md`: every other problem in the database and the archive, as statements only.
 - `./py`: Python with sympy and mpmath. Run it as `./py -c '...'`.
 
@@ -48,7 +48,7 @@ An integer from 1 to 5. Use the whole range and do not inflate: most easy proble
 
 ## Searching for a match (blind phase)
 - Read every known problem the packet lists, and what the engine says connects it to this one. A connection is a lead, not a verdict: short formulas share a shape with unrelated problems.
-- Run `./find` yourself (code requires at least two different searches) on forms the engine may not have tried: the problem after its natural first step (a substitution, an integration by parts, a split into even and odd parts), and the integral it reduces to.
+- Run `./lookup` yourself (code requires at least two different searches) on forms the engine may not have tried: the problem after its natural first step (a substitution, an integration by parts, a split into even and odd parts), and the integral it reduces to.
 - Grep `statements.md`, `research/` and `skills/` for a distinctive subexpression, in LaTeX and unicode forms.
 - Recall real sources: MIT, UK, Putnam, HMMT, SMT, BMT, FAMAT, Kaizo, Nahin, MSE, JEE and Doubtnut banks. Your memory can invent citations: set `closest_from_memory` when the closest source is not in a local file, and give the statement as you recall it.
 

@@ -56,7 +56,7 @@ _IDEA = {
     "mechanism": _S("primary technique id from skills/integral-techniques"),
     "setting": _S("what the integrand looks like, from the list in the packet"),
     "surprise": _S("the moment the solver will remember"),
-    "nearest_known": _S("the closest known problem you found with ./find, and why this is not it"),
+    "nearest_known": _S("the closest known problem you found with ./lookup, and why this is not it"),
     "difficulty": {"type": "number"}, "est_time_sec": {"type": "integer"}}
 IDEAS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["ideas"], "properties": {
     "ideas": {"type": "array", "items": {"type": "object", "additionalProperties": False, "properties": _IDEA,
