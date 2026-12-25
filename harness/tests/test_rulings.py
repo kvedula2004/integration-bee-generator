@@ -97,6 +97,13 @@ class RulingTest(OriginalityCase):
         r = self.review("novelty_review", ok=False, pid=pid, searches=1)
         self.assertIn("only 1 different ./lookup searches", r.stderr)
 
+    def test_a_refused_search_does_not_count(self):
+        pid = self.start()[0]
+        r = self.review("novelty_review", ok=False, pid=pid, searches=2, refused=1)
+        self.assertIn("only 1 different ./lookup searches", r.stderr)
+        self.review("novelty_review", pid=pid, searches=3, refused=1)
+        self.assertEqual(len(self.read(pid)["novelty_review"]["runner"]["searches"]), 2)
+
     def test_the_verdict_must_follow_from_the_rulings(self):
         pid = self.start()[0]
         for wrong in ({"ruling": "disguised"}, {"closest": "same"}):

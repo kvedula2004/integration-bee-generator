@@ -2535,11 +2535,14 @@ def _check_output(out, schema: dict) -> list[str]:
 
 
 def bank_searches(events: list[dict]) -> list[str]:
-    """The different ./lookup searches a session ran."""
+    """The different ./lookup searches a session ran. One that was refused or failed found nothing, so it does not count."""
+    parts = lambda kind: [c for e in events if e.get("type") == kind for c in (e.get("message") or {}).get("content") or []  # noqa: E731
+                          if isinstance(c, dict)]
+    failed = {c.get("tool_use_id") for c in parts("user") if c.get("type") == "tool_result" and c.get("is_error")}
     out = []
-    for e in events:
-        for c in ((e.get("message") or {}).get("content") or []) if e.get("type") == "assistant" else []:
-            cmd = str((c.get("input") or {}).get("command", "")) if c.get("type") == "tool_use" else ""
+    for c in parts("assistant"):
+        if c.get("type") == "tool_use" and c.get("id", "") not in failed:
+            cmd = str((c.get("input") or {}).get("command", ""))
             out += [" ".join(m.split()).rstrip(" ;&|") for m in cmd.split("./lookup")[1:] if m.strip()]
     return list(dict.fromkeys(out))
 

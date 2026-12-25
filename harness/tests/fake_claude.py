@@ -80,7 +80,9 @@ listed = re.findall(r"^  (\d+)\. ", prompt, flags=re.M)
 if "Bash(./lookup *)" in args and phase == 1:   # a reviewer: two searches of the bank unless the test wants fewer
     for k in range(int(os.environ.get("FAKE_SEARCHES", "2"))):
         events.append({"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "name": "Bash", "input": {"command": f"./lookup '\\int x^{k}\\,dx' --limit 5"}}]}})
+            {"type": "tool_use", "id": f"s{k}", "name": "Bash", "input": {"command": f"./lookup '\\int x^{k}\\,dx' --limit 5"}}]}})
+        events.append({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": f"s{k}", "is_error": k < int(os.environ.get("FAKE_REFUSED", "0")), "content": "..."}]}})
 ruling = os.environ.get("FAKE_RULING", "different")
 rulings = [{"n": int(n), "ruling": ruling if i == 0 else "different", "why": "fake ruling"} for i, n in enumerate(listed)]
 if "FAKE_SKIP_RULING" in os.environ:
