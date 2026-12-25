@@ -338,6 +338,14 @@ class KeyLayoutTest(unittest.TestCase):
         self.assertIn(r"\textbf{Answer:} $\displaystyle \boxed{3}$", ibee._key_item(p, False, False))
         self.assertIn(r"dx = \boxed{3}$", ibee._key_item({**p, "statement": r"\int_0^1 9x^2\,dx"}, False, False))
 
+    def test_straight_quotes_print_as_opening_and_closing_marks(self):
+        sys.path.insert(0, str(ROOT / "harness"))
+        import ibee
+        p = {"statement": r"\int_0^1 9x^2\,dx", "answer": "3", "kind": "definite",
+             "solution": '"Same base", said twice: "$x^2$ here" and ("there"). An accent: M\\"obius.'}
+        self.assertIn("``Same base'', said twice: ``$x^2$ here'' and (``there''). An accent: M\\\"obius.",
+                      ibee._key_item(p, True, False))
+
 
 class FeedbackNextTest(CliCase):
     def test_feedback_next_lists_work_in_order(self):
