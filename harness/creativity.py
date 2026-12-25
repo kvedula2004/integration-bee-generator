@@ -57,7 +57,12 @@ _IDEA = {
     "setting": _S("what the integrand looks like, from the list in the packet"),
     "surprise": _S("the moment the solver will remember"),
     "nearest_known": _S("the closest known problem you found with ./lookup, and why this is not it"),
-    "difficulty": {"type": "number"}, "est_time_sec": {"type": "integer"}}
+    "difficulty": {"type": "number"},
+    "priced_steps": {"type": "array", "description": "the solver's whole route, priced with the step-cost table in skills/integral-timing: reading, finding the "
+                     "idea, every written line, boxing the answer, one check", "items": {
+                         "type": "object", "additionalProperties": False, "required": ["step", "sec"],
+                         "properties": {"step": _S("a few words"), "sec": {"type": "integer"}}}},
+    "est_time_sec": {"type": "integer", "description": "the sum of priced_steps"}}
 IDEAS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["ideas"], "properties": {
     "ideas": {"type": "array", "items": {"type": "object", "additionalProperties": False, "properties": _IDEA,
                                           "required": list(_IDEA)}}}}
@@ -172,6 +177,16 @@ def pace(d: dict, rnd: int) -> float:
     return statistics.median(ratios) if len(ratios) >= 4 else 1.0
 
 
+def priced(i: dict) -> dict:
+    """The idea with its time as the sum of its own priced steps: a total below its parts is a guess, not an estimate."""
+    return {**i, "est_time_sec": max(i["est_time_sec"], sum(max(0, s["sec"]) for s in i.get("priced_steps") or []))}
+
+
+def price_line(i: dict) -> list[str]:
+    steps = i.get("priced_steps") or []
+    return [f"{i['est_time_sec']} s: " + ", ".join(f"{s['step']} {s['sec']}" for s in steps)] if steps else []
+
+
 def taken_ideas(d: dict) -> list[dict]:
     """The ideas whose problem still holds a slot."""
     return [i for i in with_status(d, "written") if problem_of(i)[1]]
@@ -202,14 +217,14 @@ def pick(d: dict, spec: dict, n: int) -> list[dict]:
     outside the range, too long at the pace the rater measured for its round, or of a kind (definite, indefinite) that already
     fills its part of the user's mix, is not taken."""
     lo, hi = (spec.get(k) or default for k, default in (("min_diff", 1), ("max_diff", 10)))
-    lim = ibee._limit(spec.get("time_limit_sec"))
-    cap = (ibee.rater_raw_ceiling(lim) or lim) if lim else math.inf
+    cap = clock_cap({"spec": spec})
     paces = {k: pace(d, k) for k in {i.get("round") for i in d["ideas"]}}
     pool = [i for i in with_status(d, "judged") if i["scores"]["originality"] >= floor_for(spec.get("format"))
             and lo - 0.5 <= i["difficulty"] <= hi + 0.5 and i.get("est_time_sec", 0) * paces[i.get("round")] <= cap]
     taken = taken_ideas(d)
-    level = lambda i: min(max(math.floor(i["difficulty"] + 0.5), math.ceil(lo)), math.floor(hi))  # noqa: E731
-    share = math.ceil((spec.get("count") or n) / max(1, math.floor(hi) - math.ceil(lo) + 1))
+    top = max(math.ceil(lo), math.floor(reach(lo, hi, cap)))     # no level counts on problems that its clock rarely allows
+    level = lambda i: min(max(math.floor(i["difficulty"] + 0.5), math.ceil(lo)), top)  # noqa: E731
+    share = math.ceil((spec.get("count") or n) / (top - math.ceil(lo) + 1))
     out: list[dict] = []
     while pool and len(out) < n:
         used = [*taken, *out]
@@ -336,6 +351,38 @@ def timed_real_problems() -> list[tuple[float, float, str]]:
     return sorted(out)
 
 
+def reach(lo: float, hi: float, cap: float) -> float:
+    """The hardest level, inside the asked range, at which a third of the real problems the rater timed fit the clock. A level with too
+    few timed problems to tell is allowed."""
+    if cap == math.inf:
+        return hi
+    level = hi
+    while level > lo:
+        near = [sec for sec, diff, _ in timed_real_problems() if abs(diff - level) <= 0.5]
+        if len(near) < 6 or sum(sec <= cap for sec in near) * 3 >= len(near):
+            return level
+        level -= 0.5
+    return lo
+
+
+def rated_lines(d: dict, cap: float) -> list[str]:
+    """What the rater measured on this batch so far, with its own priced routes: the inventors of a later round learn its clock from it."""
+    rated = []
+    for i in d["ideas"]:
+        r = (problem_of(i)[0].get("difficulty_review") or {}) if i.get("problem") else {}
+        if r.get("est_time_sec"):
+            rated.append((r["est_time_sec"], i, " ".join(str(((r.get("runner") or {}).get("blind") or {}).get("route") or "").split())[:900]))
+    if not rated or cap == math.inf:
+        return []
+    rated.sort(key=lambda t: (t[0], t[1]["id"]))
+    fits, over = [t for t in rated if t[0] <= cap], [t for t in rated if t[0] > cap]
+    ratio = statistics.median(t / i["est_time_sec"] for t, i, _ in rated)
+    return [f"The rater has timed {len(rated)} problems of this batch, and {len(fits)} fit its {cap:.0f} s. It needed {ratio:.1f} times what their inventors "
+            "said. Learn its clock from how it priced these (do not reuse the problems):",
+            *[f"  {t:g} s, its inventor said {i['est_time_sec']} s: {i['statement_latex']}" + (f"\n    {route}" if route else "")
+              for t, i, route in [*fits[-2:], *over[:2], *over[len(over) // 2:][:1]]]]
+
+
 def clock_lines(b: dict, cap: float) -> list[str]:
     """What the rater's clock calls short: real problems with its times, some that fit and some that do not."""
     lo, hi = b["spec"]["min_diff"], b["spec"]["max_diff"]
@@ -348,6 +395,12 @@ def clock_lines(b: dict, cap: float) -> list[str]:
     return [f"Its clock is slower than you think: it counts finding the idea, every line by hand and a check, and inventors here have guessed "
             f"about half of its times. Judge yours against these real problems it has timed (for their length only, never as models). "
             f"Within {cap:.0f} s:", *show(fits), *(["Too long:", *show(over)] if over else [])]
+
+
+def clock_cap(b: dict) -> float:
+    """The longest time on the rater's own clock that still fits the batch's limit (no limit: infinite)."""
+    lim = ibee._limit(b["spec"].get("time_limit_sec"))
+    return (ibee.rater_raw_ceiling(lim) or lim) if lim else math.inf
 
 
 def spec_lines(b: dict) -> list[str]:
@@ -388,6 +441,7 @@ def deal(b: dict, d: dict, n: int) -> list[dict]:
     rnd = len(d["rounds"]) + 1
     rng = random.Random(f"{b['name']}:{rnd}")
     lo, hi = b["spec"]["min_diff"], b["spec"]["max_diff"]
+    hi = reach(lo, hi, clock_cap(b))
     pairs = [f"{g['mechanism']} x {g['setting']}" for g in a["gaps"]] or ["any x any"]
     hands = []
     for k in range(n):
@@ -399,7 +453,7 @@ def deal(b: dict, d: dict, n: int) -> list[dict]:
 def idea_packet(b: dict, hand: dict, d: dict) -> str:
     import bank
     a = atlas()
-    lines = [f"Invent {IDEAS_PER_SESSION} integrals for a new batch. Nobody else has your cards.", "", *spec_lines(b), *mix_lines(b, d),
+    lines = [f"Invent {IDEAS_PER_SESSION} integrals for a new batch. Nobody else has your cards.", "", *spec_lines(b), *rated_lines(d, clock_cap(b)), *mix_lines(b, d),
              f"Aim for difficulty about {hand['difficulty']:g}; the ideas may differ by a point.", "", "Your cards:",
              f"  where it comes from: {hand['origin']}", f"  must be visible in the print: {hand['object']}",
              f"  constraint: {hand['constraint']}", f"  what the solver should feel: {hand['surprise']}",
@@ -544,7 +598,7 @@ def cmd_ideate(args) -> None:
         ideas, record = got
         rnd["sessions"].append({**record, "hand": job["hand"]["n"]})
         for raw in (ideas or [])[:2 * IDEAS_PER_SESSION]:
-            i = {"id": f"idea-{len(d['ideas']) + 1:03d}", "round": rnd["round"], "hand": job["hand"]["n"], **raw}
+            i = {"id": f"idea-{len(d['ideas']) + 1:03d}", "round": rnd["round"], "hand": job["hand"]["n"], **priced(raw)}
             why, report = check_idea(i, b, pool + [as_problem(j, b) for j in d["ideas"] if j["status"] != "dropped"])
             i |= {"status": "dropped" if why else "candidate", **({"dropped": why} if why else {}),
                   "lineup": [{k: h[k] for k in ("src", "title", "statement", "why") if k in h} for h in report.get("lineup", [])[:4]]}
@@ -706,7 +760,7 @@ def judge_packet(b: dict, ideas: list[dict]) -> str:
              *mix_lines(b, load_ideas(b["name"])), *taste_lines()]
     for n, i in enumerate(ideas, 1):
         lines += ["", f"{n}. {i['statement_latex']}", f"   answer: {i['answer_latex']}", "   intended path:",
-                  *[f"     {s}" for s in str(i["path"]).splitlines() if s.strip()][:10]]
+                  *[f"     {s}" for s in str(i["path"]).splitlines() if s.strip()][:10], *[f"   its inventor's price: {t}" for t in price_line(i)]]
         if i.get("lineup"):
             lines += ["   closest known problems the matching engine found:",
                       *[f"     - {h.get('title') or h['src']}: {h['statement'][:220]} ({h['why'][:110]})" for h in i["lineup"][:3]]]
@@ -760,7 +814,7 @@ def write_packet(b: dict, i: dict) -> str:
     return "\n".join([
         "Write this idea up as a finished problem.", "", *spec_lines(b), "", f"Statement: {i['statement_latex']}", f"Answer: {i['answer_latex']}",
         "Intended path:", *[f"  {s}" for s in str(i["path"]).splitlines() if s.strip()], f"What makes it memorable: {i['surprise']}",
-        f"Its inventor's estimate: difficulty {i['difficulty']:g}, {i['est_time_sec']} s. Check both yourself.",
+        f"Its inventor's estimate: difficulty {i['difficulty']:g}, {i['est_time_sec']} s. Check both yourself.", *[f"How it was priced: {t}" for t in price_line(i)],
         f"What the judge said: {(i.get('judge') or {}).get('why', '')}", "",
         "Closest known problems so far:", *([f"  - {h.get('title') or h['src']}: {h['statement'][:300]}" for h in i.get("lineup") or []] or ["  (none)"]),
         "", "Reply with the JSON."])

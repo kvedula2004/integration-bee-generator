@@ -29,7 +29,7 @@ The code behind the workflows. To make problems or tests, start with the [main R
 |---|---|
 | `ibee batch-start <name>` | start a batch with its spec |
 | `ibee next` | list open batches; with a batch name, print its next step; with `--feedback`, print open feedback |
-| `ibee ideate --batch <name>` | sealed inventors hand in ideas |
+| `ibee ideate --batch <name>` | sealed inventors hand in ideas, one inventor per open slot |
 | `ibee recheck --batch <name>` | check all unjudged ideas again, after a fix to the engine |
 | `ibee judge --batch <name>` | the sealed judge scores the ideas |
 | `ibee write-run --batch <name>` | sealed writers finish the chosen ideas |

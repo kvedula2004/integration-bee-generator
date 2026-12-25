@@ -35,7 +35,7 @@ def idea(k: int, **over) -> dict:
             "statement_latex": rf"\int_0^1 \left(x^{{{k}}}+{k + 2}x^{{{2 * k + 3}}}e^{{x^{{{2 * k + 4}}}}}\right)dx",
             "integrand_sympy": str(f), "lower_sympy": "0", "upper_sympy": "1", "answer_latex": sp.latex(ans), "answer_sympy": str(ans),
             "domain_sympy": "", "path": "1. split\n2. substitute", "mechanism": "u-sub", "setting": "exponential", "surprise": "none",
-            "nearest_known": "none", "difficulty": 2, "est_time_sec": 20, **over}
+            "nearest_known": "none", "difficulty": 2, "priced_steps": [{"step": "all of it", "sec": 20}], "est_time_sec": 20, **over}
 
 
 def odd_ones() -> list[dict]:
@@ -309,6 +309,57 @@ class ClockTest(CreativityCase):
         self.assertNotIn("another level", text)
         with mock.patch.object(creativity, "timed_real_problems", lambda: []):
             self.assertEqual(creativity.clock_lines({"spec": {"min_diff": 2, "max_diff": 4}}, 78), [])
+
+    def test_an_ideas_time_is_the_sum_of_its_priced_steps(self):
+        steps = [{"step": "read", "sec": 15}, {"step": "find it", "sec": 9000}]
+        self.give([{**odd_ones()[0], "priced_steps": steps}, odd_ones()[1]])
+        self.start()
+        self.ibee("ideate", "--batch", "b")
+        first, second = self.ideas()["ideas"]
+        self.assertEqual((first["est_time_sec"], first["status"], second["est_time_sec"]), (9015, "dropped", 20))
+        self.assertIn("too long: 9015 s", " ".join(first["dropped"]))
+
+    def test_the_judge_and_the_writer_see_the_priced_steps(self):
+        import creativity
+        i = {**odd_ones()[0], "id": "idea-001", "priced_steps": [{"step": "read", "sec": 5}, {"step": "integrate", "sec": 15}]}
+        b = {"name": "b", "spec": {"audience": "college", "flavor": "mit", "format": "practice", "min_diff": 1, "max_diff": 4}}
+        from unittest import mock
+        with mock.patch.object(creativity, "taste_lines", lambda: []), mock.patch.object(creativity, "load_ideas", lambda n: {"ideas": []}):
+            self.assertIn("20 s: read 5, integrate 15", creativity.judge_packet(b, [i]))
+        self.assertIn("20 s: read 5, integrate 15", creativity.write_packet(b, i))
+
+    def test_levels_the_clock_rarely_allows_are_not_aimed_at(self):
+        from unittest import mock
+        import creativity
+        rows = [(50, 3, "")] * 6 + [(50, 4, "")] * 3 + [(200, 4, "")] * 5 + [(200, 5, "")] * 9 + [(200, 9, "")]
+        with mock.patch.object(creativity, "timed_real_problems", lambda: rows):
+            self.assertEqual(creativity.reach(3, 5, 90), 4)          # 3 of 8 fit at level 4, none at 5
+            self.assertEqual(creativity.reach(3, 5, 300), 5)
+            self.assertEqual(creativity.reach(8, 9, 90), 9)          # one real problem is too few to tell
+            self.assertEqual(creativity.reach(3, 5, float("inf")), 5)
+            with mock.patch.object(creativity.ibee, "rater_raw_ceiling", lambda lim: 90.0), mock.patch.object(creativity, "atlas", lambda: {"gaps": []}):
+                b = {"name": "b", "spec": {"min_diff": 3, "max_diff": 5, "time_limit_sec": 150}}
+                aims = [h["difficulty"] for h in creativity.deal(b, {"rounds": [], "drawn": {}}, 4)]
+        self.assertEqual((min(aims), max(aims)), (3.1, 3.9))
+
+    def test_a_later_round_learns_the_raters_clock_from_this_batch(self):
+        import tempfile
+        from pathlib import Path as P
+        from unittest import mock
+        import creativity
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(creativity.ibee, "PROBLEMS", P(t)), \
+                mock.patch.object(creativity.ibee, "ARCHIVE", P(t) / "gone"):
+            d = {"ideas": [{"id": "i9", "statement_latex": "not written", "est_time_sec": 50}]}
+            self.assertEqual(creativity.rated_lines(d, 80), [])
+            for k, sec in enumerate((75, 100, 150)):
+                (P(t) / f"ib-000{k}.yaml").write_text(yaml.safe_dump({"difficulty_review": {
+                    "est_time_sec": sec, "runner": {"blind": {"route": f"1. Read ({sec - 60} s)."}}}}))
+                d["ideas"].append({"id": f"i{k}", "statement_latex": f"problem {k}", "est_time_sec": 50, "problem": f"ib-000{k}"})
+            text = "\n".join(creativity.rated_lines(d, 80))
+        for part in ("timed 3 problems of this batch, and 1 fit its 80 s", "2.0 times", "75 s, its inventor said 50 s: problem 0", "1. Read (15 s).",
+                     "150 s, its inventor said 50 s: problem 2"):
+            self.assertIn(part, text)
+        self.assertNotIn("not written", text)
 
 
 class TasteTest(CreativityCase):

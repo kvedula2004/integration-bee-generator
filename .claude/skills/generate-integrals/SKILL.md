@@ -91,7 +91,9 @@ Run `ibee ideate --batch <name>` in the background. Each sealed inventor gets it
 `ibee atlas`, and the list of what real papers overuse. No card repeats within a batch. Code checks every idea at once: the answer, the house
 rules, the time, and the matching engine. Dropped ideas are kept in `problems/ideas/<name>.yaml` with the reason.
 Inventors, judge and writers see real MIT problems with the sealed rater's times, because its clock runs about twice as slow as an inventor's
-guess. If a round's ratings come back too long, the picker passes over that round's other long ideas.
+guess. So inventors do not guess: they price every step with the rater's own table, and code takes the sum. From the second round on they also
+see how the rater priced this batch's problems. Code aims the inventors at the difficulties where at least a third of the real problems fit the
+clock; harder ideas are still accepted. If a round's ratings come back too long, the picker passes over that round's other long ideas.
 Look at the reasons after the first round. If the engine itself is at fault, fix it with a test, then run `ibee recheck --batch <name>`,
 which checks every unjudged idea again by the same rules. Never bring back a single idea by hand.
 
