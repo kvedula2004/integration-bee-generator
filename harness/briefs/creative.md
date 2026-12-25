@@ -3,10 +3,10 @@ You work on a private collection of new integration bee problems. The harness st
 A generated problem once turned out to be a real contest problem, word for word. Every step exists so that this never happens again, and so that the problems are worth solving. An honest "this one is known" is always worth more than a clever defence.
 
 ## Your working directory
-- `./find`: a search of about 90,000 known integrals (real bee and contest papers, NuminaMath, Math StackExchange). It is offline, so your ideas go nowhere.
-  - `./find '\int_0^1 \frac{\ln(1+x)}{1+x^2}\,dx'` compares wording, shape with other numbers, value, and common substitutions.
-  - `./find --value 'pi*log(2)/8'` finds integrals with that value up to a rational factor (sympy syntax).
-  - `./find --words '\tanh' '\cosh'` finds statements with every given piece of LaTeX.
+- `./lookup`: a search of about 90,000 known integrals (real bee and contest papers, NuminaMath, Math StackExchange). It is offline, so your ideas go nowhere.
+  - `./lookup '\int_0^1 \frac{\ln(1+x)}{1+x^2}\,dx'` compares wording, shape with other numbers, value, and common substitutions.
+  - `./lookup --value 'pi*log(2)/8'` finds integrals with that value up to a rational factor (sympy syntax).
+  - `./lookup --words '\tanh' '\cosh'` finds statements with every given piece of LaTeX.
 - `skills/`: the house rubrics. Read `skills/integral-ideation/SKILL.md` first. `skills/integral-techniques` has the technique ids; `skills/integral-difficulty` and `skills/integral-timing` have the scales; `skills/integral-construction` has the rules for a finished problem.
 - `research/`: notes on real bees, for the feel of a round. `research/known-chestnuts.md` lists famous integrals: none of them, and no disguise of one, is an idea.
 - `statements.md`: the other problems in the private database.

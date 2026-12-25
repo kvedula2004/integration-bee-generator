@@ -166,11 +166,11 @@ class Answers(CalibCase):
 
 class Anonymity(CalibCase):
     def test_solver_ids_are_salted_and_stable(self):
-        a = self.c.solver_id("Ada  Lovelace")
-        self.assertEqual(a, self.c.solver_id("ada lovelace"))
-        self.assertNotIn("ada", a.lower())
+        a = self.c.solver_id("Kurt  Gödel")       # letters that no hexadecimal hash can hold by chance
+        self.assertEqual(a, self.c.solver_id("kurt gödel"))
+        self.assertNotIn("kurt", a.lower())
         self.c.SALT.write_text("another-salt")
-        self.assertNotEqual(a, self.c.solver_id("Ada Lovelace"))
+        self.assertNotEqual(a, self.c.solver_id("Kurt Gödel"))
 
     def test_notes_carry_no_names(self):
         pairs = {"s-1": "Ada Lovelace"}

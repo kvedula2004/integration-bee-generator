@@ -83,7 +83,7 @@ disguise: the matching engine undoes disguises, and so do contestants. Before sa
 2. **State the idea** in one sentence, and the answer it leads to.
 3. **Build** the integrand with a method below. Use sympy for any nontrivial algebra (differentiating
    a chosen answer, collecting terms) rather than doing it by hand. Search the result with
-   `ibee bank find '<latex>'` (`./find` in a sealed session), also after its natural first step.
+   `ibee bank find '<latex>'` (`./lookup` in a sealed session), also after its natural first step.
 4. **Audit:** shortcuts, answer form, interval/domain (sections below).
 5. **Write** it. A sealed writer hands the fields to the harness, which saves the file. In a batch
    written by hand, reserve the id with `.venv/bin/python harness/ibee.py new --batch <batch>` and

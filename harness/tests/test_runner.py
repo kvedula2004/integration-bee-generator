@@ -32,7 +32,7 @@ class RunnerTest(CliCase):
         self.assertEqual((blind["phase"], reveal["phase"]), (1, 2))
         self.assertEqual(blind["sid"], reveal["sid"])  # one session: the reveal resumes the blind phase
         self.assertEqual(os.path.realpath(blind["cwd"]), os.path.realpath(self.tmp / "sandbox" / blind["sid"]))
-        self.assertEqual(blind["files"], ["find", "py", "research", "skills", "statements.md"])
+        self.assertEqual(blind["files"], ["lookup", "py", "research", "skills", "statements.md"])
         self.assertEqual(blind["leaked"], [])  # the stored answer is nowhere in the sandbox
         self.assertNotIn("45}{28", blind["prompt"])
         self.assertIn("45}{28", reveal["prompt"])
@@ -49,7 +49,7 @@ class RunnerTest(CliCase):
         self.assertEqual(p["novelty_review"]["by"], "claude-novelty-reviewer-adhoc")
         self.assertEqual(p["review_attempts"][-1]["outcome"], "written")
         self.assertEqual({c["model"] for c in self.calls()}, {"claude-opus-5-6"})
-        self.assertIn("Bash(./find *)", blind["allowed"])
+        self.assertIn("Bash(./lookup *)", blind["allowed"])
         self.assertEqual(run["cost_usd_estimate"], 0.02)  # the resumed phase's cumulative total, not 0.01 + 0.02
         self.assertTrue((self.db / "review-logs" / f"ib-0001-novelty_review-{blind['sid']}.jsonl").exists())
         self.assertFalse((self.tmp / "sandbox").exists())  # removed after the review
