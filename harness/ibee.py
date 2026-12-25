@@ -3217,8 +3217,14 @@ def cmd_review_stats(_args):
 
 
 # ---------------------------------------------------------------- render
+def _tex_quotes(s: str) -> str:
+    """Straight double quotes as printed quotation marks: LaTeX sets every " as a closing one. The accent \\" stays."""
+    s = re.sub(r'(^|[\s(\[{~-])"(?=\S)', r"\1``", s)
+    return re.sub(r'(?<!\\)"', "''", s)
+
+
 def _tex_escape(s: str) -> str:
-    return s.replace("&", r"\&").replace("%", r"\%").replace("#", r"\#").replace("_", r"\_")
+    return _tex_quotes(s).replace("&", r"\&").replace("%", r"\%").replace("#", r"\#").replace("_", r"\_")
 
 
 def _key_item(p: dict, solutions: bool, meta: bool) -> str:
@@ -3228,7 +3234,7 @@ def _key_item(p: dict, solutions: bool, meta: bool) -> str:
     tags = (f"\\metaline{{{p['id']}}}{{{m.get('difficulty')}}}{{{m.get('shock_factor')}}}"
             f"{{{m.get('est_time_sec')}}}{{{_tex_escape(', '.join(m.get('techniques') or []))}}}"
             f"{{{_tex_escape(', '.join(m.get('flavor') or []))}}}") if meta else ""
-    sol = f"\n\n{str(p.get('solution', '')).strip()}" if solutions else ""
+    sol = f"\n\n{_tex_quotes(str(p.get('solution', '')).strip())}" if solutions else ""
     if p.get("correct_choice"):
         sol = f" \\quad \\textbf{{Choice: ({p['correct_choice']})}}" + sol
     plus_c = " + C" if p.get("kind") == "indefinite" else ""
