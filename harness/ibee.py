@@ -1364,6 +1364,7 @@ def cmd_feedback_import(args):
 # separate state file that could drift: the batch file only records the spec and which ids fill which slot.
 BATCHES = PROBLEMS / "batches"
 FEEDBACK_STATE = PROBLEMS / "feedback-state.yaml"
+USAGE_FILE = PROBLEMS / "usage.json"   # the newest usage figures a sealed session reported
 BATCH_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 DEFAULT_MAX_ATTEMPTS = 3  # per slot: the first problem plus two replacements
 CALIBRATION_EVERY = 25    # feedback entries between calibration reviews (integral-feedback step 4)
@@ -1995,7 +1996,20 @@ def test_limit_error(t: dict) -> str | None:
     if lim is None:
         return ("a live test needs time_limit_sec: the round's limit per integral in seconds (e.g. 300 for a "
                 "5-minute final)") if t.get("style", "written") == "live" else None
-    return None if _limit(lim) else f"time_limit_sec must be a positive number of seconds, not {lim!r}"
+    if not _limit(lim):
+        return f"time_limit_sec must be a positive number of seconds, not {lim!r}"
+    clock = t.get("clock_sec")
+    if clock is not None and not (_limit(clock) and _limit(clock) <= _limit(lim)):
+        return f"clock_sec (the clock shown on the slides) must be a number of seconds up to time_limit_sec, not {clock!r}"
+    return None
+
+
+def test_groups_error(t: dict) -> str | None:
+    """Why the test file's groups are unusable (None when they are fine): equal groups of the main problems."""
+    g, n = t.get("groups"), len(t.get("problems") or [])
+    if g is None or (isinstance(g, int) and not isinstance(g, bool) and 2 <= g <= n and n % g == 0):
+        return None
+    return f"groups must be a whole number from 2 up that divides the {n} main problems evenly, not {g!r}"
 
 
 def test_time_reasons(t: dict, p: dict) -> list[str]:
@@ -2023,7 +2037,7 @@ def test_novelty_reasons(t: dict, ps: list[dict], sps: list[dict]) -> tuple[list
 def render_fingerprint(t: dict, ps: list[dict]) -> str:
     """What a rendered PDF depends on; status changes such as mark-used are deliberately left out."""
     keys = ("title", "subtitle", "style", "time_limit_sec", "problems", "spares")
-    core = {"test": {k: t.get(k) for k in keys},
+    core = {"test": {k: t.get(k) for k in keys} | {k: t[k] for k in ("clock_sec", "groups") if t.get(k) is not None},
             "problems": [{k: p.get(k) for k in ("id", "kind", "statement", "answer", "solution", "choices",
                                                  "correct_choice", "meta")} for p in ps]}
     return hashlib.sha256(json.dumps(core, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -2048,7 +2062,7 @@ def cmd_test_next(args):
         return say("spec", f"The test file lacks {', '.join(missing)}.")
     if err := test_limit_error(t):
         return say("spec", f"Fix the test file: {err}. Ask the user for the limit if they have not given it.")
-    if err := test_format_error(t):
+    if err := test_format_error(t) or test_groups_error(t):
         return say("spec", f"Fix the test file: {err}.")
     ids, spares = list(t["problems"]), list(t.get("spares") or [])
     dupes = sorted({i for i in ids + spares if (ids + spares).count(i) > 1})
@@ -2416,8 +2430,32 @@ def _child_env() -> dict:
             "BASH_DEFAULT_TIMEOUT_MS": str(SESSION_COMMAND_LIMIT_MS), "BASH_MAX_TIMEOUT_MS": str(SESSION_COMMAND_LIMIT_MS)}
 
 
+def note_usage(events: list[dict]) -> None:
+    """Keep the newest usage figures a session reported (share of each window used, and when it resets)."""
+    seen = [w for e in events if e.get("type") == "rate_limit_event"
+            and (w := (e.get("rate_limit_info") or {}).get("unifiedWindows"))]
+    if seen:
+        part = USAGE_FILE.with_name(f".usage-{os.getpid()}.json")   # several sessions may end at once
+        part.write_text(json.dumps({"seen": int(time.time()), "windows": seen[-1]}))
+        os.replace(part, USAGE_FILE)
+
+
+def usage_pause() -> str | None:
+    """With IBEE_PAUSE_AT=<percent>: why no new session may start now, or None."""
+    limit = os.environ.get("IBEE_PAUSE_AT")
+    if not limit or not USAGE_FILE.exists():
+        return None
+    for name, w in json.loads(USAGE_FILE.read_text())["windows"].items():
+        if w.get("resetsAt", 0) > time.time() and (used := 100 * (w.get("utilization") or 0)) >= float(limit):
+            return (f"paused at {used:.0f}% of the {name.replace('_', '-')} usage window, "
+                    f"which resets at {dt.datetime.fromtimestamp(w['resetsAt']):%Y-%m-%d %H:%M}")
+    return None
+
+
 def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effort: str,
                 resume: bool, timeout_min: float, model: str, search: bool = False) -> list[dict]:
+    if not resume and (why := usage_pause()):   # a session that has started may finish
+        raise ReviewStop(why)
     cmd = [os.environ.get("IBEE_CLAUDE", "claude"), "-p", "--model", model, "--effort", effort,
            "--restricted", "--safe-mode", "--strict-mcp-config",
            "--tools", ",".join(REVIEW_TOOLS), "--allowedTools", "Read", "Grep", "Glob", "Bash(./py *)", *(["Bash(./lookup *)"] if search else []),
@@ -2437,6 +2475,7 @@ def run_session(box: Path, sid: str, prompt: str, schema: dict, brief: str, effo
             events.append(json.loads(line))
         except json.JSONDecodeError:
             continue
+    note_usage(events)
     result = next((e for e in reversed(events) if e.get("type") == "result"), None)
     if r.returncode != 0 or result is None or result.get("is_error"):
         why = (result or {}).get("result") or (r.stderr or "").strip()[-300:] or f"exit {r.returncode}"
@@ -3253,10 +3292,11 @@ def _live_slide(label: str, p: dict, limit: float | None = None) -> str:
 
 def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str = "",
            solutions: bool = True, meta: bool = True, compile_pdf: bool = True,
-           folder: str | None = None, spares: list[dict] | None = None, time_limit: float | None = None) -> Path:
+           folder: str | None = None, spares: list[dict] | None = None, time_limit: float | None = None,
+           groups: int | None = None) -> Path:
     """Render into tests_out/<folder>/ (one folder per test; folder defaults to out_stem).
 
-    Live decks put `spares` after the main problems as Backup 1, 2, ... slides, with their own key
+    Live decks show `time_limit` as the clock, open each of `groups` equal groups with a divider slide, and put `spares` after the main problems as Backup 1, 2, ... slides, with their own key
     section after the main key. Other styles do not render spares."""
     out_dir = OUT / (folder or out_stem)
     tpl = (TEMPLATES / f"{style}.tex").read_text()
@@ -3264,6 +3304,9 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
     probs, keys = [], []
     for i, p in enumerate(ps, 1):
         if style == "live":
+            if groups and (i - 1) % (size := len(ps) // groups) == 0:
+                probs.append(f"\\groupdivider{{Group {(i - 1) // size + 1}}}{{Problems {i}--{i + size - 1}}}" if size > 1
+                             else f"\\groupdivider{{Group {i}}}{{Problem {i}}}")
             probs.append(_live_slide(f"Problem {i}", p, time_limit))
         else:
             item = f"\\item $\\displaystyle {str(p['statement']).strip()}$"
@@ -3391,7 +3434,7 @@ def cmd_render(args):
         subtitle = t.get("subtitle", "")
         stem = tpath.stem + ("" if style == t.get("style", "written") else f"-{style}")
         folder = tpath.stem
-        if err := test_limit_error(t) or test_format_error(t):
+        if err := test_limit_error(t) or test_format_error(t) or test_groups_error(t):
             sys.exit(f"refusing to render {tpath.stem}: {err}")
         spare_ids = list(t.get("spares") or [])
         if spare_ids and style != "live":
@@ -3417,7 +3460,7 @@ def cmd_render(args):
               file=sys.stderr)
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
                  meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder, spares=sps,
-                 time_limit=_limit(t.get("time_limit_sec")))
+                 time_limit=_limit(t.get("clock_sec")) or _limit(t.get("time_limit_sec")), groups=t.get("groups"))
     if args.test and not args.tex_only and not failing:  # lets `test-next` tell a fresh PDF from a stale one
         (OUT / folder / f"{stem}.manifest.json").write_text(json.dumps(
             {"fingerprint": render_fingerprint(t, ps + sps), "rendered": dt.datetime.now().isoformat(timespec="seconds")}))

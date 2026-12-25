@@ -110,6 +110,25 @@ class RunnerTest(CliCase):
         self.assertIn("usage limit reached", r.stderr)
         self.assertEqual(self.read()["novelty_review"], {})
 
+    def test_a_run_pauses_before_the_usage_window_is_full(self):
+        review = lambda ok=True, **env: self.ibee("review-run", "ib-0001", "--block", "novelty_review", ok=ok, env=env)
+        r = review(FAKE_USAGE="0.93", IBEE_PAUSE_AT="90")
+        self.assertEqual(r.returncode, 0)                # the figures come from the session itself, which may finish
+        self.assertEqual(self.read()["novelty_review"]["verdict"], "novel")
+        p, before = self.read(), len(self.calls())
+        p["novelty_review"] = {}
+        self.write(p)
+        r = review(ok=False, IBEE_PAUSE_AT="90")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("paused at 93% of the five-hour usage window, which resets at 20", r.stderr)
+        self.assertEqual((len(self.calls()), self.read()["novelty_review"]), (before, {}))   # no session was started
+        review(IBEE_PAUSE_AT="95")                       # below the chosen share: work goes on
+        p["novelty_review"] = {}
+        self.write(p)
+        review(FAKE_USAGE="0.99", FAKE_RESET="-1")       # without the setting nothing pauses
+        self.write(p)
+        review(IBEE_PAUSE_AT="90")                       # that window is over, so its figure no longer counts
+
     def test_blind_disagreement_is_recorded_and_shown_in_the_reveal(self):
         self.ibee("review-run", "ib-0001", "--block", "novelty_review", env={"FAKE_BLIND": "1/2"})
         self.assertIn("DISAGREE", self.calls()[-1]["prompt"])

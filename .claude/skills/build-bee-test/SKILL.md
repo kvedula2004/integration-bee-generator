@@ -50,6 +50,8 @@ audience: college
 flavor: mit
 problems: [ib-0012, ib-0003, ...]   # in presentation order
 spares: [ib-0040]                    # live rounds only: tiebreak/replacement (rendered as backup slides)
+clock_sec: 120                       # live, optional: a shorter clock on the slides; time_limit_sec stays the ceiling. Only the user decides this
+groups: 4                            # live, optional: equal groups of the main problems, each opened by a divider slide
 notes: difficulty ramp 2→8; 2 shock problems (#9, #17)
 ```
 
