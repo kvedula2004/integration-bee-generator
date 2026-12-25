@@ -329,6 +329,35 @@ class TestNextTest(CliCase):
         self.assertIn("next: render", out())  # but editing a rendered problem does
 
 
+    def test_live_slides_show_the_clock_and_open_each_group(self):
+        for i, v in ((1, 0), (2, 1)):
+            self.ready(f"ib-000{i}", v)
+        def test_file(**extra):
+            (self.db / "tests" / "g.yaml").write_text(yaml.safe_dump(
+                {"title": "G", "style": "live", "format": "practice", "time_limit_sec": 900,
+                 "problems": ["ib-0001", "ib-0002"], **extra}))
+        out = lambda: self.ibee("test-next", "g").stdout
+        for bad, why in (({"clock_sec": 901}, "clock_sec"), ({"clock_sec": "2:00"}, "clock_sec"), ({"clock_sec": True}, "clock_sec"),
+                         ({"groups": 3}, "groups must be"), ({"groups": 1}, "groups must be"), ({"groups": "two"}, "groups must be")):
+            test_file(**bad)
+            self.assertIn("next: spec", out(), bad)
+            self.assertIn(why, out())
+            self.assertIn(why, self.ibee("render", "g", "--tex-only", ok=False).stderr)
+        test_file(clock_sec=120, groups=2)
+        self.assertIn("next: render", out())
+        self.ibee("render", "g", "--tex-only")
+        tex = (self.tmp / "out" / "g" / "g.tex").read_text()
+        body = tex[tex.index(r"\begin{document}"):]
+        self.assertEqual(body.count("time limit 2:00"), 2)
+        self.assertNotIn("time limit 15:00", body)
+        places = [body.index(x) for x in (r"\groupdivider{Group 1}{Problem 1}", "{Problem 1}{", r"\groupdivider{Group 2}{Problem 2}", "{Problem 2}{")]
+        self.assertEqual(places, sorted(places))
+        test_file()                                      # neither set: one run of problems, showing the limit itself
+        self.ibee("render", "g", "--tex-only")
+        body = (self.tmp / "out" / "g" / "g.tex").read_text().split(r"\begin{document}")[1]
+        self.assertEqual((body.count("time limit 15:00"), body.count(r"\groupdivider")), (2, 0))
+
+
 class KeyLayoutTest(unittest.TestCase):
     def test_a_condition_is_never_followed_by_an_equals_sign(self):
         sys.path.insert(0, str(ROOT / "harness"))
