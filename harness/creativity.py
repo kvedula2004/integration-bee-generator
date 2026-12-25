@@ -578,6 +578,8 @@ def invent(job: dict, args) -> tuple[list | None, dict]:
 
 
 def cmd_ideate(args) -> None:
+    if args.sessions is not None and args.sessions < 1:
+        sys.exit("--sessions needs at least 1")
     if args.more:
         b = ibee.load_batch(args.batch)
         b["extra_idea_rounds"] = (b.get("extra_idea_rounds") or 0) + 1
@@ -588,7 +590,7 @@ def cmd_ideate(args) -> None:
     if not ibee.bank_version():
         sys.exit("the known-problem bank is missing or unfinished, so ideas cannot be checked; run `ibee bank status`")
     d = load_ideas(args.batch)
-    hands = deal(b, d, ibee.open_slots(b))
+    hands = deal(b, d, min(args.sessions or math.inf, ibee.open_slots(b)))
     jobs = [{"batch": b["name"], "hand": h, "packet": idea_packet(b, h, d)} for h in hands]
     rnd = {"round": len(d["rounds"]) + 1, "date": dt.date.today().isoformat(), "hands": hands, "sessions": []}
     d["rounds"].append(rnd)
@@ -927,6 +929,7 @@ def add_parsers(sub) -> None:
         s.add_argument("--batch", required=True)
         if name == "ideate":
             s.add_argument("--more", action="store_true", help="one more round after the limit, when the user asks for it")
+            s.add_argument("--sessions", type=int, metavar="N", help="a small round: this many inventors instead of one per open slot")
         s.set_defaults(fn=fn)
     s = sub.add_parser("recheck", help="check a batch's unjudged ideas again, after the engine or the bank changed")
     s.add_argument("--batch", required=True)

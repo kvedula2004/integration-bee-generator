@@ -124,6 +124,13 @@ class PipelineTest(CreativityCase):
             self.assertIn(reason, text)
         self.assertEqual(self.plan()["phase"], "ideate")
 
+    def test_a_small_round_uses_fewer_inventors(self):
+        self.give(odd_ones()[:2], odd_ones()[2:])
+        self.start(count=5)
+        self.assertIn("needs at least 1", self.ibee("ideate", "--batch", "b", "--sessions", "0", ok=False).stderr)
+        self.ibee("ideate", "--batch", "b", "--sessions", "2")
+        self.assertEqual([len(r["hands"]) for r in self.ideas()["rounds"]], [2])
+
     def test_ideas_with_a_general_n_are_checked_through_small_cases(self):
         import creativity
         def check(statement, f, answer, lo="0", hi="1", method="definite"):
