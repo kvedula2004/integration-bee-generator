@@ -267,6 +267,20 @@ class WriterTest(CreativityCase):
         self.assertIn("1 written", self.ibee("write-run", "--batch", "b").stdout)
 
 
+class RunJobsTest(unittest.TestCase):
+    def test_an_error_in_one_session_does_not_lose_the_work_of_the_others(self):
+        import argparse
+        import tempfile
+        from unittest import mock
+        import creativity
+        kept, broken = [], {"indefinite": 5}        # kind_room cannot index a number
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(creativity.ibee, "sandbox_dir", lambda: Path(t) / "box"):
+            with self.assertRaises(TypeError), mock.patch.object(creativity.cf, "as_completed", list):     # the broken one comes first
+                creativity.run_jobs("kind_room", [broken, {}], argparse.Namespace(jobs=2), lambda job, result: kept.append(result))
+            self.assertEqual(kept, [{}])
+            self.assertEqual(list(Path(t).iterdir()), [])       # the lock is free again
+
+
 class PickTest(unittest.TestCase):
     def test_variety_beats_a_small_lead(self):
         import creativity
