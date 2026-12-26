@@ -370,22 +370,29 @@ def reach(lo: float, hi: float, cap: float) -> float:
     return lo
 
 
-def rated_lines(d: dict, cap: float) -> list[str]:
-    """What the rater measured on this batch so far, with its own priced routes: the inventors of a later round learn its clock from it."""
+def rated_lines(d: dict, cap: float, lo: float = 0) -> list[str]:
+    """What the rater measured on this batch so far, with its own priced routes: the inventors of a later round learn its clock and its
+    difficulty scale from it. `lo` is the easiest level the batch takes."""
     rated = []
     for i in d["ideas"]:
         r = (problem_of(i)[0].get("difficulty_review") or {}) if i.get("problem") else {}
         if r.get("est_time_sec"):
-            rated.append((r["est_time_sec"], i, " ".join(str(((r.get("runner") or {}).get("blind") or {}).get("route") or "").split())[:900]))
+            rated.append((r["est_time_sec"], i, " ".join(str(((r.get("runner") or {}).get("blind") or {}).get("route") or "").split())[:900],
+                          r.get("difficulty") or 0))
     if not rated or cap == math.inf:
         return []
     rated.sort(key=lambda t: (t[0], t[1]["id"]))
     fits, over = [t for t in rated if t[0] <= cap], [t for t in rated if t[0] > cap]
-    ratio = statistics.median(t / i["est_time_sec"] for t, i, _ in rated)
+    ratio = statistics.median(t / i["est_time_sec"] for t, i, *_ in rated)
+    easy = sorted((t for t in rated if 0 < t[3] < lo), key=lambda t: (t[3], t[1]["id"]))
+    shown = [*fits[-2:], *over[:2], *over[len(over) // 2:][:1]]
+    shown += [t for t in easy[:1] if t not in shown]
+    level = lambda x: f", D{x:g}" if x else ""  # noqa: E731
     return [f"The rater has timed {len(rated)} problems of this batch, and {len(fits)} fit its {cap:.0f} s. It needed {ratio:.1f} times what their inventors "
-            "said. Learn its clock from how it priced these (do not reuse the problems):",
-            *[f"  {t:g} s, its inventor said {i['est_time_sec']} s: {i['statement_latex']}" + (f"\n    {route}" if route else "")
-              for t, i, route in [*fits[-2:], *over[:2], *over[len(over) // 2:][:1]]]]
+            "said." + (f" It found {len(easy)} of them easier than D{lo:g} on its scale: hide the idea better, do not add steps." if easy else "")
+            + " Learn its clock and its scale from how it judged these (do not reuse the problems):",
+            *[f"  {t:g} s{level(diff)}, its inventor said {i['est_time_sec']} s{level(i.get('difficulty'))}: {i['statement_latex']}"
+              + (f"\n    {route}" if route else "") for t, i, route, diff in shown]]
 
 
 def clock_lines(b: dict, cap: float) -> list[str]:
@@ -458,7 +465,8 @@ def deal(b: dict, d: dict, n: int) -> list[dict]:
 def idea_packet(b: dict, hand: dict, d: dict) -> str:
     import bank
     a = atlas()
-    lines = [f"Invent {IDEAS_PER_SESSION} integrals for a new batch. Nobody else has your cards.", "", *spec_lines(b), *rated_lines(d, clock_cap(b)), *mix_lines(b, d),
+    lines = [f"Invent {IDEAS_PER_SESSION} integrals for a new batch. Nobody else has your cards.", "", *spec_lines(b), *rated_lines(d, clock_cap(b), b["spec"]["min_diff"]),
+             *mix_lines(b, d),
              f"Aim for difficulty about {hand['difficulty']:g}; the ideas may differ by a point.", "", "Your cards:",
              f"  where it comes from: {hand['origin']}", f"  must be visible in the print: {hand['object']}",
              f"  constraint: {hand['constraint']}", f"  what the solver should feel: {hand['surprise']}",
