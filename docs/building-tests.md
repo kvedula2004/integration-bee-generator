@@ -31,12 +31,13 @@ spares: [ib-0106, ib-0107]                                # backups for a live r
 notes: easiest first
 ```
 
-Two more lines are optional, for a live test:
+Three more lines are optional, for a live test:
 
 | Line | What it does |
 |---|---|
 | `clock_sec: 120` | the clock on the slides, when it is shorter than `time_limit_sec` |
-| `groups: 4` | splits the main problems into equal groups, each opened by a divider slide |
+| `groups: 4` | splits the main problems into equal groups, each opened by a divider slide; problems are numbered straight through |
+| `matches: 4` | the same for a bracket round, but every match starts again at Problem 1, on the slides and in the key |
 
 `time_limit_sec` is always the ceiling that every problem is checked against. With `clock_sec`, the slides show a shorter time. Real early rounds work that way: a typical strong player finishes only about half of the problems.
 
@@ -55,7 +56,7 @@ ibee query --audience college --flavor mit --min-diff 5 --max-diff 7 --max-time 
 | `style` | What you get |
 |---|---|
 | `written` | a numbered list of problems, then the answer key |
-| `live` | a projector deck with one integral per page, split into groups if you ask for them, then the backups behind a divider, then the key |
+| `live` | a projector deck with one integral per page, split into groups or matches if you ask for them, then the backups behind a divider, then the key |
 | `calibration` | the problems, a blind rating sheet, then the key, plus a feedback file to fill in ([Feedback](feedback.md)) |
 
 Backups appear only in a live deck.
