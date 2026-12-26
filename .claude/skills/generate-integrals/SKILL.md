@@ -92,7 +92,7 @@ Run `ibee ideate --batch <name>` in the background. Each sealed inventor gets it
 rules, the time, and the matching engine. Dropped ideas are kept in `problems/ideas/<name>.yaml` with the reason.
 Inventors, judge and writers see real MIT problems with the sealed rater's times, because its clock runs about twice as slow as an inventor's
 guess. So inventors do not guess: they price every step with the rater's own table, and code takes the sum. From the second round on they also
-see how the rater priced this batch's problems. Code aims the inventors at the difficulties where at least a third of the real problems fit the
+see how the rater timed and graded this batch's problems. Code aims the inventors at the difficulties where at least a third of the real problems fit the
 clock; harder ideas are still accepted. If a round's ratings come back too long, the picker passes over that round's other long ideas.
 When the limit is short for the difficulty, start with a small round (`--sessions 6`), and write and rate it before you spend a full one. A small
 round counts as one of the five.

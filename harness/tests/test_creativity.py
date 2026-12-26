@@ -390,10 +390,19 @@ class ClockTest(CreativityCase):
                     "est_time_sec": sec, "runner": {"blind": {"route": f"1. Read ({sec - 60} s)."}}}}))
                 d["ideas"].append({"id": f"i{k}", "statement_latex": f"problem {k}", "est_time_sec": 50, "problem": f"ib-000{k}"})
             text = "\n".join(creativity.rated_lines(d, 80))
+            for k, diff in enumerate((5, 5.5, 3)):
+                q = yaml.safe_load((P(t) / f"ib-000{k}.yaml").read_text())
+                q["difficulty_review"]["difficulty"] = diff
+                (P(t) / f"ib-000{k}.yaml").write_text(yaml.safe_dump(q))
+                d["ideas"][k + 1]["difficulty"] = 6
+            levels = "\n".join(creativity.rated_lines(d, 200, 5))
+            self.assertNotIn("easier than", "\n".join(creativity.rated_lines(d, 200, 3)))
         for part in ("timed 3 problems of this batch, and 1 fit its 80 s", "2.0 times", "75 s, its inventor said 50 s: problem 0", "1. Read (15 s).",
                      "150 s, its inventor said 50 s: problem 2"):
             self.assertIn(part, text)
         self.assertNotIn("not written", text)
+        for part in ("found 1 of them easier than D5", "100 s, D5.5, its inventor said 50 s, D6: problem 1", "150 s, D3, its inventor said 50 s, D6: problem 2"):
+            self.assertIn(part, levels)      # it learns the rater's difficulty scale too
 
 
 class TasteTest(CreativityCase):
