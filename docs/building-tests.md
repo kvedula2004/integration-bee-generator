@@ -68,7 +68,7 @@ ibee render <name> --no-meta        # no difficulty or time in the key
 
 Everything is saved in `tests_out/<name>/`. **The key is in the same PDF as the problems, at the end.** Print or project only the pages before it.
 
-If a formula is too wide for its page, `ibee test-next` says where. After any change to the test file or its problems, it asks for a new render.
+In a live deck, a long problem puts its condition ("where ...") on a line of its own, so that it stays large on the slide. If a formula is still too wide for its page, `ibee test-next` says where. After any change to the test file or its problems, it asks for a new render.
 
 ## What a test refuses
 
