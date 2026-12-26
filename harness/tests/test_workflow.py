@@ -8,8 +8,11 @@ from __future__ import annotations
 import json
 import math
 import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import yaml
 
@@ -366,6 +369,40 @@ class KeyLayoutTest(unittest.TestCase):
         self.assertNotIn(r"=1 = \boxed", ibee._key_item(p, False, False))
         self.assertIn(r"\textbf{Answer:} $\displaystyle \boxed{3}$", ibee._key_item(p, False, False))
         self.assertIn(r"dx = \boxed{3}$", ibee._key_item({**p, "statement": r"\int_0^1 9x^2\,dx"}, False, False))
+
+    def test_a_condition_can_move_to_lines_of_its_own(self):
+        sys.path.insert(0, str(ROOT / "harness"))
+        import ibee
+        lines = ibee.statement_lines
+        self.assertEqual(lines(r"\int_0^1 9x^2\,dx"), [[r"\int_0^1 9x^2\,dx"]])
+        self.assertEqual(lines(r"\int x\,dx,\qquad x>0")[1:], [[r"\int x\,dx,", "x>0"]])
+        # a space inside brackets, braces or an environment is not a break
+        for s in (r"\int\left(x\quad y\right)dx", r"\int\sqrt{x\quad y}\,dx", r"\int\begin{cases}1,\quad x>0\end{cases}dx"):
+            self.assertEqual(lines(s), [[s]])
+        # the condition itself breaks between two conditions or after a run of words, never inside a list of names
+        self.assertEqual(lines(r"\int h\,dx,\quad\text{where } p,q\text{ stand for any two numbers } k\text{ with } k^2=9")[2][1:],
+                         [r"\text{where } p,q\text{ stand for any two numbers }", r"k\text{ with } k^2=9"])
+        self.assertEqual(lines(r"\int h\,dx,\quad h(5)=2,\text{ and nothing else is known}")[2][1:], ["h(5)=2,", r"\text{and nothing else is known}"])
+        self.assertEqual(len(lines(r"\int a\,dx,\quad\text{where } a,b>0")), 2)
+
+    def test_a_long_statement_keeps_its_size_on_the_slide_and_fits_the_key(self):
+        if not shutil.which("latexmk"):
+            self.skipTest("latexmk not installed")
+        sys.path.insert(0, str(ROOT / "harness"))
+        import ibee
+        words = r"\int_0^1 h(x)\,dx,\quad\text{where } h(x)\text{ stands for the largest of these four different numbers: } 2+x,\ 3-x,\ \sqrt{x^2+x+4},\ 1"
+        ps = [{"id": "ib-0001", "kind": "definite", "answer": "3", "statement": s} for s in (words, r"\int_0^1 h(x)\,dx,\quad\text{where } h(x)=x")]
+        out, ibee.OUT = ibee.OUT, Path(tempfile.mkdtemp())
+        try:
+            ibee.render("T", ps, "live", "t")
+            self.assertEqual(json.loads((ibee.OUT / "t" / "t.layout.json").read_text())["overfull"], [])
+            pages = subprocess.run(["pdftotext", "-layout", ibee.OUT / "t" / "t.pdf", "-"], capture_output=True, text=True).stdout.split("\f")
+        finally:
+            shutil.rmtree(ibee.OUT); ibee.OUT = out
+        row = lambda page, word: next((i for i, l in enumerate(page.splitlines()) if word in l), None)
+        self.assertNotEqual(row(pages[1], "dx"), row(pages[1], "where"))      # too long for one line: the condition moves down
+        self.assertIsNotNone(row(pages[2], "where"))
+        self.assertEqual(row(pages[2], "dx"), row(pages[2], "where"))         # short: still one line
 
     def test_straight_quotes_print_as_opening_and_closing_marks(self):
         sys.path.insert(0, str(ROOT / "harness"))

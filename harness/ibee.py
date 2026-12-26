@@ -3266,8 +3266,54 @@ def _tex_escape(s: str) -> str:
     return _tex_quotes(s).replace("&", r"\&").replace("%", r"\%").replace("#", r"\#").replace("_", r"\_")
 
 
-def _key_item(p: dict, solutions: bool, meta: bool) -> str:
-    """One answer-key entry: boxed answer, then the metadata line and the solution."""
+def _top_level(s: str) -> list[tuple[int, str]]:
+    """The LaTeX tokens of `s` that stand outside every brace, \\left...\\right and environment, with their positions."""
+    out, depth = [], 0
+    for m in re.finditer(r"\\[A-Za-z]+|\\.|[^\\]", s, re.S):
+        t = m.group()
+        if t in ("}", r"\right", r"\end"):
+            depth -= 1
+        if depth == 0:
+            out.append((m.start(), t))
+        if t in ("{", r"\left", r"\begin"):
+            depth += 1
+    return out
+
+
+def statement_lines(stmt: str) -> list[list[str]]:
+    """The ways to set a statement: on one line, with its condition ("where ...", "x > 0") on a second line, and with
+    the condition itself in two. The template takes the first that fits. Nothing in the statement changes but the breaks."""
+    ways = [[stmt]]
+    quad = next((i for i, t in _top_level(stmt) if t in (r"\quad", r"\qquad")), None)
+    if quad is None or not stmt[:quad].strip():
+        return ways
+    main, cond = stmt[:quad].rstrip(), re.sub(r"^(?:\\q?quad\b|\s)+", "", stmt[quad:])
+    if not cond:
+        return ways
+    ways.append([main, cond])
+    top = _top_level(cond)
+    cuts = [i + 1 for i, t in top if t == "," and re.match(r"\s*\\(?:[ ;]|q?quad\b|text\b)", cond[i + 1:])]      # between two conditions
+    for i, t in top:                                                                                           # after a run of words
+        if t == r"\text" and (m := re.match(r"\\text\{([^{}]*)\}", cond[i:])) and len(m.group(1).strip()) >= 12:
+            cuts.append(i + m.end())
+    size = lambda s: len(re.sub(r"\\[A-Za-z]+|\\.|[{}^_\s]", "", re.sub(r"\\text\{([^{}]*)\}", lambda m: m.group(1).replace(" ", "~"), s)))
+    halves = [(cond[:c].rstrip(), re.sub(r"^(?:\\q?quad\b|\\[ ;]|\s)+", "", cond[c:])) for c in cuts]
+    if halves := [h for h in halves if h[1].strip(" .,")]:
+        first, second = min(halves, key=lambda h: max(map(size, h)))
+        ways.append([main, first, re.sub(r"^\\text\{\s+", r"\\text{", second)])
+    return ways
+
+
+def _layouts(stmt: str, centered: bool) -> str:
+    """The template's \\layout calls for every way to set the statement."""
+    env, tab = ("gathered", "") if centered else ("aligned", "&")
+    return "".join("\\layout{" + (w[0] if len(w) == 1 else f"\\begin{{{env}}}{'' if centered else '[t]'}" + r"\\[6pt]".join(tab + x for x in w)
+                                   + f"\\end{{{env}}}") + "}" for w in statement_lines(stmt))
+
+
+def _key_item(p: dict, solutions: bool, meta: bool, fit: bool = False) -> str:
+    """One answer-key entry: boxed answer, then the metadata line and the solution. `fit` (live decks, whose pages are
+    narrow for their type) moves a condition to its own line when the statement is too wide for one."""
     m = p.get("meta") or {}
     stmt = str(p["statement"]).strip()
     tags = (f"\\metaline{{{p['id']}}}{{{m.get('difficulty')}}}{{{m.get('shock_factor')}}}"
@@ -3279,7 +3325,8 @@ def _key_item(p: dict, solutions: bool, meta: bool) -> str:
     plus_c = " + C" if p.get("kind") == "indefinite" else ""
     answer = f"\\boxed{{{str(p['answer']).strip()}}}{plus_c}"
     # after a condition ("..., x > 0") an equals sign would read as part of the condition
-    head = (f"$\\displaystyle {stmt}$\\\\[6pt]\\textbf{{Answer:}} $\\displaystyle {answer}$" if re.search(r"\\q?quad|\\text\b", stmt)
+    printed = f"\\keystatement{{{_layouts(stmt, False)}}}" if fit and len(statement_lines(stmt)) > 1 else f"$\\displaystyle {stmt}$"
+    head = (f"{printed}\\\\[6pt]\\textbf{{Answer:}} $\\displaystyle {answer}$" if re.search(r"\\q?quad|\\text\b", stmt)
             else f"$\\displaystyle {stmt} = {answer}$")
     return f"\\needspace{{9\\baselineskip}}\n\\item {head}\n\n{tags}{sol}"
 
@@ -3287,7 +3334,7 @@ def _key_item(p: dict, solutions: bool, meta: bool) -> str:
 def _live_slide(label: str, p: dict, limit: float | None = None) -> str:
     """One projected slide. The corner shows the round's time limit (never the problem's estimate)."""
     corner = f"time limit {int(limit) // 60}:{int(limit) % 60:02d}" if limit else ""
-    return f"\\liveproblem{{{label}}}{{{str(p['statement']).strip()}}}{{{corner}}}"
+    return f"\\liveproblem{{{label}}}{{{_layouts(str(p['statement']).strip(), True)}}}{{{corner}}}"
 
 
 def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str = "",
@@ -3314,14 +3361,14 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
                 opts = " \\hfill ".join(f"\\textbf{{({chr(65 + j)})}} ${c}$" for j, c in enumerate(p["choices"]))
                 item += f"\\par\\vspace{{4pt}}{{\\small {opts}}}"
             probs.append(item)
-        keys.append(_key_item(p, solutions, meta))
+        keys.append(_key_item(p, solutions, meta, fit=style == "live"))
     spare_key = ""
     if spares:
         probs.append("\\backupdivider")
         probs += [_live_slide(f"Backup {j}", p, time_limit) for j, p in enumerate(spares, 1)]
         spare_key = ("\\par\\needspace{13\\baselineskip}\\medskip\n{\\large\\bfseries Backup problems}\n"
                      "\\begin{enumerate}[label=\\textbf{B\\arabic*.}, itemsep=10pt]\n"
-                     + "\n\n".join(_key_item(p, solutions, meta) for p in spares) + "\n\\end{enumerate}")
+                     + "\n\n".join(_key_item(p, solutions, meta, fit=True) for p in spares) + "\n\\end{enumerate}")
     sheet = "\n".join(f"{i} & & & & & \\\\ \\hline" for i in range(1, len(ps) + 1))
     tex = (tpl.replace("<<SHEET>>", sheet).replace("<<STEM>>", _tex_escape(out_stem))
               .replace("<<TITLE>>", _tex_escape(title)).replace("<<SUBTITLE>>", _tex_escape(subtitle))

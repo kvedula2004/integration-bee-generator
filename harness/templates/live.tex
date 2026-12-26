@@ -6,19 +6,32 @@
 \usepackage{xcolor}
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
-% Formulas are magnified 1.6x, or shrunk to the text width if that would overflow the slide.
+% A statement comes as one or more \layout{...}: on one line, then with its condition on lines of its own.
+% \fitlayouts{width}{layouts} keeps in \livebox the first one that is no wider than the width, or else the narrowest.
 \newsavebox{\livebox}
+\newsavebox{\trybox}
+\newif\iflayoutfits
+\newdimen\layoutwidth
+\newcommand{\layout}[1]{\iflayoutfits\else
+  \sbox{\trybox}{$\displaystyle #1$}%
+  \ifdim\wd\trybox>\layoutwidth\else\layoutfitstrue\fi
+  \ifdim\wd\trybox<\wd\livebox\sbox{\livebox}{\usebox{\trybox}}\fi\fi}
+\newcommand{\fitlayouts}[2]{\layoutfitsfalse\setlength{\layoutwidth}{#1}\sbox{\livebox}{\hspace{\maxdimen}}#2}
+% Slides magnify the statement 1.6x, or less if it would run off the slide. Another line is used rather than going below 1.35x.
 \newcommand{\liveproblem}[3]{%
   \clearpage
   {\large\color{gray} #1 \hfill #3}\par
   \vspace*{\fill}
-  \sbox{\livebox}{$\displaystyle #2$}%
+  \fitlayouts{0.74\linewidth}{#2}%
   \begin{center}\ifdim 1.6\wd\livebox>\linewidth
     \resizebox{\linewidth}{!}{\usebox{\livebox}}%
   \else
     \scalebox{1.6}{\usebox{\livebox}}%
   \fi\end{center}
   \vspace*{\fill}}
+% The same statement in the key, at its normal size.
+\newcommand{\keystatement}[1]{\fitlayouts{\linewidth}{#1}%
+  \ifdim\wd\livebox>\linewidth\resizebox{\linewidth}{!}{\usebox{\livebox}}\else\usebox{\livebox}\fi}
 \newcommand{\groupdivider}[2]{%
   \clearpage
   \vspace*{\fill}
