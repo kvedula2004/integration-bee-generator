@@ -68,7 +68,8 @@ A rejected problem is archived with the reason, and its slot reopens.
 | `the test needs format` | add the round to the test file, for example `format: live-final` |
 | `a live test needs time_limit_sec` | add the limit per integral, in seconds |
 | `clock_sec ... must be a number of seconds up to time_limit_sec` | the clock on the slides cannot be longer than the ceiling for a problem |
-| `groups must be a whole number from 2 up` | choose a number that divides the main problems evenly |
+| `groups must be a whole number from 2 up`, or the same for `matches` | choose a number that divides the main problems evenly |
+| `set groups or matches, not both` | keep `matches` for a bracket round, `groups` otherwise |
 | a problem is not ready | replace it in the test file |
 | `last compared with an older known-problem bank` | run `ibee check --all` |
 | the set is not original enough | swap in problems with higher scores, or [waive the average](creating-problems.md#how-original-is-original-enough) for this test |

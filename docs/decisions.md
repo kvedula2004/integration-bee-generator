@@ -32,5 +32,6 @@ The rules the project follows, when they were set, and why. The owner of the pro
 | 2026-12-24 | In a live round the slides may show a shorter clock than the ceiling for a problem, if the owner chooses it. | In real early rounds a strong player finishes about half of the problems. |
 | 2026-12-24 | A long run can pause before a usage window is full and go on after the reset. | Nothing is cut off midway, and the owner keeps some usage. |
 | 2026-12-24 | A test compares the documentation with the code. | Pages had named commands and steps that no longer existed. |
+| 2026-12-26 | In a bracket round, every match numbers its problems from 1. | Players and moderators think in matches, not in one long list. |
 
 To change a decision, add a row and update the rule in [CLAUDE.md](../CLAUDE.md), the skill that explains it, and the code that enforces it.

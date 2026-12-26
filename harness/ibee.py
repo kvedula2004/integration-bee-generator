@@ -2005,11 +2005,15 @@ def test_limit_error(t: dict) -> str | None:
 
 
 def test_groups_error(t: dict) -> str | None:
-    """Why the test file's groups are unusable (None when they are fine): equal groups of the main problems."""
-    g, n = t.get("groups"), len(t.get("problems") or [])
-    if g is None or (isinstance(g, int) and not isinstance(g, bool) and 2 <= g <= n and n % g == 0):
-        return None
-    return f"groups must be a whole number from 2 up that divides the {n} main problems evenly, not {g!r}"
+    """Why the test file's groups or matches are unusable (None when they are fine): equal parts of the main problems."""
+    n = len(t.get("problems") or [])
+    if t.get("groups") is not None and t.get("matches") is not None:
+        return "set groups or matches, not both"
+    for key in ("groups", "matches"):
+        g = t.get(key)
+        if g is not None and not (isinstance(g, int) and not isinstance(g, bool) and 2 <= g <= n and n % g == 0):
+            return f"{key} must be a whole number from 2 up that divides the {n} main problems evenly, not {g!r}"
+    return None
 
 
 def test_time_reasons(t: dict, p: dict) -> list[str]:
@@ -2037,7 +2041,7 @@ def test_novelty_reasons(t: dict, ps: list[dict], sps: list[dict]) -> tuple[list
 def render_fingerprint(t: dict, ps: list[dict]) -> str:
     """What a rendered PDF depends on; status changes such as mark-used are deliberately left out."""
     keys = ("title", "subtitle", "style", "time_limit_sec", "problems", "spares")
-    core = {"test": {k: t.get(k) for k in keys} | {k: t[k] for k in ("clock_sec", "groups") if t.get(k) is not None},
+    core = {"test": {k: t.get(k) for k in keys} | {k: t[k] for k in ("clock_sec", "groups", "matches") if t.get(k) is not None},
             "problems": [{k: p.get(k) for k in ("id", "kind", "statement", "answer", "solution", "choices",
                                                  "correct_choice", "meta")} for p in ps]}
     return hashlib.sha256(json.dumps(core, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -3331,6 +3335,12 @@ def _key_item(p: dict, solutions: bool, meta: bool, fit: bool = False) -> str:
     return f"\\needspace{{9\\baselineskip}}\n\\item {head}\n\n{tags}{sol}"
 
 
+def _key_list(items: list[str], label: str, heading: str = "") -> str:
+    """A numbered part of a live deck's key, under its heading if it has one."""
+    head = f"\\par\\needspace{{13\\baselineskip}}\\medskip\n{{\\large\\bfseries {heading}}}\n" if heading else ""
+    return f"{head}\\begin{{enumerate}}[label=\\textbf{{{label}}}, itemsep=10pt]\n" + "\n\n".join(items) + "\n\\end{enumerate}"
+
+
 def _live_slide(label: str, p: dict, limit: float | None = None) -> str:
     """One projected slide. The corner shows the round's time limit (never the problem's estimate)."""
     corner = f"time limit {int(limit) // 60}:{int(limit) % 60:02d}" if limit else ""
@@ -3340,21 +3350,26 @@ def _live_slide(label: str, p: dict, limit: float | None = None) -> str:
 def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str = "",
            solutions: bool = True, meta: bool = True, compile_pdf: bool = True,
            folder: str | None = None, spares: list[dict] | None = None, time_limit: float | None = None,
-           groups: int | None = None) -> Path:
+           groups: int | None = None, matches: int | None = None) -> Path:
     """Render into tests_out/<folder>/ (one folder per test; folder defaults to out_stem).
 
-    Live decks show `time_limit` as the clock, open each of `groups` equal groups with a divider slide, and put `spares` after the main problems as Backup 1, 2, ... slides, with their own key
-    section after the main key. Other styles do not render spares."""
+    Live decks show `time_limit` as the clock and open each of `groups` or `matches` equal parts with a divider slide. Groups number
+    the problems straight through; every match starts again at Problem 1, on its slides and in the key. `spares` come after the main
+    problems as Backup 1, 2, ... slides, with their own key section after the main key. Other styles do not render spares."""
     out_dir = OUT / (folder or out_stem)
     tpl = (TEMPLATES / f"{style}.tex").read_text()
     spares = spares if style == "live" else []
     probs, keys = [], []
+    parts = matches or groups
+    size = len(ps) // parts if parts else len(ps)
     for i, p in enumerate(ps, 1):
         if style == "live":
-            if groups and (i - 1) % (size := len(ps) // groups) == 0:
-                probs.append(f"\\groupdivider{{Group {(i - 1) // size + 1}}}{{Problems {i}--{i + size - 1}}}" if size > 1
-                             else f"\\groupdivider{{Group {i}}}{{Problem {i}}}")
-            probs.append(_live_slide(f"Problem {i}", p, time_limit))
+            part, k = (i - 1) // size + 1, (i - 1) % size + 1
+            first = 1 if matches else i
+            if parts and k == 1:
+                probs.append(f"\\groupdivider{{{'Match' if matches else 'Group'} {part}}}"
+                             + (f"{{Problems {first}--{first + size - 1}}}" if size > 1 else f"{{Problem {first}}}"))
+            probs.append(_live_slide(f"Match {part}, Problem {k}" if matches else f"Problem {i}", p, time_limit))
         else:
             item = f"\\item $\\displaystyle {str(p['statement']).strip()}$"
             if p.get("choices"):  # multiple choice (FAMAT/MAΘ style): LaTeX math strings, rendered (A)...
@@ -3366,13 +3381,15 @@ def render(title: str, ps: list[dict], style: str, out_stem: str, subtitle: str 
     if spares:
         probs.append("\\backupdivider")
         probs += [_live_slide(f"Backup {j}", p, time_limit) for j, p in enumerate(spares, 1)]
-        spare_key = ("\\par\\needspace{13\\baselineskip}\\medskip\n{\\large\\bfseries Backup problems}\n"
-                     "\\begin{enumerate}[label=\\textbf{B\\arabic*.}, itemsep=10pt]\n"
-                     + "\n\n".join(_key_item(p, solutions, meta, fit=True) for p in spares) + "\n\\end{enumerate}")
+        spare_key = _key_list([_key_item(p, solutions, meta, fit=True) for p in spares], "B\\arabic*.", "Backup problems")
+    answers = "\n\n".join(keys)
+    if style == "live":
+        answers = "\n".join(_key_list(keys[j:j + size], "\\arabic*.", f"Match {j // size + 1}") for j in range(0, len(ps), size)) if matches \
+            else _key_list(keys, "\\arabic*.")
     sheet = "\n".join(f"{i} & & & & & \\\\ \\hline" for i in range(1, len(ps) + 1))
     tex = (tpl.replace("<<SHEET>>", sheet).replace("<<STEM>>", _tex_escape(out_stem))
               .replace("<<TITLE>>", _tex_escape(title)).replace("<<SUBTITLE>>", _tex_escape(subtitle))
-              .replace("<<PROBLEMS>>", "\n".join(probs)).replace("<<ANSWERS>>", "\n\n".join(keys))
+              .replace("<<PROBLEMS>>", "\n".join(probs)).replace("<<ANSWERS>>", answers)
               .replace("<<SPARE_KEY>>", spare_key))
     out_dir.mkdir(parents=True, exist_ok=True)
     if style == "calibration":
@@ -3507,7 +3524,7 @@ def cmd_render(args):
               file=sys.stderr)
     out = render(title, ps, style, stem, subtitle, solutions=not args.no_solutions,
                  meta=not args.no_meta, compile_pdf=not args.tex_only, folder=folder, spares=sps,
-                 time_limit=_limit(t.get("clock_sec")) or _limit(t.get("time_limit_sec")), groups=t.get("groups"))
+                 time_limit=_limit(t.get("clock_sec")) or _limit(t.get("time_limit_sec")), groups=t.get("groups"), matches=t.get("matches"))
     if args.test and not args.tex_only and not failing:  # lets `test-next` tell a fresh PDF from a stale one
         (OUT / folder / f"{stem}.manifest.json").write_text(json.dumps(
             {"fingerprint": render_fingerprint(t, ps + sps), "rendered": dt.datetime.now().isoformat(timespec="seconds")}))

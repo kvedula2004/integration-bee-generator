@@ -341,7 +341,8 @@ class TestNextTest(CliCase):
                  "problems": ["ib-0001", "ib-0002"], **extra}))
         out = lambda: self.ibee("test-next", "g").stdout
         for bad, why in (({"clock_sec": 901}, "clock_sec"), ({"clock_sec": "2:00"}, "clock_sec"), ({"clock_sec": True}, "clock_sec"),
-                         ({"groups": 3}, "groups must be"), ({"groups": 1}, "groups must be"), ({"groups": "two"}, "groups must be")):
+                         ({"groups": 3}, "groups must be"), ({"groups": 1}, "groups must be"), ({"groups": "two"}, "groups must be"),
+                         ({"matches": 3}, "matches must be"), ({"matches": 2, "groups": 2}, "not both")):
             test_file(**bad)
             self.assertIn("next: spec", out(), bad)
             self.assertIn(why, out())
@@ -359,6 +360,10 @@ class TestNextTest(CliCase):
         self.ibee("render", "g", "--tex-only")
         body = (self.tmp / "out" / "g" / "g.tex").read_text().split(r"\begin{document}")[1]
         self.assertEqual((body.count("time limit 15:00"), body.count(r"\groupdivider")), (2, 0))
+        test_file(matches=2)
+        self.ibee("render", "g", "--tex-only")
+        body = (self.tmp / "out" / "g" / "g.tex").read_text().split(r"\begin{document}")[1]
+        self.assertLess(body.index(r"\groupdivider{Match 2}{Problem 1}"), body.index("{Match 2, Problem 1}{"))
 
 
 class KeyLayoutTest(unittest.TestCase):
@@ -403,6 +408,25 @@ class KeyLayoutTest(unittest.TestCase):
         self.assertNotEqual(row(pages[1], "dx"), row(pages[1], "where"))      # too long for one line: the condition moves down
         self.assertIsNotNone(row(pages[2], "where"))
         self.assertEqual(row(pages[2], "dx"), row(pages[2], "where"))         # short: still one line
+
+    def test_every_match_starts_again_at_problem_1(self):
+        sys.path.insert(0, str(ROOT / "harness"))
+        import ibee
+        ps = [{"id": f"ib-000{i}", "kind": "definite", "answer": str(i), "statement": rf"\int_0^{i} dx"} for i in range(1, 6)]
+        out, ibee.OUT = ibee.OUT, Path(tempfile.mkdtemp())
+        try:
+            tex = ibee.render("M", ps[:4], "live", "m", spares=ps[4:], matches=2, compile_pdf=False).read_text()
+        finally:
+            shutil.rmtree(ibee.OUT); ibee.OUT = out
+        slides, key = tex.split(r"\begin{document}")[1].split("Answers and Solutions")
+        places = [slides.index(x) for x in (r"\groupdivider{Match 1}{Problems 1--2}", "{Match 1, Problem 1}{", "{Match 1, Problem 2}{",
+                                            r"\groupdivider{Match 2}{Problems 1--2}", "{Match 2, Problem 1}{", "{Match 2, Problem 2}{", "{Backup 1}{")]
+        self.assertEqual(places, sorted(places))
+        self.assertEqual(slides.count(r"\liveproblem{"), 5)
+        parts = key.split(r"\begin{enumerate}")           # one list per match, each under its heading and counting from 1, then the backups
+        self.assertEqual([p.count(r"\item ") for p in parts], [0, 2, 2, 1])
+        for part, heading in zip(parts, ("Match 1}", "Match 2}", "Backup problems}")):
+            self.assertIn(heading, part)
 
     def test_straight_quotes_print_as_opening_and_closing_marks(self):
         sys.path.insert(0, str(ROOT / "harness"))
