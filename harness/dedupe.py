@@ -908,14 +908,18 @@ def lineup(hits: list[Hit], n: int = LINEUP) -> list[Hit]:
 
 # ---------------------------------------------------------------- a problem against the bank and the database
 def summed(integrand: str, var: str = "x") -> str | None:
-    """The integrand with its sums and products worked out, so that a known function cannot hide behind its series."""
+    """The integrand with its sums and products worked out, so that a known function cannot hide behind its series.
+    None when there is no closed form that is short enough to write out: the powers of a year have thousands of digits."""
     import ibee
     loc = ibee._locals(var)[1]
 
     def closed(e):      # sympy answers with a Piecewise: take the branch where the series converges
         return e.doit().replace(lambda r: isinstance(r, sp.Piecewise) and r.has(sp.Sum, sp.Product), lambda r: r.args[0].expr)
-    f = _within(15, lambda: sp.sympify(ibee._sym(integrand, loc)).replace(lambda e: isinstance(e, (sp.Sum, sp.Product)), closed))
-    return str(f) if f is not None and not f.has(sp.Sum, sp.Product, sp.zoo, sp.nan) and sp.count_ops(f) <= 400 else None
+
+    def plain():
+        f = sp.sympify(ibee._sym(integrand, loc)).replace(lambda e: isinstance(e, (sp.Sum, sp.Product)), closed)
+        return str(f) if not f.has(sp.Sum, sp.Product, sp.zoo, sp.nan) and sp.count_ops(f) <= 400 else None
+    return _within(15, plain)
 
 
 def problem_items(p: dict) -> list[tuple]:

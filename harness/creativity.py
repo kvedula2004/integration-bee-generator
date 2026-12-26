@@ -299,10 +299,10 @@ def _worker(fn_name: str, job: dict, argd: dict):
 
 def run_jobs(fn_name: str, jobs: list[dict], args, keep) -> None:
     """Run the jobs in up to args.jobs fresh sessions at once and hand each result to keep() as it arrives.
-    On a usage limit or CLI failure nothing new starts, and what is finished is kept."""
+    On a usage limit, a CLI failure or an error in the harness nothing new starts, and what is finished is kept."""
     if not 1 <= args.jobs <= ibee.MAX_JOBS:
         sys.exit(f"--jobs must be 1-{ibee.MAX_JOBS}")
-    lock, stopped = ibee._acquire_lock(), None
+    lock, stopped, broken = ibee._acquire_lock(), None, None
     argd = {k: v for k, v in vars(args).items() if k != "fn"}
     try:
         with cf.ProcessPoolExecutor(min(args.jobs, len(jobs)), mp_context=multiprocessing.get_context("spawn")) as ex:
@@ -310,7 +310,10 @@ def run_jobs(fn_name: str, jobs: list[dict], args, keep) -> None:
             for f in cf.as_completed(futs):
                 if f.cancelled():
                     continue
-                result, why = f.result()
+                try:
+                    result, why = f.result()
+                except Exception as e:  # noqa: BLE001 - raised again below, once the other sessions have handed in their work
+                    broken, why = broken or e, "error"
                 if why is None:
                     keep(futs[f], result)
                     continue
@@ -320,6 +323,8 @@ def run_jobs(fn_name: str, jobs: list[dict], args, keep) -> None:
     finally:
         lock.unlink(missing_ok=True)
         shutil.rmtree(ibee.sandbox_dir(), ignore_errors=True)
+    if broken:
+        raise broken
     if stopped:
         print(f"stopped: {stopped}. Finished work is saved; run the same command again later.", file=sys.stderr)
         sys.exit(2)
@@ -482,11 +487,12 @@ def as_problem(i: dict, b: dict) -> dict:
                                          "format": [b["spec"]["format"]], "audience": b["spec"]["audience"], "flavor": [b["spec"]["flavor"]]}}
 
 
-def verify(p: dict) -> tuple[str, str]:
-    """The answer check with a time cap: some integrands take mpmath hours."""
+def verify(p: dict, idea: bool = False) -> tuple[str, str]:
+    """The answer check with a time cap: some integrands take mpmath hours. A raw idea may still have a general letter in it, so it
+    gets the rough small cases first; a finished draft gets exactly the check that `ibee verify` runs."""
     try:
         with ibee._TimeLimit(VERIFY_LIMIT):
-            return small_cases(p) or ibee.verify_problem(p)
+            return (small_cases(p) if idea else None) or ibee.verify_problem(p)
     except TimeoutError:
         return "error", "TimeoutError"
 
@@ -552,7 +558,7 @@ def check_idea(i: dict, b: dict, others: list[dict]) -> tuple[list[str], dict]:
     import novelty
     p = as_problem(i, b)
     why = [f"not a single integral: {r}" for r in ibee.multiple_integral_reasons(p["statement"])]
-    status, msg = verify(p)
+    status, msg = verify(p, idea=True)
     if status in ("fail", "error") and not undecided(msg):
         why.append(f"answer check {status}: {msg[:200]}")
     _, loc = ibee._locals("x")

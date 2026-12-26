@@ -151,6 +151,13 @@ class Problems(unittest.TestCase):
                               ("Sum(x**(k**2),(k,0,oo))", None)):     # no closed form: compared as printed
             self.assertEqual(dedupe.summed(series), plain)
 
+    def test_a_closed_form_with_thousands_of_digits_does_not_stop_the_check(self):
+        """Python refuses to write out an integer of more than 4300 digits; the printed form is still compared."""
+        hidden = "Sum(x**k,(k,0,3))**0*2026**2026"
+        self.assertIsNone(dedupe.summed(hidden))
+        p = self.problem(r"\int_0^{\infty} \frac{\tanh x}{x\cosh 2x}\,dx", method="definite", lower="0", upper="1", integrand=hidden, answer="1")
+        self.assertEqual(dedupe.check_problem(p, index()).status, "block")
+
     def test_what_cannot_be_read_is_not_waved_through(self):
         self.assertEqual(dedupe.check_problem(self.problem(r"\text{Find the integral.}"), index()).status, "uncheckable")
 
