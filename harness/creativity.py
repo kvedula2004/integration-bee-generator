@@ -482,11 +482,12 @@ def as_problem(i: dict, b: dict) -> dict:
                                          "format": [b["spec"]["format"]], "audience": b["spec"]["audience"], "flavor": [b["spec"]["flavor"]]}}
 
 
-def verify(p: dict) -> tuple[str, str]:
-    """The answer check with a time cap: some integrands take mpmath hours."""
+def verify(p: dict, idea: bool = False) -> tuple[str, str]:
+    """The answer check with a time cap: some integrands take mpmath hours. A raw idea may still have a general letter in it, so it
+    gets the rough small cases first; a finished draft gets exactly the check that `ibee verify` runs."""
     try:
         with ibee._TimeLimit(VERIFY_LIMIT):
-            return small_cases(p) or ibee.verify_problem(p)
+            return (small_cases(p) if idea else None) or ibee.verify_problem(p)
     except TimeoutError:
         return "error", "TimeoutError"
 
@@ -552,7 +553,7 @@ def check_idea(i: dict, b: dict, others: list[dict]) -> tuple[list[str], dict]:
     import novelty
     p = as_problem(i, b)
     why = [f"not a single integral: {r}" for r in ibee.multiple_integral_reasons(p["statement"])]
-    status, msg = verify(p)
+    status, msg = verify(p, idea=True)
     if status in ("fail", "error") and not undecided(msg):
         why.append(f"answer check {status}: {msg[:200]}")
     _, loc = ibee._locals("x")

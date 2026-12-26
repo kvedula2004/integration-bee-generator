@@ -137,7 +137,7 @@ class PipelineTest(CreativityCase):
             v = {"method": method, "var": "x", "integrand": f, "lower": lo, "upper": hi, "answer": answer}
             if method == "indefinite":
                 v = {"method": method, "var": "x", "integrand": f, "antiderivative": answer}
-            return creativity.verify({"statement": statement, "verification": v})[0]
+            return creativity.verify({"statement": statement, "verification": v}, idea=True)[0]
         limit = r"\lim_{n\to\infty} n\int_0^1 x^n e^x\,dx"
         self.assertEqual(check(limit, "n*x**n*exp(x)", "E"), "pass")
         self.assertEqual(check(limit, "n*x**n*exp(x)", "2*E"), "fail")
@@ -146,6 +146,19 @@ class PipelineTest(CreativityCase):
         self.assertEqual(check(r"\int nx^{n-1}\,dx", "n*x**(n-1)", "x**n", method="indefinite"), "pass")
         self.assertEqual(check(r"\int_0^1 x^n\,dx", "x**n", "1"), "unstable")        # no limit is printed: the writer decides
         self.assertEqual(check(r"\int_0^1 x^2\,dx", "x**2", "1/3"), "pass")
+
+    def test_a_finished_draft_gets_the_check_it_declares(self):
+        """A family block in another variable was called unstable, and one in x was passed on n = 2 and 5 instead of its own instances."""
+        import creativity
+        for var in "xt":
+            v = {"method": "family", "var": var, "param": "n", "target": 2025, "instances": [3, 5, 7], "integrand": f"{var}**n",
+                 "lower": "0", "upper": "1", "answer": "1/(n+1)"}
+            p = {"statement": r"\int_0^1 x^{2025}\,dx", "verification": v}
+            status, msg = creativity.verify(p)
+            self.assertEqual(status, "pass")
+            self.assertIn("n = 3, 5, 7", msg)
+            right_at_2_and_5 = {**v, "answer": "1/(n+1)+(n-2)*(n-5)"}
+            self.assertEqual(creativity.verify({**p, "verification": right_at_2_and_5})[0], "fail")
 
     def test_the_winners_cover_the_difficulty_range(self):
         import creativity
@@ -165,7 +178,7 @@ class PipelineTest(CreativityCase):
                                ("SympifyError: x**", False), ("quad=0.001 answer=0 err=0.001", False)):
             self.assertEqual(creativity.undecided(msg), left_open, msg)
         self.assertEqual(creativity.verify({"statement": r"\lim_{n\to\infty}\int_0^1 \frac{n}{2026+n}\,dx", "verification": {
-            "method": "definite", "var": "x", "integrand": "n/(2026+n)", "lower": "0", "upper": "1", "answer": "1"}})[0], "unstable")
+            "method": "definite", "var": "x", "integrand": "n/(2026+n)", "lower": "0", "upper": "1", "answer": "1"}}, idea=True)[0], "unstable")
 
     def test_recheck_applies_the_same_rules_to_every_unjudged_idea(self):
         self.start()
