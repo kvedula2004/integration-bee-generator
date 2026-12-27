@@ -81,6 +81,6 @@ In a live deck, a long problem puts its condition ("where ...") on a line of its
 
 ## When the test is really used
 
-Tell Claude. It then runs `ibee render <name> --mark-used`, which marks the main problems as used so that `ibee query --unused` leaves them out next time. It does not mark backups. If you showed one, tell Claude afterwards as [feedback](feedback.md), for example "backup 2 was shown".
+Tell Claude. It then runs `ibee render <name> --mark-used`, which marks the main problems as used so that `ibee query --unused` leaves them out next time. Backups stay available unless you say that they should be marked too (`--with-backups`). If you showed only some of them, tell Claude which as [feedback](feedback.md), for example "backup 2 was shown".
 
 Afterwards, tell Claude how it went. See [Feedback](feedback.md).

@@ -76,4 +76,4 @@ Output goes to `tests_out/<name>/`, which is gitignored. A render records what i
 - any formula that runs off the page, by problem;
 - the `test-stats` figures against the budget, the novelty bar and any blueprint quotas, with every shortfall stated plainly.
 
-Then ask whether the test will actually be used. Only after the user confirms, run `ibee render <name> --mark-used`; it marks the main problems only. A backup that was shown is the user's to report as feedback; this workflow records nothing else on a problem. Marking used does not make the PDF stale.
+Then ask whether the test will actually be used. Only after the user confirms, run `ibee render <name> --mark-used`; it marks the main problems only. Ask about the backups in the same question, and add `--with-backups` if the user wants them marked too. A single backup that was shown is the user's to report as feedback; this workflow records nothing else on a problem. Marking used does not make the PDF stale.

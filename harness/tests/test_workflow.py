@@ -366,6 +366,19 @@ class TestNextTest(CliCase):
         self.assertLess(body.index(r"\groupdivider{Match 2}{Problem 1}"), body.index("{Match 2, Problem 1}{"))
 
 
+    def test_backups_are_marked_used_only_on_request(self):
+        for i, v in ((1, 0), (2, 1)):
+            self.ready(f"ib-000{i}", v)
+        (self.db / "tests" / "b.yaml").write_text(yaml.safe_dump(
+            {"title": "B", "style": "live", "format": "practice", "time_limit_sec": 900, "problems": ["ib-0001"], "spares": ["ib-0002"]}))
+        used = lambda: [(p["status"], p.get("used_in")) for p in (self.read("ib-0001"), self.read("ib-0002"))]
+        self.assertIn("goes with --mark-used", self.ibee("render", "b", "--tex-only", "--with-backups", ok=False).stderr)
+        self.ibee("render", "b", "--tex-only", "--mark-used")
+        self.assertEqual(used(), [("used", ["b"]), ("verified", None)])
+        self.ibee("render", "b", "--tex-only", "--mark-used", "--with-backups")
+        self.assertEqual(used(), [("used", ["b"]), ("used", ["b"])])      # the main problem is not listed twice
+
+
 class KeyLayoutTest(unittest.TestCase):
     def test_a_condition_is_never_followed_by_an_equals_sign(self):
         sys.path.insert(0, str(ROOT / "harness"))

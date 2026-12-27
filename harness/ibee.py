@@ -2112,7 +2112,8 @@ def cmd_test_next(args):
         look = ("LaTeX reported nothing running off the page; view only the first and last pages "
                 "(pdftoppm -r 60 -f N -l N) to confirm the layout")
     return say("inspect", f"{look} in tests_out/{name}/{name}.pdf, then report to the user without answers. Only "
-               f"after the user confirms the test will run: `ibee render {name} --mark-used`.", notes)
+               f"after the user confirms the test will run: `ibee render {name} --mark-used`"
+               + (" (add `--with-backups` if they want the backups marked too)." if t.get("spares") else "."), notes)
 
 
 # -- feedback: `next --feedback` lists what the integral-feedback workflow still has to do
@@ -3488,6 +3489,8 @@ def validate_pdf(path: Path) -> list[str]:
 
 
 def cmd_render(args):
+    if args.with_backups and not (args.mark_used and args.test):
+        sys.exit("--with-backups goes with --mark-used and a test's name")
     if args.test:
         tpath = Path(args.test)
         if not tpath.exists():
@@ -3528,12 +3531,13 @@ def cmd_render(args):
     if args.test and not args.tex_only and not failing:  # lets `test-next` tell a fresh PDF from a stale one
         (OUT / folder / f"{stem}.manifest.json").write_text(json.dumps(
             {"fingerprint": render_fingerprint(t, ps + sps), "rendered": dt.datetime.now().isoformat(timespec="seconds")}))
-    if args.mark_used:  # main problems only: mark a backup used yourself if it was shown
-        for i in ids:
+    if args.mark_used:  # the backups only when the user says so: one that was never shown can serve in a later test
+        for i in [*ids, *([q["id"] for q in sps] if args.with_backups else [])]:
             path = problem_path(i)
             p = load(path)
             p["status"] = "used"
-            p.setdefault("used_in", []).append(stem)
+            if stem not in p.setdefault("used_in", []):
+                p["used_in"].append(stem)
             save(path, p)
     print(out)
 
@@ -3693,7 +3697,8 @@ def main(argv=None):
                    "and shown on live slides; a test file sets time_limit_sec instead")
     s.add_argument("--no-meta", action="store_true", help="hide metadata lines in the key")
     s.add_argument("--tex-only", action="store_true")
-    s.add_argument("--mark-used", action="store_true")
+    s.add_argument("--mark-used", action="store_true", help="after the user confirms the test will run")
+    s.add_argument("--with-backups", action="store_true", help="with --mark-used: mark the backups used too")
     s.add_argument("--force", action="store_true", help="render even if checks fail")
     s.set_defaults(fn=cmd_render)
 
