@@ -60,7 +60,7 @@ The code behind the workflows. To make problems or tests, start with the [main R
 | `ibee stats` | what the database holds |
 | `ibee test-next <test>` | the next step of a test |
 | `ibee test-stats <test>` | time, originality and techniques of a test |
-| `ibee render <test>` | build the PDF; with `--mark-used`, also mark the problems as used |
+| `ibee render <test>` | build the PDF; with `--mark-used`, also mark the main problems as used, and with `--with-backups` the backups too |
 
 ### Known-problem bank
 

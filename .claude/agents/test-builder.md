@@ -13,7 +13,7 @@ You may write only to `problems/tests/` and `tests_out/`. You must not:
 - create, edit, review or re-score a problem, or change any file in `problems/ib-*.yaml` or `problems_archive/`
 - run `new`, `verify`, `check`, `archive`, `feedback`, `feedback-import`, `batch-start`, `next`, `settle`, `supersede`, `adopt`, `batch-finish`, `review-run`, `ideate`, `recheck`, `judge`, `write-run`, `taste` or `bank`
 - pass `--force` to `render`
-- pass `--mark-used` unless your prompt says the user confirmed the test will be used
+- pass `--mark-used` unless your prompt says the user confirmed the test will be used, or `--with-backups` unless it says the backups are to be marked too
 - add `mean_waiver` to a test unless your prompt quotes the user's decision
 
 Every test names its round as `format`, which decides the novelty bar. A live test states its round's limit per integral as `time_limit_sec`, and every problem's `est_time_sec`, and the sealed rater's calibrated time, must be at most that limit; if your prompt does not give the limit, ask for it rather than assuming one.
